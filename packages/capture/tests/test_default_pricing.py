@@ -23,22 +23,23 @@ from valuemaxx.core.enums import TokenClass
 _AT = datetime(2026, 6, 27, tzinfo=UTC)
 
 
-def test_default_pricebook_covers_the_three_provider_families() -> None:
-    """At least one card exists for openai, anthropic, and google."""
+def test_default_pricebook_covers_the_four_provider_families() -> None:
+    """At least one card exists for openai, anthropic, google, and DeepSeek."""
     providers = {card.provider for card in default_pricebook().cards}
-    assert {"openai", "anthropic", "google"} <= providers
+    assert {"openai", "anthropic", "google", "deepseek"} <= providers
 
 
 def test_known_models_price_nonzero_for_each_provider() -> None:
     """A representative model from each provider resolves to a card with input+output rates."""
     book = default_pricebook()
     cases = [
-        ("anthropic", "claude-3-5-haiku"),
-        ("openai", "gpt-4.1"),
-        ("google", "gemini-2.5-flash"),
+        ("anthropic", "claude-3-5-haiku", _AT),
+        ("openai", "gpt-4.1", _AT),
+        ("google", "gemini-2.5-flash", _AT),
+        ("deepseek", "deepseek-v4-flash", datetime(2026, 8, 26, tzinfo=UTC)),
     ]
-    for provider, model in cases:
-        card = resolve_card(book, provider=provider, model=model, at=_AT)
+    for provider, model, at in cases:
+        card = resolve_card(book, provider=provider, model=model, at=at)
         assert card is not None, f"{provider}/{model} should be priced by default"
         assert card.usd_per_mtok.get(TokenClass.INPUT_UNCACHED, Decimal("0")) > Decimal("0")
         assert card.usd_per_mtok.get(TokenClass.OUTPUT, Decimal("0")) > Decimal("0")
@@ -69,6 +70,23 @@ def test_unknown_model_stays_honestly_unpriced() -> None:
     assert resolve_card(book, provider="openai", model="totally-made-up", at=_AT) is None
     # an unknown provider is likewise unpriced
     assert resolve_card(book, provider="cohere", model="command-r", at=_AT) is None
+    assert resolve_card(book, provider="deepseek", model="unknown-deepseek", at=_AT) is None
+
+
+def test_deepseek_cards_price_cache_hits_separately() -> None:
+    """DeepSeek's automatic cache hits use the provider's distinct published rate."""
+    at = datetime(2026, 8, 26, tzinfo=UTC)
+    book = default_pricebook()
+    flash = resolve_card(book, provider="deepseek", model="deepseek-v4-flash", at=at)
+    pro = resolve_card(book, provider="deepseek", model="deepseek-v4-pro", at=at)
+    assert flash is not None
+    assert pro is not None
+    assert flash.usd_per_mtok[TokenClass.CACHE_READ] == Decimal("0.0028")
+    assert flash.usd_per_mtok[TokenClass.INPUT_UNCACHED] == Decimal("0.14")
+    assert flash.usd_per_mtok[TokenClass.OUTPUT] == Decimal("0.28")
+    assert pro.usd_per_mtok[TokenClass.CACHE_READ] == Decimal("0.003625")
+    assert pro.usd_per_mtok[TokenClass.INPUT_UNCACHED] == Decimal("0.435")
+    assert pro.usd_per_mtok[TokenClass.OUTPUT] == Decimal("0.87")
 
 
 def test_ingest_prices_dated_model_id_via_family_prefix() -> None:

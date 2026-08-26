@@ -44,8 +44,10 @@ capture the echoed `x-vmx-run-id` response header and stamp it outward yourself.
 
 ## Routes
 
-`/openai` · `/anthropic` · `/gemini` · `/openrouter` (whose authoritative `usage.cost`
-is recorded as `provider_reconciled` rather than an estimate).
+`/openai` · `/anthropic` · `/gemini` · `/deepseek` · `/openrouter` (whose
+authoritative `usage.cost` is recorded as `provider_reconciled` rather than an
+estimate). DeepSeek uses its OpenAI-compatible API through
+`https://<your-gateway>/deepseek`.
 
 ## Deploy
 

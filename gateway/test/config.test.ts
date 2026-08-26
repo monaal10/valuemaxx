@@ -9,6 +9,27 @@ import {
 } from "../src/config.js";
 
 describe("config identity", () => {
+  it("includes DeepSeek thinking mode in parameter identity", async () => {
+    const base = JSON.stringify({
+      model: "deepseek-chat",
+      messages: [{ role: "system", content: "Be concise" }],
+      thinking: { type: "disabled" },
+      max_tokens: 200,
+    });
+    const changed = JSON.stringify({
+      model: "deepseek-chat",
+      messages: [{ role: "system", content: "Be concise" }],
+      thinking: { type: "enabled" },
+      max_tokens: 200,
+    });
+
+    const a = await configIdentity("deepseek", base);
+    const b = await configIdentity("deepseek", changed);
+    expect(a?.systemHash).toBe(b?.systemHash);
+    expect(a?.paramsHash).not.toBe(b?.paramsHash);
+    expect(a?.configId).not.toBe(b?.configId);
+  });
+
   it("is stable across JSON object key order while preserving array order", async () => {
     const first = JSON.stringify({
       model: "gpt-5",
@@ -84,6 +105,27 @@ describe("config identity", () => {
 });
 
 describe("bounded provider mutation", () => {
+  it("uses DeepSeek's OpenAI-compatible request parameters", () => {
+    const mutated = applyBoundedPatch(
+      "deepseek",
+      JSON.stringify({
+        model: "deepseek-chat",
+        messages: [{ role: "user", content: "hello" }],
+        thinking: { type: "enabled" },
+        max_tokens: 500,
+      }),
+      { model: "deepseek-reasoner", reasoningEffort: "high", maxTokens: 120 },
+    );
+
+    expect(JSON.parse(mutated ?? "null")).toEqual({
+      model: "deepseek-reasoner",
+      messages: [{ role: "user", content: "hello" }],
+      thinking: { type: "enabled" },
+      reasoning_effort: "high",
+      max_tokens: 120,
+    });
+  });
+
   it("changes only OpenAI model, reasoning effort, and token cap", () => {
     const original = JSON.stringify({
       model: "gpt-5",
@@ -162,6 +204,19 @@ describe("rollout and policy", () => {
   });
 
   it("accepts only bounded, source-matched deployment policies", () => {
+    expect(
+      parseDeploymentPolicy(
+        JSON.stringify({
+          id: "dep-deepseek",
+          provider: "deepseek",
+          callSiteId: "form-agent.reply",
+          sourceConfigId: "source",
+          rolloutPercent: 5,
+          patch: { model: "deepseek-reasoner", reasoningEffort: "high" },
+        }),
+      ),
+    ).toMatchObject({ provider: "deepseek" });
+
     expect(
       parseDeploymentPolicy(
         JSON.stringify({

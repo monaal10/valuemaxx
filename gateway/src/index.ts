@@ -55,6 +55,11 @@ const ROUTES: ReadonlyArray<{
 }> = [
   { prefix: "/openai", provider: "openai", upstream: "https://api.openai.com" },
   {
+    prefix: "/deepseek",
+    provider: "deepseek",
+    upstream: "https://api.deepseek.com",
+  },
+  {
     prefix: "/anthropic",
     provider: "anthropic",
     upstream: "https://api.anthropic.com",
@@ -121,7 +126,9 @@ export default {
         new Request(upstreamUrl, {
           method: request.method,
           headers: forwardableHeaders(request.headers),
-          body: fallbackRequest.body,
+          ...(request.method === "GET" || request.method === "HEAD"
+            ? {}
+            : { body: await fallbackRequest.arrayBuffer() }),
         }),
       );
     }

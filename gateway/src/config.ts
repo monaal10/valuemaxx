@@ -116,7 +116,11 @@ export function applyBoundedPatch(
   // field would stamp a model that was never served, so the body-only slice refuses.
   if (provider === "gemini" && patch.model !== undefined) return undefined;
   if (patch.model !== undefined) body["model"] = patch.model;
-  if (provider === "openai" || provider === "openrouter") {
+  if (
+    provider === "openai" ||
+    provider === "openrouter" ||
+    provider === "deepseek"
+  ) {
     applyOpenAiPatch(body, patch);
   } else if (provider === "anthropic") {
     applyAnthropicPatch(body, patch);
@@ -195,7 +199,7 @@ function parameterConfiguration(provider: Provider, body: JsonObject): JsonObjec
       cache: cacheConfiguration(body),
     };
   }
-  return {
+  const openAiCompatible = {
     provider,
     ...pick(body, [
       "model",
@@ -208,6 +212,9 @@ function parameterConfiguration(provider: Provider, body: JsonObject): JsonObjec
     ]),
     cache: cacheConfiguration(body),
   };
+  return provider === "deepseek"
+    ? { ...openAiCompatible, ...pick(body, ["thinking"]) }
+    : openAiCompatible;
 }
 
 const CACHE_FIELDS = new Set([
@@ -332,7 +339,13 @@ function hasOnlyKeys(value: JsonObject, allowed: readonly string[]): boolean {
 }
 
 function isProvider(value: unknown): value is Provider {
-  return value === "openai" || value === "anthropic" || value === "gemini" || value === "openrouter";
+  return (
+    value === "openai" ||
+    value === "anthropic" ||
+    value === "gemini" ||
+    value === "openrouter" ||
+    value === "deepseek"
+  );
 }
 
 function isRolloutPercent(value: unknown): value is RolloutPercent {

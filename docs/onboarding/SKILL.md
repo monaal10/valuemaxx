@@ -102,7 +102,7 @@ The run id sits on the REQUEST, not the client. A long-lived client with
 silently collapses them into a single giant unit — nothing errors, the numbers are
 just wrong. Put it on the client only when that client serves exactly one unit.
 
-Routes: `/openai` `/anthropic` `/gemini` `/openrouter`. Append whatever path the SDK
+Routes: `/openai` `/anthropic` `/gemini` `/deepseek` `/openrouter`. Append whatever path the SDK
 already appends: an OpenAI client wants `<gateway>/openai/v1`, an Anthropic client
 wants `<gateway>/anthropic` (it adds `/v1/messages` itself). Every `x-vmx-*` header is
 stripped before forwarding; the provider key passes through and is never stored.

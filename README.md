@@ -33,7 +33,7 @@ valuemaxx closes both gaps, and it is honest about precision the whole way: ever
 
 Everything reduces to two things, and both are expressible in curl:
 
-**1. Cost flows through the gateway.** An observe-only-by-default reverse proxy in front of your LLM provider. Swap your `baseURL`, keep your provider key (it passes through, never stored), and every call's correct cost is captured server-side — streaming, cache tokens, and client-disconnect recovery included. Explicitly authorized per-call-site deployments can later change bounded request parameters; disabled, invalid, source-mismatched, or failed enforcement always falls back to the host's original request.
+**1. Cost flows through the gateway.** An observe-only-by-default reverse proxy in front of your LLM provider. It sits below application frameworks: AI SDK, LangChain, a provider SDK, or raw HTTP all produce the same capture contract once their traffic crosses the gateway. Swap your `baseURL`, keep your provider key (it passes through, never stored), and every call's correct cost is captured server-side — streaming, cache tokens, and client-disconnect recovery included. Standard OpenTelemetry is the framework-neutral ingest path when a proxy cannot sit on the request path. Explicitly authorized per-call-site deployments can later change bounded request parameters; disabled, invalid, source-mismatched, or failed enforcement always falls back to the host's original request.
 
 **2. Outcomes are one event.** At the moment a business fact becomes true, *some* code of yours is executing with the relevant business id in a variable — the one invariant every architecture shares. Deliver the tuple there:
 
@@ -69,9 +69,9 @@ client = OpenAI(
 )
 ```
 
-Routes: `/openai` · `/anthropic` · `/gemini` · `/openrouter` (whose authoritative billed cost is recorded as `provider_reconciled`, never an estimate). Every `x-vmx-*` header is stripped before forwarding — the provider sees exactly the request you wrote. The dashboard already shows spend by model and agent.
+Routes: `/openai` · `/anthropic` · `/gemini` · `/deepseek` · `/openrouter` (whose authoritative billed cost is recorded as `provider_reconciled`, never an estimate). DeepSeek V4 cache-hit, cache-miss, reasoning, and output usage is captured and priced from a dated public list-price card with `estimated` provenance. Every `x-vmx-*` header is stripped before forwarding — the provider sees exactly the request you wrote. The dashboard already shows spend by model and agent.
 
-**If you stream from OpenAI, set `stream_options={"include_usage": True}` on those calls.** OpenAI omits the usage block from a stream unless the caller asks for it, so there is nothing for the gateway to read and the calls capture zero tokens. We deliberately do not add the flag for you: injecting it would change the request, and "the provider sees exactly the request you wrote" is the invariant the whole design rests on. The gateway detects that you did not set it and marks those spans `partial_recovered` rather than reporting a confident zero — but the fix is one argument on your side. Anthropic and Gemini always report usage; this applies to OpenAI (and OpenAI-compatible) streaming only.
+**If you stream from OpenAI, set `stream_options={"include_usage": True}` on those calls.** OpenAI omits the usage block from a stream unless the caller asks for it, so there is nothing for the gateway to read and those calls capture zero tokens. We deliberately do not add the flag for you: injecting it would change the request, and "the provider sees exactly the request you wrote" is the invariant the whole design rests on. The gateway detects that you did not set it and marks those spans `partial_recovered` rather than reporting a confident zero — but the fix is one argument on your side. DeepSeek's current Chat Completions contract reports usage on its final stream chunk without this flag; Anthropic and Gemini also report terminal usage independently.
 
 ### 2. Name your unit of work
 

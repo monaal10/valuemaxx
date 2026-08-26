@@ -24,6 +24,46 @@ import {
 } from "../src/headers.js";
 
 describe("SSE folding", () => {
+  it("captures DeepSeek's OpenAI-shaped terminal usage and top-level cache counters", () => {
+    const acc = newAccumulator("deepseek");
+    const frames = [
+      'data: {"choices":[{"delta":{"content":"hi"}}],"usage":null}',
+      'data: {"choices":[],"usage":{"prompt_tokens":100,"prompt_cache_hit_tokens":70,"prompt_cache_miss_tokens":30,"completion_tokens":25,"completion_tokens_details":{"reasoning_tokens":10}}}',
+      "data: [DONE]",
+      "",
+    ].join("\n");
+
+    foldSseChunk(acc, frames, "");
+
+    const obs = acc.finalizeObservation({
+      provider: "deepseek",
+      model: "deepseek-reasoner",
+    });
+    expect(obs.tokens).toMatchObject({
+      inputUncached: 30,
+      cacheRead: 70,
+      output: 25,
+      reasoning: 10,
+    });
+    expect(obs.partialRecovered).toBe(false);
+  });
+
+  it("treats DeepSeek final-chunk usage as complete without include_usage", () => {
+    const acc = newAccumulator("deepseek", { includeUsage: false });
+    foldSseChunk(
+      acc,
+      'data: {"choices":[{"delta":{"content":""},"finish_reason":"stop"}],"usage":{"prompt_tokens":12,"prompt_cache_hit_tokens":2,"prompt_cache_miss_tokens":10,"completion_tokens":4}}\ndata: [DONE]\n',
+      "",
+    );
+
+    const obs = acc.finalizeObservation({
+      provider: "deepseek",
+      model: "deepseek-v4-flash",
+    });
+    expect(obs.partialRecovered).toBe(false);
+    expect(obs.tokens).toMatchObject({ inputUncached: 10, cacheRead: 2, output: 4 });
+  });
+
   it("counts an anthropic stream's tokens without double-counting cache", () => {
     const acc = newAccumulator("anthropic");
     const frames = [
@@ -87,6 +127,31 @@ describe("SSE folding", () => {
 });
 
 describe("non-streaming usage", () => {
+  it("maps DeepSeek cache hits and reasoning from its OpenAI-compatible usage", () => {
+    const obs = observeNonStreaming(
+      "deepseek",
+      {
+        model: "deepseek-reasoner",
+        usage: {
+          prompt_tokens: 100,
+          prompt_cache_hit_tokens: 70,
+          prompt_cache_miss_tokens: 30,
+          completion_tokens: 25,
+          completion_tokens_details: { reasoning_tokens: 10 },
+        },
+      },
+      "",
+    );
+
+    expect(obs?.provider).toBe("deepseek");
+    expect(obs?.tokens).toMatchObject({
+      inputUncached: 30,
+      cacheRead: 70,
+      output: 25,
+      reasoning: 10,
+    });
+  });
+
   it("treats openai cached tokens as a SUBSET of prompt_tokens", () => {
     // `prompt_tokens` INCLUDES cached. Adding them would bill the input twice.
     const obs = observeNonStreaming(

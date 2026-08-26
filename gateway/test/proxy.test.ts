@@ -10,6 +10,80 @@ afterEach(() => {
 });
 
 describe("proxy fail-open body handling", () => {
+  it("forwards the DeepSeek route to api.deepseek.com with path and query intact", async () => {
+    let forwardedUrl = "";
+    globalThis.fetch = (async (request: Request) => {
+      forwardedUrl = request.url;
+      return new Response("ok", { status: 200 });
+    }) as typeof fetch;
+
+    const response = await gateway.fetch(
+      new Request(
+        "https://gateway.test/deepseek/v1/chat/completions?trace=one",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ model: "deepseek-chat", messages: [] }),
+        },
+      ),
+      { VALUEMAXX_BACKEND: "https://backend.test" },
+      { waitUntil: () => undefined } as unknown as ExecutionContext,
+    );
+
+    expect(response.status).toBe(200);
+    expect(forwardedUrl).toBe(
+      "https://api.deepseek.com/v1/chat/completions?trace=one",
+    );
+  });
+
+  it("reports DeepSeek cache and reasoning usage without fabricating a billed cost", async () => {
+    let reported: { attributes?: Record<string, unknown> } = {};
+    const pending: Promise<unknown>[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (input instanceof Request) {
+        return Response.json({
+          model: "deepseek-reasoner",
+          usage: {
+            prompt_tokens: 100,
+            prompt_cache_hit_tokens: 70,
+            prompt_cache_miss_tokens: 30,
+            completion_tokens: 25,
+            completion_tokens_details: { reasoning_tokens: 10 },
+          },
+        });
+      }
+      reported = JSON.parse(String(init?.body)) as typeof reported;
+      return new Response("ok");
+    }) as typeof fetch;
+
+    await gateway.fetch(
+      new Request("https://gateway.test/deepseek/chat/completions", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-vmx-key": "key",
+        },
+        body: JSON.stringify({ model: "deepseek-reasoner", messages: [] }),
+      }),
+      { VALUEMAXX_BACKEND: "https://backend.test" },
+      {
+        waitUntil: (promise: Promise<unknown>) => pending.push(promise),
+      } as unknown as ExecutionContext,
+    );
+    await Promise.all(pending);
+
+    expect(reported.attributes).toMatchObject({
+      "gen_ai.system": "deepseek",
+      "gen_ai.request.model": "deepseek-reasoner",
+      "gen_ai.usage.input_tokens": 30,
+      "ai_margin.usage.cache_read_tokens": 70,
+      "gen_ai.usage.output_tokens": 25,
+      "ai_margin.usage.reasoning_tokens": 10,
+    });
+    expect(reported.attributes?.["ai_margin.cost.usd"]).toBeUndefined();
+    expect(reported.attributes?.["ai_margin.provenance"]).toBeUndefined();
+  });
+
   it("retries with the untouched original body after the capture path consumed it", async () => {
     const original = JSON.stringify({
       model: "gpt-5",

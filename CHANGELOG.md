@@ -8,6 +8,9 @@ always ship the same version (see [RELEASING.md](./RELEASING.md)).
 
 ### Added
 
+- First-class DeepSeek gateway support through `/deepseek`, including direct routing,
+  streaming and non-streaming cache/reasoning usage, configuration identity and
+  bounded deployment mutation. Dated V4 list-price cards remain explicitly estimated.
 - Continuous per-call-site configuration optimization: structural cache/duplicate
   lints, rolling template identity, cost prefiltering, 50/200/1000 successive
   halving, constrained evidence frontiers, retained baselines and experiment history.

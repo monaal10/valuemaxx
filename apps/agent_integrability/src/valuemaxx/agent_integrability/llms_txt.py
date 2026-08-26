@@ -124,7 +124,7 @@ The run id is per REQUEST because it changes per unit; putting it in
 and collapses them into one. Nothing errors — the numbers are just wrong. Only put
 it on the client when that client serves exactly one unit of work.
 
-Routes: /openai /anthropic /gemini /openrouter. Append whatever path the SDK
+Routes: /openai /anthropic /gemini /deepseek /openrouter. Append whatever path the SDK
 already appends — the gateway forwards everything after the route prefix verbatim,
 so an OpenAI client wants `<gateway>/openai/v1` (its own paths start `/chat/...`)
 while an Anthropic client wants `<gateway>/anthropic` (it appends `/v1/messages`
@@ -143,8 +143,9 @@ OpenAI omits usage from a stream unless asked, so without it there is nothing to
 read and the calls capture ZERO tokens. The gateway will not add the flag — that
 would change the request, breaking the invariant that the provider sees exactly
 what the host wrote. Spans from such a stream are flagged `partial_recovered`
-rather than reported as a confident zero, but the fix belongs to the host. Anthropic
-and Gemini always report usage; this is an OpenAI-shape concern only.
+rather than reported as a confident zero, but the fix belongs to the host. DeepSeek's
+current Chat Completions stream reports usage on its final chunk without the flag;
+Anthropic and Gemini also report terminal usage independently.
 
 HEADERS ARE THE WHOLE CONTRACT. Everything the SDK asked for in code is a string:
   x-vmx-key           the tenant

@@ -23,7 +23,12 @@ import {
   OpenAIStreamAccumulator,
 } from "../../sdks/typescript/src/terminal.js";
 
-export type Provider = "openai" | "anthropic" | "gemini" | "openrouter";
+export type Provider =
+  | "openai"
+  | "anthropic"
+  | "gemini"
+  | "openrouter"
+  | "deepseek";
 
 /** A provider's streaming accumulator, behind the one shape the gateway needs. */
 export interface StreamAccumulator {
@@ -44,6 +49,8 @@ export function newAccumulator(
       return new AnthropicStreamAccumulator();
     case "gemini":
       return new GeminiStreamAccumulator();
+    case "deepseek":
+      return new DeepSeekStreamAccumulator();
     // OpenRouter speaks the OpenAI wire shape, so it accumulates identically. Its
     // authoritative `usage.cost` is read separately (see `readInlineCost`).
     case "openai":
@@ -160,6 +167,16 @@ export function observeNonStreaming(
     };
   }
 
+  if (provider === "deepseek") {
+    return {
+      provider,
+      model,
+      tokens: deepSeekUsageTokens(usage),
+      isStreaming: false,
+      partialRecovered: false,
+    };
+  }
+
   // OpenAI / OpenRouter: `prompt_tokens` INCLUDES cached, same subset rule.
   const details = asRecord(usage["prompt_tokens_details"]);
   const cachedIn = asInt(details?.["cached_tokens"]);
@@ -178,6 +195,58 @@ export function observeNonStreaming(
     },
     isStreaming: false,
     partialRecovered: false,
+  };
+}
+
+/** Accumulate DeepSeek's OpenAI-compatible terminal stream usage. */
+class DeepSeekStreamAccumulator implements StreamAccumulator {
+  private terminalUsage: Record<string, unknown> | undefined;
+  private sawUsage = false;
+  private cancelled = false;
+
+  observe(event: Record<string, unknown>): void {
+    const usage = asRecord(event["usage"]);
+    if (!usage) return;
+    this.sawUsage = true;
+    this.terminalUsage = usage;
+  }
+
+  markCancelled(): void {
+    this.cancelled = true;
+  }
+
+  finalizeObservation(args: {
+    provider: string;
+    model: string;
+  }): AttemptObservation {
+    return {
+      provider: args.provider,
+      model: args.model,
+      tokens: deepSeekUsageTokens(this.terminalUsage ?? {}),
+      isStreaming: true,
+      partialRecovered: this.cancelled || !this.sawUsage,
+    };
+  }
+}
+
+/** Map DeepSeek's terminal usage once for both streaming and JSON responses. */
+function deepSeekUsageTokens(
+  usage: Record<string, unknown>,
+): AttemptObservation["tokens"] {
+  const promptTokens = asInt(usage["prompt_tokens"]);
+  const cacheRead = Math.min(
+    asInt(usage["prompt_cache_hit_tokens"]),
+    promptTokens,
+  );
+  return {
+    inputUncached: promptTokens - cacheRead,
+    cacheRead,
+    cacheWrite5m: 0,
+    cacheWrite1h: 0,
+    output: asInt(usage["completion_tokens"]),
+    reasoning: asInt(
+      asRecord(usage["completion_tokens_details"])?.["reasoning_tokens"],
+    ),
   };
 }
 

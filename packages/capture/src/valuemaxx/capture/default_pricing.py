@@ -3,9 +3,9 @@
 valuemaxx ships no prices by default (pricing is provider- and time-specific, and
 authoritative cost should come from a gateway or the provider's billing API). But a
 brand-new user wiring the SDK wants a *plausible* dollar number immediately, not
-``None`` on every span. This module provides one: a snapshot of public list prices
-(USD per million tokens) for the current OpenAI, Anthropic, and Google Gemini
-families.
+``None`` on every span. This module provides one: dated snapshots of public list
+prices (USD per million tokens) for the current OpenAI, Anthropic, Google Gemini,
+and DeepSeek families.
 
 **This is an estimate, not a bill.** Prices are a point-in-time snapshot (mid-2026),
 list-rate only (no negotiated/committed-use discounts, no batch/cached nuances beyond
@@ -32,6 +32,8 @@ from valuemaxx.core.pricing import PriceBook, PriceCard
 # The snapshot date stamped on every default card (so re-pricing later is additive).
 _SNAPSHOT = datetime(2026, 1, 1, tzinfo=UTC)
 _RULE_VERSION = "default-2026-01"
+_DEEPSEEK_SNAPSHOT = datetime(2026, 8, 26, tzinfo=UTC)
+_DEEPSEEK_RULE_VERSION = "default-deepseek-2026-08-26"
 
 
 def _d(value: str) -> Decimal:
@@ -214,11 +216,30 @@ _CARDS: tuple[tuple[str, str, dict[TokenClass, Decimal]], ...] = (
     ),
 )
 
+_DEEPSEEK_CARDS: tuple[tuple[str, dict[TokenClass, Decimal]], ...] = (
+    (
+        "deepseek-v4-flash",
+        {
+            TokenClass.INPUT_UNCACHED: _d("0.14"),
+            TokenClass.CACHE_READ: _d("0.0028"),
+            TokenClass.OUTPUT: _d("0.28"),
+        },
+    ),
+    (
+        "deepseek-v4-pro",
+        {
+            TokenClass.INPUT_UNCACHED: _d("0.435"),
+            TokenClass.CACHE_READ: _d("0.003625"),
+            TokenClass.OUTPUT: _d("0.87"),
+        },
+    ),
+)
+
 
 @lru_cache(maxsize=1)
 def default_pricebook() -> PriceBook:
     """The curated starter :class:`PriceBook` (cached; cards are immutable)."""
-    cards = tuple(
+    base_cards = tuple(
         PriceCard(
             provider=provider,
             model=model,
@@ -228,7 +249,17 @@ def default_pricebook() -> PriceBook:
         )
         for provider, model, rates in _CARDS
     )
-    return PriceBook(cards=cards)
+    deepseek_cards = tuple(
+        PriceCard(
+            provider="deepseek",
+            model=model,
+            usd_per_mtok=rates,
+            effective_from=_DEEPSEEK_SNAPSHOT,
+            rule_version=_DEEPSEEK_RULE_VERSION,
+        )
+        for model, rates in _DEEPSEEK_CARDS
+    )
+    return PriceBook(cards=base_cards + deepseek_cards)
 
 
 def resolve_card(book: PriceBook, *, provider: str, model: str, at: datetime) -> PriceCard | None:
