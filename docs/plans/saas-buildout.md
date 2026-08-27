@@ -68,14 +68,16 @@ uses sessions, the gateway and SDKs use `x-vmx-key`.
 - [ ] Ingest key issuance per tenant (`vmx_...`), stored hashed
 
 ### 2. Frontend
-- [ ] `apps/web` scaffold — Vite + React + TS, strict tsconfig
+- [x] `web/console` — Vite + React 19 + TS, strict + noUncheckedIndexedAccess + exactOptionalPropertyTypes
 - [x] `web/shared/` design system — tokens, base, components (one source, every surface)
 - [x] Landing page — no open-source references, CTA → app.valuemaxx.com, verified in Playwright at 1440 and 390
-- [ ] Sign in / sign up against Neon Auth — **Google, GitHub and email**
-  - the three providers are configured on the Neon side; the console renders the buttons
-  - email is the fallback that must always work, since a customer's org may block OAuth
-- [ ] Onboarding: create org → key → base URL → live "waiting for first call" → first outcome
-- [ ] Console screens 1–4 wired to capabilities
+- [x] Auth proxy at `/api/auth/*` — first-party cookies, domain stripped, SSRF-safe
+- [x] Sign in / sign up — Google, GitHub and email, one component in two modes
+- [x] Onboarding — workspace → key → snippet → **waits for a real captured call**
+
+- [x] Outcomes screen wired to `run_metric` / `capture_healthcheck`, with a real empty state
+- [ ] Remaining console screens (Outcome, Workload, Experiments)
+- [ ] **`issue_ingest_key` capability does not exist yet** — onboarding step 2 calls it
 
 ### 3. Backend gaps the console needs
 - [ ] `Dimension.CALL_SITE` in the metrics grammar
