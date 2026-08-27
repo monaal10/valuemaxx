@@ -8,10 +8,21 @@ primary_region = "iad"   # keep this next to the Neon project's region
 [build]
   dockerfile = "Dockerfile"
 
+# Migrations run ONCE here, before any machine starts, rather than on every boot.
+# A first migration against a remote Postgres took ~40s in testing and even a no-op
+# check costs ~4s — both longer than the health check's grace period below, so a
+# migrating machine is killed before it can ever pass and the deploy fails looking
+# like a crash. It also means one process applies them: with more than one machine,
+# every boot would otherwise race the others through an unlocked alembic upgrade.
+[deploy]
+  release_command = "python -m valuemaxx.server.migrate"
+
 [env]
   VALUEMAXX_HOST = "0.0.0.0"
   VALUEMAXX_PORT = "8080"
   VALUEMAXX_CONSOLE_DIST = "/home/valuemaxx/console"
+  # The release_command above owns migrations; a booting machine must not re-run them.
+  VALUEMAXX_RUN_MIGRATIONS = "false"
 
 [http_service]
   internal_port = 8080

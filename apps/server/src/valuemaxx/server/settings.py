@@ -91,6 +91,18 @@ class ServerSettings(BaseSettings):
             "blocked outright by Safari and by every browser's strict mode."
         ),
     )
+    run_migrations: bool = Field(
+        default=True,
+        description=(
+            "Whether ASGI startup runs migrations. True suits local development and "
+            "`valuemaxx up`, where the store is a SQLite file with no schema. Turn it "
+            "OFF for a real deployment and run them once as a release step: a first "
+            "migration against a remote Postgres takes far longer than a health "
+            "check's grace period, so the machine is killed before it can pass — and "
+            "with more than one machine, every boot races the others to apply the "
+            "same migration with no lock between them."
+        ),
+    )
     host: str = Field(default="127.0.0.1", description="The bind host for the ASGI server.")
     port: int = Field(default=8000, description="The bind port for the ASGI server.")
     capture_content: bool = Field(

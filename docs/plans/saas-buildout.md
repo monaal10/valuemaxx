@@ -135,7 +135,10 @@ unblocks `fly/gateway`.
 - [x] `fly/gateway` — unblocked; own app, own image, never suspends, connection-based
       concurrency (a proxied stream holds its connection for the whole generation)
 - [x] Dockerfiles for app and landing
-- [ ] Migrations on release, not on every boot
+- [x] Migrations on release, not on every boot — a first migration against Neon took
+      ~40s and even a no-op check costs ~4s, both longer than the health check's 10s
+      grace, so a migrating machine was killed before it could pass; and with >1
+      machine every boot raced the others through an unlocked alembic upgrade
 - [x] `normalize_database_url` — a pasted Neon URL carries `sslmode`/`channel_binding`,
       which asyncpg rejects at first connect (= ASGI startup), so the deployment failed
       to boot on the URL the provider tells you to use
@@ -153,6 +156,23 @@ member glob, and a directory there without a `pyproject.toml` breaks every uv co
   canvas figure and some CSS motion, and shipping React to render that would be silly.
 - `web/console` — Vite + React 19 + TS strict. The SPA behind sign-in.
 
+## Verified end to end
+
+Walked in a browser against real Neon, not asserted: land → sign up → create
+workspace → issue an ingest key through the session cookie → send a span with that
+key → record an outcome that binds at `exact` → read `$0.0081 per ticket_resolved`
+off the dashboard. Four bugs were only findable this way and are fixed:
+
+1. the session cookie name and its `<token>.<signature>` shape were both wrong
+2. the legacy dashboard shadowed the console at `/`
+3. the ingest-key directory failed on Postgres only (loop affinity) — now held by a
+   conformance rule, because an integration test passed with the bug reintroduced
+4. organization slugs collided globally across tenants
+
+Plus, on the landing image: it shipped unstyled (a Caddy rewrite broke relative
+paths), its hero canvas never ran (CSP blocked the inline module), and the canvas
+was stretched (fixed height, fluid width).
+
 ## Left for the human
 
 Only credentials:
@@ -160,6 +180,8 @@ Only credentials:
 - ~~a Fly account~~ — `flyctl` v0.4.83 installed and authenticated
 - ~~a Neon project~~ — wired, verified, key scoped to the right org
 - a **GitHub OAuth app** (client id + secret) — Neon has no shared GitHub app
+- ~~Neon trusted origins~~ — `https://app.valuemaxx.com` added and verified
+  (an untrusted origin is still refused)
 - an **email provider** in Neon, before `require_email_verification` can be turned on
 - **rotate `NEON_API_KEY`** — it was pasted into a chat transcript during setup
 - **set `VALUEMAXX_SECRETS_KEY`** — 32 random bytes, base64url. Without it the
