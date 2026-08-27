@@ -1,0 +1,48 @@
+# The capture gateway — the ONLY valuemaxx component on a customer's request path.
+#
+# Everything about this file follows from that. It scales on its own, it never
+# suspends, and its health check is deliberately trivial: a gateway that cannot
+# reach the backend is still doing its first job, which is proxying, and taking it
+# out of rotation for a telemetry outage would turn our problem into the
+# customer's.
+
+app = "valuemaxx-gw"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  VALUEMAXX_GATEWAY_HOST = "0.0.0.0"
+  VALUEMAXX_GATEWAY_PORT = "8080"
+  VALUEMAXX_GATEWAY_BACKEND = "https://api.valuemaxx.com"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Never suspend. A cold start here is added latency on somebody's production LLM
+  # call, which is exactly the thing we promise not to do.
+  auto_stop_machines = false
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [http_service.concurrency]
+    # Connections, not requests: a proxied stream holds its connection open for the
+    # whole generation, so request-based limits badly under-count what a machine is
+    # actually carrying.
+    type = "connections"
+    soft_limit = 400
+    hard_limit = 500
+
+[[http_service.checks]]
+  grace_period = "5s"
+  interval = "15s"
+  method = "GET"
+  timeout = "3s"
+  path = "/healthz"
+
+[[vm]]
+  # I/O bound, not CPU bound: it forwards bytes and folds them into an accumulator.
+  # Memory matters more than cores, and a shared CPU is the right trade.
+  size = "shared-cpu-1x"
+  memory = "512mb"

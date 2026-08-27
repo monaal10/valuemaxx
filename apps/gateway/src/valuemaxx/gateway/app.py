@@ -52,10 +52,13 @@ from valuemaxx.gateway.report import forward_outcome, report_outcome, report_spa
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable, Mapping
+    from contextlib import AbstractAsyncContextManager
 
     from starlette.requests import Request
     from valuemaxx.gateway.headers import CaptureIntent
     from valuemaxx.gateway.report import Send
+
+    Lifespan = Callable[[Starlette], AbstractAsyncContextManager[None]]
 
 
 class UpstreamSend(Protocol):
@@ -76,18 +79,18 @@ class UpstreamSend(Protocol):
     ) -> tuple[int, Mapping[str, str], AsyncIterator[bytes]]: ...
 
 
-class _Route(NamedTuple):
+class ProviderRoute(NamedTuple):
     prefix: str
     provider: Provider
     upstream: str
 
 
-ROUTES: tuple[_Route, ...] = (
-    _Route("/openai", "openai", "https://api.openai.com"),
-    _Route("/deepseek", "deepseek", "https://api.deepseek.com"),
-    _Route("/anthropic", "anthropic", "https://api.anthropic.com"),
-    _Route("/gemini", "gemini", "https://generativelanguage.googleapis.com"),
-    _Route("/openrouter", "openrouter", "https://openrouter.ai/api"),
+ROUTES: tuple[ProviderRoute, ...] = (
+    ProviderRoute("/openai", "openai", "https://api.openai.com"),
+    ProviderRoute("/deepseek", "deepseek", "https://api.deepseek.com"),
+    ProviderRoute("/anthropic", "anthropic", "https://api.anthropic.com"),
+    ProviderRoute("/gemini", "gemini", "https://generativelanguage.googleapis.com"),
+    ProviderRoute("/openrouter", "openrouter", "https://openrouter.ai/api"),
 )
 
 # Response headers we must not copy: they describe OUR framing of the body, and
@@ -103,6 +106,8 @@ def build_gateway(
     send_report: Send,
     mint_id: Callable[[], str] = lambda: str(uuid.uuid4()),
     now_ms: Callable[[], int] = lambda: int(time.monotonic() * 1000),
+    lifespan: Lifespan | None = None,
+    routes: tuple[ProviderRoute, ...] = ROUTES,
 ) -> Starlette:
     """Build the gateway app.
 
@@ -141,7 +146,7 @@ def build_gateway(
     async def proxy(request: Request) -> Response:
         path = request.url.path
         route = next(
-            (r for r in ROUTES if path == r.prefix or path.startswith(f"{r.prefix}/")),
+            (r for r in routes if path == r.prefix or path.startswith(f"{r.prefix}/")),
             None,
         )
         if route is None:
@@ -150,7 +155,7 @@ def build_gateway(
                     "error": "unknown_route",
                     "message": (
                         f"No provider route matches {path}. Expected one of: "
-                        + ", ".join(r.prefix for r in ROUTES)
+                        + ", ".join(r.prefix for r in routes)
                     ),
                 },
                 status_code=404,
@@ -235,18 +240,12 @@ def build_gateway(
             background=BackgroundTask(_finish, capture, send_report, backend, now_ms),
         )
 
-    routes = [
+    http_routes = [
         Route("/healthz", healthz, methods=["GET"]),
         Route("/v1/outcome", outcome, methods=["POST"]),
+        Route("/{path:path}", proxy, methods=["GET", "POST", "PUT", "PATCH", "DELETE"]),
     ]
-    routes += [
-        Route(
-            "/{path:path}",
-            proxy,
-            methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-        )
-    ]
-    return Starlette(routes=routes)
+    return Starlette(routes=http_routes, lifespan=lifespan)
 
 
 class Capture:
@@ -406,4 +405,4 @@ def _read_model(body: bytes) -> str:
     return model if isinstance(model, str) else ""
 
 
-__all__ = ["ROUTES", "build_gateway"]
+__all__ = ["ROUTES", "ProviderRoute", "build_gateway"]
