@@ -1,0 +1,280 @@
+/* Onboarding — four steps, and the fourth one waits for reality.
+ *
+ * The shape matters. Most onboarding ends at "here is your key, good luck", and
+ * the user finds out days later that capture never worked. This one does not
+ * finish until a real call from their code has landed, and it says so while it
+ * waits. That turns the riskiest part of the product — did the integration
+ * actually work — into something the user watches succeed.
+ *
+ * Naming the first outcome is deliberately last and deliberately skippable. Cost
+ * capture is useful on its own; blocking someone at step four because they have
+ * not decided what "done" means for their agent would be our taxonomy getting in
+ * the way of their first win. */
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { capability, captureHealth } from "../lib/api";
+import { createOrganization, setActiveOrganization } from "../lib/auth";
+
+interface IssuedKey {
+  readonly key: string;
+  readonly gateway_url: string;
+}
+
+const POLL_MS = 3000;
+
+export function Onboarding({
+  hasOrganization,
+  onDone,
+}: {
+  hasOrganization: boolean;
+  onDone: () => void;
+}): React.ReactElement {
+  const [step, setStep] = useState(hasOrganization ? 1 : 0);
+  const [orgName, setOrgName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [issued, setIssued] = useState<IssuedKey | null>(null);
+  const [captured, setCaptured] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
+
+  async function createOrg(event: React.FormEvent): Promise<void> {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const org = await createOrganization(orgName.trim());
+      await setActiveOrganization(org.id);
+      setStep(1);
+    } catch {
+      setError("Could not create that workspace. Try a different name.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const issueKey = useCallback(async (): Promise<void> => {
+    setBusy(true);
+    setError(null);
+    try {
+      setIssued(await capability<IssuedKey>("issue_ingest_key", {}));
+      setStep(2);
+    } catch {
+      setError("Could not issue a key. Refresh and try again.");
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  // Step 3 waits for a real call. Polling rather than websockets on purpose:
+  // this runs for a minute or two at most, and a socket would be a second
+  // transport to operate for one screen.
+  const polling = step === 3 && !captured;
+  const seenRef = useRef(false);
+  useEffect(() => {
+    if (!polling) return undefined;
+    let cancelled = false;
+
+    const tick = async (): Promise<void> => {
+      try {
+        const health = await captureHealth();
+        if (!cancelled && health.alive && !seenRef.current) {
+          seenRef.current = true;
+          setCaptured(true);
+        }
+      } catch {
+        // A failed poll is not an error worth showing. The user is looking at a
+        // spinner that says "waiting"; a red box every three seconds because one
+        // request timed out would be noise, not information.
+      }
+    };
+
+    void tick();
+    const id = window.setInterval(() => void tick(), POLL_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [polling]);
+
+  function copy(label: string, value: string): void {
+    void navigator.clipboard.writeText(value).then(() => {
+      setCopied(label);
+      window.setTimeout(() => setCopied(null), 1600);
+    });
+  }
+
+  const gateway = issued?.gateway_url ?? "https://gw.valuemaxx.com";
+  const snippet = `client = OpenAI(
+    base_url="${gateway}/openai/v1",
+    default_headers={
+        "x-vmx-key": "${issued?.key ?? "vmx_..."}",
+        "x-vmx-run-id": order_id,
+        "x-vmx-agent": "support-bot",
+    },
+)`;
+
+  return (
+    <div className="onboard grid-bg">
+      <div className="onboard-inner">
+        <header className="onboard-head">
+          <div className="brand">
+            <span className="mark" />
+            <span className="m onboard-brand">valuemaxx</span>
+          </div>
+          <span className="lab">Step {Math.min(step + 1, 4)} of 4</span>
+        </header>
+
+        <ol className="steps-rail">
+          {["Workspace", "Your key", "Point at us", "First call"].map((label, i) => (
+            <li key={label} className={`rail-step${i <= step ? " done" : ""}`}>
+              <span className="rail-dot" />
+              <span className="lab">{label}</span>
+            </li>
+          ))}
+        </ol>
+
+        {step === 0 && (
+          <section className="panel panel-strong onboard-card">
+            <div className="panel-head">
+              <span className="panel-title">Name your workspace</span>
+            </div>
+            <form className="panel-body onboard-form" onSubmit={(e) => void createOrg(e)}>
+              <p className="onboard-lead">
+                This is your team&rsquo;s tenant. Everything you capture is scoped to it,
+                and colleagues you invite land here.
+              </p>
+              <label className="field">
+                <span className="lab">Workspace name</span>
+                <input
+                  className="input"
+                  required
+                  value={orgName}
+                  onChange={(e) => setOrgName(e.target.value)}
+                  placeholder="Acme Engineering"
+                  autoFocus
+                />
+              </label>
+              {error !== null && <p className="auth-error" role="alert">{error}</p>}
+              <button className="btn btn-solid btn-md" type="submit" disabled={busy}>
+                <span>{busy ? "Creating…" : "Create workspace"}</span>
+              </button>
+            </form>
+          </section>
+        )}
+
+        {step === 1 && (
+          <section className="panel panel-strong onboard-card">
+            <div className="panel-head">
+              <span className="panel-title">Get your ingest key</span>
+            </div>
+            <div className="panel-body onboard-form">
+              <p className="onboard-lead">
+                One key per workspace to start. It identifies you to the gateway &mdash;
+                it is not a provider key, and it never replaces yours.
+              </p>
+              {error !== null && <p className="auth-error" role="alert">{error}</p>}
+              <button
+                className="btn btn-solid btn-md"
+                type="button"
+                disabled={busy}
+                onClick={() => void issueKey()}
+              >
+                <span>{busy ? "Issuing…" : "Issue my key"}</span>
+              </button>
+            </div>
+          </section>
+        )}
+
+        {step === 2 && (
+          <section className="panel panel-strong onboard-card">
+            <div className="panel-head">
+              <span className="panel-title">Point your client at us</span>
+              <span className="lab">three lines</span>
+            </div>
+            <div className="panel-body onboard-form">
+              <div className="keyline">
+                <span className="lab">Your key</span>
+                <code className="m keyval">{issued?.key ?? "vmx_…"}</code>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => copy("key", issued?.key ?? "")}
+                >
+                  <span>{copied === "key" ? "Copied" : "Copy"}</span>
+                </button>
+              </div>
+              <p className="onboard-warn">
+                This is the only time we show it in full. Store it somewhere your app
+                can read &mdash; we keep a hash, not the key.
+              </p>
+
+              <pre className="code-block m">{snippet}</pre>
+              <div className="onboard-actions">
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => copy("snippet", snippet)}
+                >
+                  <span>{copied === "snippet" ? "Copied" : "Copy snippet"}</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-solid btn-md"
+                  onClick={() => setStep(3)}
+                >
+                  <span>I&rsquo;ve done that</span>
+                </button>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {step === 3 && (
+          <section className={`panel panel-strong onboard-card${captured ? " landed" : ""}`}>
+            <div className="panel-head">
+              <span className="panel-title">
+                {captured ? "Capture is working" : "Waiting for your first call"}
+              </span>
+              {!captured && <span className="lab blink">listening</span>}
+            </div>
+            <div className="panel-body onboard-form">
+              {captured ? (
+                <>
+                  <p className="onboard-lead">
+                    A call came through and was priced. Everything from here is real
+                    data &mdash; cost per outcome fills in as outcomes start binding.
+                  </p>
+                  <button className="btn btn-solid btn-md" type="button" onClick={onDone}>
+                    <span>Open the console</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p className="onboard-lead">
+                    Make one LLM call from your app. We are watching for it &mdash; this
+                    page updates by itself, nothing to refresh.
+                  </p>
+                  <div className="waiting">
+                    <span className="pulse-dot" />
+                    <span className="m waiting-text">
+                      no calls captured yet &middot; checking every {POLL_MS / 1000}s
+                    </span>
+                  </div>
+                  <p className="onboard-note">
+                    Streaming from OpenAI? Set{" "}
+                    <code className="m">stream_options={"{"}"include_usage": True{"}"}</code>{" "}
+                    or those calls capture zero tokens &mdash; OpenAI omits usage unless
+                    the caller asks.
+                  </p>
+                  <button className="linkish" type="button" onClick={onDone}>
+                    Skip for now
+                  </button>
+                </>
+              )}
+            </div>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}

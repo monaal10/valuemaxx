@@ -1,0 +1,132 @@
+/* The Neon Auth (Better Auth) client.
+ *
+ * Everything goes through `/api/auth/*` on our own origin rather than straight at
+ * the Neon hostname. That is not a preference: cookies from the Neon host would be
+ * third-party, which Safari blocks and Chrome is removing, so direct calls would
+ * fail to establish a session for a large share of users with nothing in the
+ * console to explain it. The backend proxies and rewrites the cookie domain.
+ *
+ * Written as plain fetch rather than pulling in the Better Auth SDK. The surface we
+ * need is six endpoints, and a client library would couple our build to their
+ * release cadence for no benefit at this size. */
+
+const BASE = "/api/auth";
+
+export interface AuthUser {
+  readonly id: string;
+  readonly email: string;
+  readonly name: string | null;
+  readonly emailVerified: boolean;
+}
+
+export interface Organization {
+  readonly id: string;
+  readonly name: string;
+  readonly slug: string;
+}
+
+export interface Session {
+  readonly user: AuthUser;
+  readonly activeOrganizationId: string | null;
+}
+
+export class AuthError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = "AuthError";
+  }
+}
+
+async function call<T>(path: string, body?: unknown, method = "POST"): Promise<T> {
+  const response = await fetch(`${BASE}${path}`, {
+    method,
+    headers: body === undefined ? {} : { "content-type": "application/json" },
+    // Same-origin, but explicit: without this the session cookie is not sent and
+    // every authenticated call silently reads as logged out.
+    credentials: "include",
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+
+  const text = await response.text();
+  const parsed: unknown = text ? JSON.parse(text) : null;
+
+  if (!response.ok) {
+    const message =
+      parsed && typeof parsed === "object" && "message" in parsed
+        ? String((parsed as { message: unknown }).message)
+        : `request failed (${response.status})`;
+    throw new AuthError(message, response.status);
+  }
+  return parsed as T;
+}
+
+/** The current session, or null when signed out. */
+export async function getSession(): Promise<Session | null> {
+  const raw = await call<{
+    user?: AuthUser;
+    session?: { activeOrganizationId?: string | null };
+  } | null>("/get-session", undefined, "GET");
+
+  if (!raw?.user) return null;
+  return {
+    user: raw.user,
+    activeOrganizationId: raw.session?.activeOrganizationId ?? null,
+  };
+}
+
+export async function signUpEmail(input: {
+  email: string;
+  password: string;
+  name: string;
+}): Promise<void> {
+  await call("/sign-up/email", input);
+}
+
+export async function signInEmail(input: {
+  email: string;
+  password: string;
+}): Promise<void> {
+  await call("/sign-in/email", input);
+}
+
+/** Start an OAuth flow. Returns the URL to send the browser to. */
+export async function signInSocial(
+  provider: "google" | "github",
+  callbackURL: string,
+): Promise<string> {
+  const raw = await call<{ url?: string }>("/sign-in/social", { provider, callbackURL });
+  if (!raw.url) throw new AuthError("provider did not return a redirect url", 502);
+  return raw.url;
+}
+
+export async function signOut(): Promise<void> {
+  await call("/sign-out", {});
+}
+
+export async function listOrganizations(): Promise<readonly Organization[]> {
+  const raw = await call<readonly Organization[] | null>("/organization/list", undefined, "GET");
+  return raw ?? [];
+}
+
+/** Create the organization that becomes the valuemaxx tenant. */
+export async function createOrganization(name: string): Promise<Organization> {
+  return call<Organization>("/organization/create", { name, slug: slugify(name) });
+}
+
+export async function setActiveOrganization(organizationId: string): Promise<void> {
+  await call("/organization/set-active", { organizationId });
+}
+
+function slugify(name: string): string {
+  const base = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40);
+  // A slug must exist and must be unique; an empty one (a name of only symbols)
+  // would 400 on create with a message the user cannot act on.
+  return base || `org-${Math.random().toString(36).slice(2, 8)}`;
+}
