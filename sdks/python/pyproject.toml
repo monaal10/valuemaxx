@@ -37,10 +37,24 @@ cli = [
     "psycopg2-binary>=2.9",
     "aiosqlite>=0.20",
     "anyio>=4",
+    # AES-GCM for customers' stored provider keys. In the [cli]/[server] extras rather
+    # than the base install: a host that only captures never seals a secret, and this
+    # pulls a compiled dependency it has no use for.
+    "cryptography>=43",
+    # The /api/auth/* proxy's transport. Same extras, same reason: a capture-only
+    # host never proxies a sign-in.
+    "httpx>=0.27",
 ]
 # `[server]` is the headless backend (FastAPI app + store) without the typer CLI — for
 # running `valuemaxx.server.app:app` under your own ASGI server. A subset of `[cli]`.
 server = [
+    # AES-GCM for customers' stored provider keys. In the [cli]/[server] extras rather
+    # than the base install: a host that only captures never seals a secret, and this
+    # pulls a compiled dependency it has no use for.
+    "cryptography>=43",
+    # The /api/auth/* proxy's transport. Same extras, same reason: a capture-only
+    # host never proxies a sign-in.
+    "httpx>=0.27",
     "uvicorn>=0.29",
     "fastapi>=0.110",
     "pydantic-settings>=2.2",

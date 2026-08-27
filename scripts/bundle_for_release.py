@@ -41,6 +41,8 @@ _BUNDLE: tuple[tuple[str, str], ...] = (
     ("../../packages/eval/src/valuemaxx/eval", "valuemaxx/eval"),
     ("../../packages/onboarding/src/valuemaxx/onboarding", "valuemaxx/onboarding"),
     ("../../packages/store/src/valuemaxx/store", "valuemaxx/store"),
+    ("../../packages/optimization/src/valuemaxx/optimization", "valuemaxx/optimization"),
+    ("../../packages/auth/src/valuemaxx/auth", "valuemaxx/auth"),
     (
         "../../apps/agent_integrability/src/valuemaxx/agent_integrability",
         "valuemaxx/agent_integrability",
