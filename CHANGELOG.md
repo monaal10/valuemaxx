@@ -6,6 +6,8 @@ always ship the same version (see [RELEASING.md](./RELEASING.md)).
 
 ## Unreleased
 
+## [0.5.1] — 2026-08-27
+
 ### Fixed
 
 - Experiment-cost coverage no longer becomes partial merely because a price card omits
