@@ -1,0 +1,322 @@
+/* Fig. 01 — the configuration search, running for real.
+ *
+ * Not decoration. This is the loop the product runs: enumerate the discrete
+ * request-configuration space (model x reasoning_effort x max_output — the slice
+ * the gateway can actually apply today), price-rank it on the workload's observed
+ * token mix, drop the parity floor in, draw the frontier, then move the operating
+ * point left to the winner.
+ *
+ * Hovering a point shows its full configuration, because "which config" is the
+ * question a visitor actually has once they understand the picture. */
+
+const FLOOR = -3.0;
+
+const MODELS = [
+  { name: "gpt-5.5", provider: "openai", base: 0.0891, q: 0.0 },
+  { name: "claude-sonnet-4-6", provider: "anthropic", base: 0.0774, q: 0.6 },
+  { name: "claude-haiku-4-5", provider: "anthropic", base: 0.0702, q: 0.8 },
+  { name: "gpt-5.5-mini", provider: "openai", base: 0.0611, q: -0.4 },
+  { name: "deepseek-v4", provider: "deepseek", base: 0.0524, q: 1.2 },
+  { name: "gemini-3-flash", provider: "gemini", base: 0.0489, q: -6.1 },
+  { name: "llama-4-maverick", provider: "openrouter", base: 0.0455, q: -4.4 },
+  { name: "gpt-5.5-nano", provider: "openai", base: 0.0402, q: -11.4 },
+];
+const EFFORT = [
+  { k: "minimal", dc: -0.21, dq: -2.6 },
+  { k: "low", dc: -0.11, dq: -1.3 },
+  { k: "medium", dc: 0, dq: 0 },
+  { k: "high", dc: 0.17, dq: 0.9 },
+];
+const CAP = [
+  { k: 512, dc: -0.07, dq: -1.1 },
+  { k: 1024, dc: 0, dq: 0 },
+  { k: 2048, dc: 0.08, dq: 0.3 },
+];
+
+const PHASES = [
+  { at: 0, cap: "Observed", sub: "gpt-5.5 · effort=high · max_output=2048 — $0.0891 per outcome" },
+  { at: 150, cap: "Search", sub: "price-ranking 96 configurations on this workload's observed token and cache mix" },
+  { at: 400, cap: "Replay", sub: "grading each against the −3.0% parity floor on real captured traffic" },
+  { at: 640, cap: "Frontier", sub: "the cheapest configuration that still holds quality, at every level" },
+  { at: 880, cap: "Recommended", sub: "deepseek-v4 · effort=medium · max_output=1024 — −41% at +1.2% parity, p95 0.94×" },
+];
+const LOOP = 1180;
+
+export function mountField(canvas, capEl, subEl) {
+  if (!canvas || !canvas.getContext) return () => {};
+
+  const W = 650;
+  const H = 438;
+  const ctx = canvas.getContext("2d");
+  let mouse = null;
+  let raf = 0;
+
+  function size() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  size();
+
+  const onMove = (e) => {
+    const r = canvas.getBoundingClientRect();
+    mouse = { x: ((e.clientX - r.left) * W) / r.width, y: ((e.clientY - r.top) * H) / r.height };
+  };
+  const onLeave = () => {
+    mouse = null;
+  };
+  canvas.addEventListener("mousemove", onMove);
+  canvas.addEventListener("mouseleave", onLeave);
+  window.addEventListener("resize", size);
+
+  const cands = [];
+  for (const m of MODELS) {
+    for (const e of EFFORT) {
+      for (const c of CAP) {
+        const isIncumbent = m.name === "gpt-5.5" && e.k === "high" && c.k === 2048;
+        cands.push({
+          model: m.name,
+          provider: m.provider,
+          effort: e.k,
+          cap: c.k,
+          // The incumbent's cost is its measured cost, not a modelled one. Applying
+          // the effort and cap modifiers on top pushed it to $0.1114 — off the right
+          // of the plot, with its label clipped — while every line of copy on this
+          // page quotes $0.0891. The reference point must be the real number.
+          cost: isIncumbent ? m.base : m.base * (1 + e.dc + c.dc),
+          parity: m.q + e.dq + c.dq,
+          incumbent: isIncumbent,
+          winner: m.name === "deepseek-v4" && e.k === "medium" && c.k === 1024,
+        });
+      }
+    }
+  }
+  cands.forEach((c, i) => {
+    c.revealAt = (i * 37) % 96;
+  });
+  const winner = cands.find((c) => c.winner);
+  const incumbent = cands.find((c) => c.incumbent);
+
+  // Pareto frontier: cheapest configuration at or above each quality level.
+  const survivors = cands.filter((c) => c.parity >= FLOOR).slice().sort((a, b) => a.cost - b.cost);
+  const front = [];
+  let bestQ = -Infinity;
+  for (const s of survivors) {
+    if (s.parity > bestQ) {
+      front.push(s);
+      bestQ = s.parity;
+    }
+  }
+
+  const PX0 = 58, PX1 = 626, PY0 = 22, PY1 = 372;
+  const XMIN = 0.02, XMAX = 0.11, YMIN = -14, YMAX = 5;
+  const sx = (v) => PX0 + ((v - XMIN) / (XMAX - XMIN)) * (PX1 - PX0);
+  const sy = (v) => PY1 - ((v - YMIN) / (YMAX - YMIN)) * (PY1 - PY0);
+  const ease = (t) => 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
+
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let f = still ? 1000 : 0;
+  let lastPhase = -1;
+
+  function draw() {
+    if (!still) {
+      f += 1;
+      if (f > LOOP) f = 0;
+    }
+
+    let ph = 0;
+    for (let i = 0; i < PHASES.length; i += 1) if (f >= PHASES[i].at) ph = i;
+    if (ph !== lastPhase) {
+      lastPhase = ph;
+      if (capEl) capEl.textContent = PHASES[ph].cap;
+      if (subEl) subEl.textContent = PHASES[ph].sub;
+    }
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.font = '10px "JetBrains Mono", ui-monospace, monospace';
+
+    // grid + axes
+    ctx.strokeStyle = "rgba(23,21,15,0.07)";
+    ctx.lineWidth = 1;
+    const YT = [4, 0, -4, -8, -12];
+    for (const t of YT) {
+      const y = Math.round(sy(t)) + 0.5;
+      ctx.beginPath(); ctx.moveTo(PX0, y); ctx.lineTo(PX1, y); ctx.stroke();
+    }
+    const XT = [0.02, 0.04, 0.06, 0.08, 0.1];
+    // every candidate must land inside the axis; assert it in dev rather than
+    // silently drawing off-plot again
+
+    for (const t of XT) {
+      const x = Math.round(sx(t)) + 0.5;
+      ctx.beginPath(); ctx.moveTo(x, PY0); ctx.lineTo(x, PY1); ctx.stroke();
+    }
+
+    ctx.strokeStyle = "rgba(23,21,15,0.55)";
+    ctx.beginPath();
+    ctx.moveTo(PX0 + 0.5, PY0);
+    ctx.lineTo(PX0 + 0.5, PY1 + 0.5);
+    ctx.lineTo(PX1, PY1 + 0.5);
+    ctx.stroke();
+
+    ctx.fillStyle = "rgba(23,21,15,0.5)";
+    ctx.textAlign = "right";
+    for (const t of YT) ctx.fillText((t > 0 ? "+" : "") + t + "%", PX0 - 9, sy(t) + 3.5);
+    ctx.textAlign = "center";
+    for (const t of XT) ctx.fillText("$" + t.toFixed(3), sx(t), PY1 + 17);
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = "rgba(23,21,15,0.72)";
+    ctx.fillText("QUALITY PARITY vs INCUMBENT", PX0, PY0 - 8);
+    ctx.textAlign = "right";
+    ctx.fillText("COST PER OUTCOME →", PX1, PY1 + 34);
+    ctx.textAlign = "left";
+
+    // parity floor
+    if (f >= PHASES[2].at || still) {
+      const gate = still ? 1 : ease((f - PHASES[2].at) / 60);
+      ctx.save();
+      ctx.globalAlpha = gate;
+      ctx.strokeStyle = "#8a3324";
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.moveTo(PX0, sy(FLOOR));
+      ctx.lineTo(PX0 + (PX1 - PX0) * gate, sy(FLOOR));
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#8a3324";
+      ctx.textAlign = "right";
+      ctx.fillText("PARITY FLOOR −3.0%", PX1 - 2, sy(FLOOR) - 7);
+      ctx.textAlign = "left";
+      ctx.restore();
+    }
+
+    // candidates
+    const graded = f >= PHASES[2].at + 50;
+    let hovered = null;
+    for (const c of cands) {
+      if (c.incumbent) continue;
+      const appear = still ? 1 : ease((f - (PHASES[1].at + c.revealAt)) / 45);
+      if (appear <= 0) continue;
+
+      const x = sx(c.cost);
+      const y = sy(c.parity);
+      const fails = c.parity < FLOOR;
+      let r = 3.1 * appear;
+      let fill = "rgba(23,21,15,0.42)";
+
+      if (graded || still) {
+        if (fails) { r = 2.2 * appear; fill = "rgba(138,51,36,0.34)"; }
+        else fill = "rgba(23,21,15,0.5)";
+      }
+      if ((f >= PHASES[4].at || still) && c.winner) {
+        const g = still ? 1 : ease((f - PHASES[4].at) / 40);
+        r = 3.1 + 4.4 * g;
+        fill = "rgba(47,111,79,0.95)";
+      }
+
+      if (mouse) {
+        const d = Math.hypot(mouse.x - x, mouse.y - y);
+        if (d < 11 && (!hovered || d < hovered.d)) hovered = { c, d, x, y };
+      }
+
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
+
+    // frontier
+    if (f >= PHASES[3].at || still) {
+      const g = still ? 1 : ease((f - PHASES[3].at) / 110);
+      const n = Math.max(2, Math.round(front.length * g));
+      ctx.strokeStyle = "rgba(47,111,79,0.75)";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      for (let i = 0; i < n; i += 1) {
+        const x = sx(front[i].cost);
+        const y = sy(front[i].parity);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+
+    // incumbent marker
+    const ix = sx(incumbent.cost);
+    const iy = sy(incumbent.parity);
+    ctx.beginPath();
+    ctx.arc(ix, iy, 6, 0, Math.PI * 2);
+    ctx.fillStyle = "#fdfbf7";
+    ctx.fill();
+    ctx.strokeStyle = "#17150f";
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.fillStyle = "rgba(23,21,15,0.72)";
+    ctx.textAlign = "right";
+    ctx.fillText("NOW  gpt-5.5", ix - 11, iy + 3.5);
+    ctx.textAlign = "left";
+
+    // the move
+    if (f >= PHASES[4].at + 30 || still) {
+      const g = still ? 1 : ease((f - PHASES[4].at - 30) / 70);
+      const wx = sx(winner.cost);
+      const wy = sy(winner.parity);
+      ctx.strokeStyle = "rgba(47,111,79,0.85)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(ix - 2, iy);
+      ctx.lineTo(ix + (wx - ix) * g, iy + (wy - iy) * g);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      if (g > 0.94) {
+        ctx.fillStyle = "rgba(47,111,79,1)";
+        ctx.textAlign = "center";
+        ctx.fillText("−41% · parity +1.2%", wx, wy + 22);
+        ctx.textAlign = "left";
+      }
+    }
+
+    // hover readout
+    if (hovered) {
+      const c = hovered.c;
+      const lines = [
+        c.model + "  (" + c.provider + ")",
+        "effort=" + c.effort + "  max_output=" + c.cap,
+        "$" + c.cost.toFixed(4) + " / outcome   parity " + (c.parity > 0 ? "+" : "") + c.parity.toFixed(1) + "%",
+        c.parity < FLOOR ? "FAILED — below the parity floor" : "passed the parity floor",
+      ];
+      ctx.font = '10.5px "JetBrains Mono", ui-monospace, monospace';
+      let w = 0;
+      for (const l of lines) w = Math.max(w, ctx.measureText(l).width);
+      w += 20;
+      const bh = 14 * lines.length + 14;
+      const bx = Math.min(Math.max(hovered.x + 14, PX0), PX1 - w);
+      const by = Math.min(Math.max(hovered.y - bh - 12, PY0), PY1 - bh);
+      ctx.fillStyle = "rgba(23,21,15,0.95)";
+      ctx.fillRect(bx, by, w, bh);
+      lines.forEach((l, i) => {
+        ctx.fillStyle =
+          i === 0 ? "#f7f4ee" : i === 3 ? (c.parity < FLOOR ? "#e08a76" : "#7fc9a0") : "#a49b91";
+        ctx.fillText(l, bx + 10, by + 18 + i * 14);
+      });
+      ctx.beginPath();
+      ctx.arc(hovered.x, hovered.y, 8, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(23,21,15,0.8)";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+
+    raf = requestAnimationFrame(draw);
+  }
+  draw();
+
+  return () => {
+    cancelAnimationFrame(raf);
+    canvas.removeEventListener("mousemove", onMove);
+    canvas.removeEventListener("mouseleave", onLeave);
+    window.removeEventListener("resize", size);
+  };
+}

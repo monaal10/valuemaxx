@@ -1,0 +1,310 @@
+/* Landing page LAYOUT only.
+ *
+ * Tokens, typography, motion primitives and the component vocabulary all live in
+ * web/shared. Nothing here may define a colour or a type size — if it needs one,
+ * it goes in tokens.css so the console gets it too. */
+
+@import url("../shared/tokens.css");
+@import url("../shared/base.css");
+@import url("../shared/components.css");
+
+.wrap {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 0 var(--vmx-pad-page);
+}
+
+.section {
+  border-bottom: var(--vmx-border) solid var(--vmx-rule);
+  padding: 60px 0 58px;
+}
+
+/* The marginal column carries the section number and name, like a monograph.
+   It is what stops this reading as a SaaS page. */
+.section-grid {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: var(--vmx-gap-section);
+}
+
+h1 {
+  font-size: var(--vmx-size-hero);
+  line-height: 1.02;
+  letter-spacing: var(--vmx-track-tighter);
+  text-wrap: pretty;
+}
+
+h2 {
+  font-size: var(--vmx-size-h2);
+  line-height: 1.08;
+  letter-spacing: var(--vmx-track-tight);
+  text-wrap: pretty;
+}
+
+.lead {
+  font-size: var(--vmx-size-lead);
+  line-height: 1.6;
+  color: var(--vmx-ink-2);
+}
+
+.note {
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--vmx-muted);
+}
+
+/* ---- header --------------------------------------------------------------- */
+
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: var(--vmx-paper);
+  border-bottom: var(--vmx-border) solid var(--vmx-rule-strong);
+}
+
+.header-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 32px;
+  height: 62px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.mark {
+  width: 9px;
+  height: 9px;
+  background: var(--vmx-ink);
+  display: inline-block;
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 30px;
+}
+
+.nav > a:not(.btn) {
+  font-family: var(--vmx-font-mono);
+  font-size: var(--vmx-size-small);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* ---- hero ----------------------------------------------------------------- */
+
+.hero {
+  display: grid;
+  grid-template-columns: 596px minmax(0, 1fr);
+  gap: 56px;
+  align-items: center;
+  padding-top: 64px;
+  padding-bottom: 66px;
+  border-bottom: var(--vmx-border) solid var(--vmx-rule-strong);
+}
+
+.hero-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  align-items: flex-start;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 13px;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  background: var(--vmx-ink);
+  display: inline-block;
+}
+
+.figure canvas {
+  display: block;
+  width: 100%;
+  height: 438px;
+}
+
+.figure-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 13px 16px 15px;
+  border-top: var(--vmx-border) solid var(--vmx-rule);
+  min-height: 58px;
+}
+
+/* ---- content -------------------------------------------------------------- */
+
+.cols-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--vmx-gap-section); }
+.cols-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cols-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+.cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vmx-gap);
+  padding: 24px 24px 26px 0;
+  border-top: var(--vmx-border) solid var(--vmx-rule-strong);
+}
+
+.cell:last-child { padding-right: 0; }
+
+.idx {
+  font-family: var(--vmx-font-mono);
+  font-size: 12px;
+  color: var(--vmx-fainter);
+  transition: color 0.3s ease;
+}
+
+.rowx:hover .idx { color: var(--vmx-ink); }
+
+.ledger-row {
+  display: grid;
+  grid-template-columns: 230px 130px minmax(0, 1fr) 150px;
+  gap: var(--vmx-gap-loose);
+  align-items: center;
+  padding: 20px 22px;
+}
+
+.ledger-head {
+  border-bottom: var(--vmx-border) solid var(--vmx-rule-strong);
+  background: var(--vmx-paper-sunk);
+  padding: 11px 22px;
+}
+
+.code {
+  font-family: var(--vmx-font-mono);
+  font-size: var(--vmx-size-ui);
+  line-height: 1.85;
+  /* A URL is one unbreakable token. Let the block scroll rather than let it push
+     the whole page sideways on a phone. */
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.abstract {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) 300px;
+  gap: var(--vmx-gap-section);
+  padding-top: 56px;
+  padding-bottom: 52px;
+  border-bottom: var(--vmx-border) solid var(--vmx-rule);
+}
+
+.cta-grid {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: var(--vmx-gap-section);
+  align-items: end;
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 20px 24px;
+  border-color: var(--vmx-ink);
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--vmx-ink-2);
+  white-space: nowrap;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+/* ---- the ink section ------------------------------------------------------ */
+
+.dark {
+  background: var(--vmx-ink);
+  color: var(--vmx-paper-sunk);
+  border-bottom: var(--vmx-border) solid var(--vmx-ink);
+}
+
+.dark h2 { color: var(--vmx-paper); }
+.dark .lab { color: #8c847c; }
+.dark .note { color: var(--vmx-fainter); }
+.dark a { color: #b9b0a6; }
+.dark .panel { border-color: #4a443c; background: transparent; }
+
+/* ---- pricing -------------------------------------------------------------- */
+
+.price-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--vmx-rule);
+  border: var(--vmx-border) solid var(--vmx-rule-strong);
+}
+
+.price {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vmx-gap);
+  padding: 26px 24px 28px;
+  background: var(--vmx-surface);
+}
+
+.price-figure {
+  font-family: var(--vmx-font-mono);
+  font-size: 34px;
+  letter-spacing: -0.03em;
+}
+
+.cta { padding: 84px 0 80px; border-bottom: var(--vmx-border) solid var(--vmx-rule-strong); }
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 32px;
+  height: 62px;
+  flex-wrap: wrap;
+}
+
+.footer-links {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  flex-wrap: wrap;
+}
+
+/* ---- responsive ----------------------------------------------------------- */
+
+@media (max-width: 1100px) {
+  .wrap { padding: 0 32px; }
+  .hero { grid-template-columns: minmax(0, 1fr); gap: 40px; }
+  .section-grid,
+  .abstract,
+  .cta-grid { grid-template-columns: minmax(0, 1fr); gap: var(--vmx-gap-loose); }
+  :root { --vmx-size-hero: 52px; --vmx-size-h2: 38px; }
+  .cols-3, .cols-4, .price-grid { grid-template-columns: minmax(0, 1fr); }
+  .cols-2 { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .cell { padding: 22px 0 24px; }
+}
+
+@media (max-width: 760px) {
+  .wrap { padding: 0 20px; }
+  .nav > a:not(.btn) { display: none; }
+  :root { --vmx-size-hero: 40px; --vmx-size-h2: 30px; }
+  .ledger-row { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .ledger-head { display: none; }
+  .figure canvas { height: 320px; }
+  .steps { white-space: normal; }
+  .footer { height: auto; padding: 20px 0; gap: 14px; }
+  .footer-links { gap: 16px 18px; }
+  /* Nothing may push the document sideways on a phone. */
+  body { overflow-x: hidden; }
+  /* Hit targets stay honest on a phone. */
+  .btn-lg, .btn-md, .btn-sm { min-height: 48px; }
+}

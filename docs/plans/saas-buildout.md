@@ -69,8 +69,8 @@ uses sessions, the gateway and SDKs use `x-vmx-key`.
 
 ### 2. Frontend
 - [ ] `apps/web` scaffold — Vite + React + TS, strict tsconfig
-- [ ] Design tokens extracted from the canvas artboards
-- [ ] Landing page (no open-source references, CTA → app.valuemaxx.com)
+- [x] `web/shared/` design system — tokens, base, components (one source, every surface)
+- [x] Landing page — no open-source references, CTA → app.valuemaxx.com, verified in Playwright at 1440 and 390
 - [ ] Sign in / sign up against Neon Auth — **Google, GitHub and email**
   - the three providers are configured on the Neon side; the console renders the buttons
   - email is the fallback that must always work, since a customer's org may block OAuth

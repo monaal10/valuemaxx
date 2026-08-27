@@ -1,0 +1,103 @@
+/* valuemaxx design tokens — the single source for every surface.
+ *
+ * The landing page and the console both import this. Nothing downstream may
+ * define a colour, a type size or a spacing step of its own: if a value is
+ * missing here, add it here.
+ *
+ * THE PALETTE RULE, and it is the one worth protecting:
+ *
+ *   Ink carries the brand and every control. Green, amber and rust mean STATUS
+ *   and nothing else — passed, advisory, failed — plus chart marks.
+ *
+ * So the only saturated thing on any screen is information. A green button next
+ * to a green `exact` tag would make neither readable, and for a product whose
+ * whole thesis is honest labelling, letting the brand colour also mean
+ * "trustworthy" is the exact confusion we sell against.
+ */
+
+:root {
+  /* ---- surfaces: warm paper, never pure white -------------------------- */
+  --vmx-paper: #f7f4ee;
+  --vmx-paper-sunk: #f2eee5;
+  --vmx-surface: #fdfbf7;
+  --vmx-well: #ece7db;
+
+  /* ---- ink: brand, chrome, controls, text ------------------------------ */
+  --vmx-ink: #17150f;
+  --vmx-ink-2: #3b352d;
+  --vmx-muted: #59524a;
+  --vmx-faint: #78706a;
+  --vmx-fainter: #a49b91;
+
+  /* ---- rules ----------------------------------------------------------- */
+  --vmx-rule-strong: #17150f;
+  --vmx-rule: #d8d0c3;
+  --vmx-rule-soft: #e4ddd0;
+  --vmx-rule-hairline: #f0e9dd;
+
+  /* ---- status: DATA ONLY. Never a button, never a link. ---------------- */
+  --vmx-pass: #2f6f4f;
+  --vmx-advisory: #8a6d1f;
+  --vmx-fail: #8a3324;
+  --vmx-pass-wash: #dfeae1;
+  --vmx-fail-wash: #f4e3de;
+  --vmx-advisory-wash: #f6ecd8;
+
+  /* Inverted status, for use on the ink ground. */
+  --vmx-pass-on-dark: #7fc9a0;
+  --vmx-advisory-on-dark: #d9b45e;
+  --vmx-fail-on-dark: #e08a76;
+
+  /* ---- type ------------------------------------------------------------ */
+  --vmx-font-display: Newsreader, Georgia, "Times New Roman", serif;
+  --vmx-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Display sizes are the marketing scale; the console uses the lower half. */
+  --vmx-size-hero: 66px;
+  --vmx-size-h2: 46px;
+  --vmx-size-h3: 22px;
+  --vmx-size-lead: 18px;
+  --vmx-size-body: 17px;
+  --vmx-size-ui: 13px;
+  --vmx-size-data: 12.5px;
+  --vmx-size-small: 11.5px;
+  --vmx-size-label: 11px;
+
+  --vmx-track-label: 0.14em;
+  --vmx-track-tight: -0.02em;
+  --vmx-track-tighter: -0.025em;
+
+  /* ---- spacing: a 4px base, named by use not by number ----------------- */
+  --vmx-gap-hair: 4px;
+  --vmx-gap-tight: 8px;
+  --vmx-gap: 14px;
+  --vmx-gap-loose: 24px;
+  --vmx-gap-section: 48px;
+  --vmx-pad-panel: 20px;
+  --vmx-pad-page: 56px;
+
+  /* ---- geometry -------------------------------------------------------- */
+  /* Square. The instrument look depends on it — no rounded cards anywhere,
+     except a genuine circle (a dot, a status marker). */
+  --vmx-radius: 0;
+  --vmx-border: 1px;
+
+  /* ---- motion ---------------------------------------------------------- */
+  --vmx-ease: cubic-bezier(0.2, 0.85, 0.2, 1);
+  --vmx-dur-fast: 0.22s;
+  --vmx-dur: 0.38s;
+  --vmx-dur-slow: 0.95s;
+
+  /* ---- graph paper ------------------------------------------------------ */
+  --vmx-grid-line: rgba(23, 21, 15, 0.045);
+  --vmx-grid-size: 44px;
+}
+
+/* The console runs dense; the landing page runs generous. One scale, two
+   densities, rather than two scales. */
+.vmx-dense {
+  --vmx-size-body: 13px;
+  --vmx-size-lead: 15px;
+  --vmx-pad-page: 28px;
+  --vmx-gap-section: 24px;
+}

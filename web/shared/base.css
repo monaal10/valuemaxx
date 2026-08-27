@@ -1,0 +1,159 @@
+/* Reset, typography and the motion primitives — shared by every surface.
+ * Consumes tokens.css; defines no colours of its own. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  background: var(--vmx-paper);
+  color: var(--vmx-ink);
+  font-family: var(--vmx-font-display);
+  font-size: var(--vmx-size-body);
+  line-height: 1.62;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+a {
+  color: var(--vmx-ink);
+  text-decoration: none;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  margin: 0;
+  font-weight: 400;
+}
+
+p {
+  margin: 0;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+/* ---- the two voices ------------------------------------------------------
+ * Mono for anything a machine produced — identifiers, figures, config, labels.
+ * Serif for anything a person wrote. Mixing them up is the fastest way to make
+ * this look like a template. */
+
+.m {
+  font-family: var(--vmx-font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.lab {
+  font-family: var(--vmx-font-mono);
+  font-size: var(--vmx-size-label);
+  letter-spacing: var(--vmx-track-label);
+  text-transform: uppercase;
+  color: var(--vmx-faint);
+}
+
+.grid-bg {
+  background-image:
+    linear-gradient(to right, var(--vmx-grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--vmx-grid-line) 1px, transparent 1px);
+  background-size: var(--vmx-grid-size) var(--vmx-grid-size);
+}
+
+/* ---- motion primitives --------------------------------------------------- */
+
+@keyframes vmx-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes vmx-blink {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes vmx-travel {
+  to {
+    stroke-dashoffset: -1240;
+  }
+}
+
+@keyframes vmx-widen {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.r {
+  animation: vmx-rise var(--vmx-dur-slow) cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.r2 { animation-delay: 0.1s; }
+.r3 { animation-delay: 0.2s; }
+.r4 { animation-delay: 0.3s; }
+
+.blink {
+  animation: vmx-blink 2.2s ease-in-out infinite;
+}
+
+.pulse {
+  stroke-dasharray: 58 1182;
+  animation: vmx-travel 7s linear infinite;
+}
+
+.rule-in {
+  animation: vmx-widen 1.1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: 0.25s;
+  transform-origin: left;
+}
+
+/* Someone who asked their machine to calm down gets a calm page. This is not
+   optional politeness — a full-screen canvas simulation can trigger vestibular
+   symptoms, and the field's own script also reads this and renders a still
+   frame rather than animating. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---- focus ---------------------------------------------------------------
+ * Keyboard users get a visible ring everywhere. Removing it is never the answer
+ * to "it looks bad on click" — :focus-visible already handles that. */
+
+:focus-visible {
+  outline: 2px solid var(--vmx-ink);
+  outline-offset: 2px;
+}

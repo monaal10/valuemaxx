@@ -1,0 +1,252 @@
+/* The shared component vocabulary — buttons, tags, panels, rows, links.
+ *
+ * Every surface builds from these. If the console needs a button that the
+ * landing page doesn't have, it belongs here anyway: one definition, two
+ * consumers. The alternative is two products that drift into looking like
+ * two products. */
+
+/* ---- links ---------------------------------------------------------------
+ * The underline draws in from the left rather than appearing. Cheap, and it
+ * makes the whole page feel considered. */
+
+.ln {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-size: 0% 1px;
+  background-repeat: no-repeat;
+  background-position: 0 100%;
+  transition:
+    background-size var(--vmx-dur) cubic-bezier(0.2, 0.8, 0.2, 1),
+    color var(--vmx-dur-fast) ease;
+}
+
+.ln:hover {
+  background-size: 100% 1px;
+}
+
+/* ---- buttons -------------------------------------------------------------
+ * Ink, always. A button is chrome, and chrome is never a status colour.
+ * The fill wipes up from the bottom on hover. */
+
+.btn {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  border: var(--vmx-border) solid var(--vmx-ink);
+  border-radius: var(--vmx-radius);
+  background: transparent;
+  font-family: var(--vmx-font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  transition: color 0.28s ease;
+  cursor: pointer;
+}
+
+.btn > * {
+  position: relative;
+  z-index: 1;
+}
+
+.btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--vmx-ink);
+  transform: translateY(101%);
+  transition: transform 0.42s var(--vmx-ease);
+}
+
+.btn:hover::after {
+  transform: translateY(0);
+}
+
+.btn:hover {
+  color: var(--vmx-paper);
+}
+
+.btn-solid {
+  background: var(--vmx-ink);
+  color: var(--vmx-paper);
+}
+
+.btn-solid::after {
+  background: var(--vmx-ink-2);
+}
+
+.btn-danger {
+  border-color: var(--vmx-fail);
+  color: var(--vmx-fail);
+}
+
+.btn-danger::after {
+  background: var(--vmx-fail);
+}
+
+.btn-lg { height: 48px; padding: 0 24px; }
+.btn-md { height: 40px; padding: 0 18px; }
+.btn-sm { height: 34px; padding: 0 16px; }
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.btn:disabled::after {
+  transform: translateY(101%);
+}
+
+/* ---- status tags ---------------------------------------------------------
+ * The one place colour is allowed to carry meaning — and it never carries it
+ * alone: the word is always present, so the tag reads without colour vision. */
+
+.tag {
+  display: inline-block;
+  font-family: var(--vmx-font-mono);
+  padding: 3px 10px;
+  border: var(--vmx-border) solid currentColor;
+  font-size: var(--vmx-size-small);
+  white-space: nowrap;
+}
+
+.tag-pass { color: var(--vmx-pass); }
+.tag-advisory { color: var(--vmx-advisory); }
+.tag-fail { color: var(--vmx-fail); }
+.tag-muted { color: var(--vmx-faint); border-color: var(--vmx-rule); }
+
+/* ---- panels --------------------------------------------------------------
+ * A panel is a rule and a surface. No shadow, no radius — the instrument look
+ * lives or dies on that. */
+
+.panel {
+  border: var(--vmx-border) solid var(--vmx-rule);
+  background: var(--vmx-surface);
+}
+
+.panel-strong {
+  border-color: var(--vmx-rule-strong);
+}
+
+.panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px var(--vmx-pad-panel) 12px;
+  border-bottom: var(--vmx-border) solid var(--vmx-rule-strong);
+}
+
+.panel-title {
+  font-family: var(--vmx-font-mono);
+  font-size: var(--vmx-size-label);
+  font-weight: 700;
+  letter-spacing: var(--vmx-track-label);
+  text-transform: uppercase;
+}
+
+.panel-body {
+  padding: var(--vmx-pad-panel);
+}
+
+/* ---- rows ----------------------------------------------------------------
+ * A row that slides and grows a rule as you pass over it. Used for anything
+ * clickable in a list. */
+
+.rowx {
+  position: relative;
+  transition: padding-left 0.4s var(--vmx-ease);
+}
+
+.rowx::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--vmx-ink);
+  transform: scaleY(0);
+  transform-origin: top;
+  transition: transform 0.45s var(--vmx-ease);
+}
+
+.rowx:hover { padding-left: 12px; }
+.rowx:hover::before { transform: scaleY(1); }
+
+.rowx-wide:hover { padding-left: 22px; }
+
+/* ---- tooltips ------------------------------------------------------------
+ * Any element with data-tip explains itself on hover. This is how the console
+ * teaches its label vocabulary without a legend on every screen. */
+
+.tip {
+  position: relative;
+}
+
+.tip:hover {
+  cursor: help;
+}
+
+.tip:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 0;
+  top: calc(100% + 7px);
+  z-index: 60;
+  width: 262px;
+  padding: 10px 12px;
+  background: var(--vmx-ink);
+  color: var(--vmx-paper);
+  font-family: var(--vmx-font-mono);
+  font-size: var(--vmx-size-small);
+  line-height: 1.5;
+  letter-spacing: 0;
+  text-transform: none;
+  text-align: left;
+  white-space: normal;
+}
+
+/* ---- form controls -------------------------------------------------------- */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.input {
+  height: 42px;
+  padding: 0 12px;
+  border: var(--vmx-border) solid var(--vmx-rule);
+  border-radius: var(--vmx-radius);
+  background: var(--vmx-surface);
+  color: var(--vmx-ink);
+  font-family: var(--vmx-font-mono);
+  font-size: var(--vmx-size-ui);
+  transition: border-color var(--vmx-dur-fast) ease;
+}
+
+.input:focus {
+  border-color: var(--vmx-ink);
+  outline: none;
+}
+
+.input::placeholder {
+  color: var(--vmx-fainter);
+}
+
+/* ---- a marked placeholder ------------------------------------------------
+ * Copy we have not been given yet. Visibly unfinished on purpose: an invented
+ * price or an invented customer name is worse than an obvious gap. */
+
+.placeholder {
+  background: var(--vmx-advisory-wash);
+  border-bottom: 1px solid var(--vmx-advisory);
+  color: var(--vmx-advisory);
+  padding: 0 4px;
+}
