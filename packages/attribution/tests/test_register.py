@@ -27,6 +27,7 @@ from _attribution_helpers import (
 from valuemaxx.attribution import register
 from valuemaxx.attribution.capabilities import (
     AttributionRuntime,
+    ListPendingReviewsOutput,
     attribution_request_scope,
     bind_runtime,
 )
@@ -269,3 +270,73 @@ def test_malformed_baggage_falls_through_instead_of_raising() -> None:
 
     assert isinstance(result, AttributionResult)
     assert result.is_billing_grade is False
+
+
+# ---- listing the queue ---------------------------------------------------------------
+#
+# `list_review_queue` reads as "give me the queue" and does not: it takes ONE
+# outcome and returns that outcome's pending result. There was no way to ask what
+# is waiting for a tenant, which is the question an attribution screen is — and the
+# question behind "38% of spend reached no outcome".
+#
+# ReviewQueue.list_pending(tenant) already existed. Only the capability was missing.
+
+
+def test_list_pending_reviews_returns_everything_waiting_for_the_tenant() -> None:
+    runtime = _runtime()
+    registry = _registry()
+    bind_runtime(registry, runtime)
+    bind_spec = next(s for s in registry.all() if s.name == "bind_outcome")
+    # Two outcomes the cascade cannot bind exactly, so both land in the queue.
+    first = bind_spec.handler(_outcome())
+    second = bind_spec.handler(_outcome().model_copy(update={"id": "oe-second"}))
+    assert isinstance(first, AttributionResult)
+    assert isinstance(second, AttributionResult)
+
+    spec = next(s for s in registry.all() if s.name == "list_pending_reviews")
+    result = spec.handler(spec.input_model.model_validate({"tenant_id": str(TENANT_A)}))
+
+    assert isinstance(result, ListPendingReviewsOutput)
+    assert result.count == 2
+    assert {item.outcome_id for item in result.items} == {
+        first.outcome_id,
+        second.outcome_id,
+    }
+
+
+def test_one_tenants_queue_is_never_anothers() -> None:
+    from uuid import uuid4
+
+    runtime = _runtime()
+    registry = _registry()
+    bind_runtime(registry, runtime)
+    bind_spec = next(s for s in registry.all() if s.name == "bind_outcome")
+    bind_spec.handler(_outcome())
+
+    spec = next(s for s in registry.all() if s.name == "list_pending_reviews")
+    result = spec.handler(spec.input_model.model_validate({"tenant_id": str(uuid4())}))
+
+    assert isinstance(result, ListPendingReviewsOutput)
+    assert result.count == 0
+
+
+def test_an_empty_queue_is_empty_rather_than_an_error() -> None:
+    """Nothing waiting is the healthy state and the common one. It must render as a
+    clean empty list, not as a failure the console has to special-case."""
+    registry = _registry()
+    bind_runtime(registry, _runtime())
+
+    spec = next(s for s in registry.all() if s.name == "list_pending_reviews")
+    result = spec.handler(spec.input_model.model_validate({"tenant_id": str(TENANT_A)}))
+
+    assert isinstance(result, ListPendingReviewsOutput)
+    assert result.count == 0
+    assert result.items == ()
+
+
+def test_listing_is_not_exposed_to_the_notify_surface() -> None:
+    """A digest that mails out the review queue mails out business identifiers."""
+    registry = _registry()
+
+    spec = next(s for s in registry.all() if s.name == "list_pending_reviews")
+    assert spec.surfaces == Surface.API | Surface.MCP | Surface.CLI

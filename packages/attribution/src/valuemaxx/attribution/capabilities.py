@@ -21,12 +21,15 @@ from __future__ import annotations
 from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
+from uuid import UUID
 from weakref import WeakKeyDictionary
 
+from pydantic import BaseModel
 from valuemaxx.attribution.binding.baggage_header import parse_baggage_header
 from valuemaxx.attribution.cascade import Cascade
 from valuemaxx.capabilities import Mode, Surface, capability
 from valuemaxx.core import AtmError, AttributionResult, OutcomeEvent, Run, RunId
+from valuemaxx.core.ids import TenantId
 from valuemaxx.core.outcome import OutcomeBinding
 from valuemaxx.core.wire import BAGGAGE_RUN_ID_KEY
 
@@ -43,6 +46,24 @@ _SURFACES = Surface.API | Surface.MCP | Surface.CLI
 
 class AttributionNotWiredError(AtmError):
     """A capability handler was invoked before its runtime was bound (M10)."""
+
+
+class ListPendingReviewsInput(BaseModel):
+    """List the advisory bindings awaiting review for the calling tenant."""
+
+    tenant_id: str
+
+
+class ListPendingReviewsOutput(BaseModel):
+    """What is waiting, and how much of it.
+
+    ``count`` rather than making the caller measure the list: the number is the
+    headline a console shows, and an empty queue is the healthy state — it has to
+    render as a clean zero rather than as something the caller special-cases.
+    """
+
+    items: tuple[AttributionResult, ...]
+    count: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,6 +166,14 @@ def register(registry: Registry) -> None:
     def list_review_queue_handler(outcome: OutcomeEvent) -> AttributionResult:
         return _pending_for(holder.require(), outcome)
 
+    def list_pending_reviews_handler(
+        request: ListPendingReviewsInput,
+    ) -> ListPendingReviewsOutput:
+        runtime = holder.require()
+        pending = runtime.review_queue.list_pending(TenantId(UUID(request.tenant_id)))
+        items = tuple(item for item in pending if isinstance(item, AttributionResult))
+        return ListPendingReviewsOutput(items=items, count=len(items))
+
     registry.register(
         capability(
             name="bind_outcome",
@@ -162,12 +191,29 @@ def register(registry: Registry) -> None:
     )
     registry.register(
         capability(
+            name="list_pending_reviews",
+            input_model=ListPendingReviewsInput,
+            output_model=ListPendingReviewsOutput,
+            handler=list_pending_reviews_handler,
+            description=(
+                "Every advisory binding awaiting review for the calling tenant — "
+                "candidate, likely and unbound outcomes. These are excluded from every "
+                "billing-grade denominator until a human confirms them."
+            ),
+            # No NOTIFY surface: a digest of the review queue is a digest of business
+            # identifiers, and inboxes are not the place for those.
+            surfaces=_SURFACES,
+            mode=Mode.REQUEST_RESPONSE,
+        )
+    )
+    registry.register(
+        capability(
             name="list_review_queue",
             input_model=OutcomeEvent,
             output_model=AttributionResult,
             handler=list_review_queue_handler,
             description=(
-                "Return the pending review attribution result for the given "
+                "Return the pending review attribution result for ONE given "
                 "(tenant-scoped) outcome — a candidate/likely/unbound binding "
                 "awaiting human confirmation. Advisory, never billing-grade."
             ),

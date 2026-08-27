@@ -18,7 +18,10 @@ interface NavEntry {
 const NAV: readonly NavEntry[] = [
   {
     group: "Measure",
-    items: [{ label: "Outcomes", to: "/" }, { label: "Attribution" }],
+    items: [
+      { label: "Outcomes", to: "/" },
+      { label: "Attribution", to: "/attribution" },
+    ],
   },
   { group: "Optimize", items: [{ label: "Workloads", to: "/workloads" }] },
   {

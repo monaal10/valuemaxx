@@ -461,6 +461,10 @@
   --tr-columns: minmax(0, 1fr) 110px 120px 90px 190px 130px;
 }
 
+.table-review {
+  --tr-columns: 260px minmax(0, 1fr) 120px;
+}
+
 .table-models {
   --tr-columns: minmax(0, 1fr) 130px 110px;
 }

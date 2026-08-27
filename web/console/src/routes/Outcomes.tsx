@@ -174,7 +174,14 @@ export function Outcomes(props: {
                     const tier = cell.confidence?.minimum_tier ?? "—";
                     const evidence = cell.causal_evidence ?? "—";
                     const spent = Number(cell.numerator_value ?? 0);
-                    const insufficient = cell.value === null && spent > 0;
+                    const counted = Number(cell.denominator_value ?? 0);
+                    /* A unit cost can be uncomputable two ways, and they mean
+                     * opposite things — one is spend that earned nothing, the
+                     * other is outcomes whose cost has not arrived. Naming them
+                     * separately matters because the second is usually a run-id
+                     * plumbing mistake, and "—" would never prompt anyone to look. */
+                    const noOutcomes = cell.value === null && spent > 0;
+                    const noCostYet = cell.value === null && counted > 0;
                     return (
                       <button
                         type="button"
@@ -186,8 +193,17 @@ export function Outcomes(props: {
                       >
                         <span className="m left">{groupName(cell)}</span>
                         <span className="right m num">
-                          {insufficient ? (
-                            <span className="tag tag-advisory">insufficient</span>
+                          {noOutcomes || noCostYet ? (
+                            <span
+                              className="tag tag-advisory tip"
+                              data-tip={
+                                noCostYet
+                                  ? "These outcomes have no captured spend against them. Usually the run id on the outcome does not match the one on the calls."
+                                  : "Spend with no confirmed outcome to divide by."
+                              }
+                            >
+                              {noCostYet ? "no cost yet" : "no outcomes"}
+                            </span>
                           ) : (
                             <span title={cell.value ?? undefined}>{money(cell.value)}</span>
                           )}

@@ -313,3 +313,33 @@ export function spendByModel(): Promise<readonly SpendRow[]> {
 export function spendByDay(): Promise<readonly SpendRow[]> {
   return spendGrouped("day", "spend_by_day");
 }
+
+/* ---- attribution ------------------------------------------------------------
+ *
+ * What could not be bound billing-grade, and why. This is the honest half of
+ * cost-per-outcome: the spend that reached no confirmed outcome is not dropped,
+ * it is shown, because a number that quietly omits it looks more complete than it
+ * is. */
+
+export interface AttributionCandidate {
+  readonly run_id: string | null;
+  readonly tier: string | null;
+  readonly score: string | null;
+  readonly rationale: string;
+}
+
+export interface PendingReview {
+  readonly outcome_id: string;
+  readonly run_id: string | null;
+  readonly tier: string | null;
+  readonly bound_by: string | null;
+  readonly candidates: readonly AttributionCandidate[];
+  readonly review_required: boolean;
+}
+
+export function pendingReviews(): Promise<{
+  readonly items: readonly PendingReview[];
+  readonly count: number;
+}> {
+  return capability("list_pending_reviews", {});
+}

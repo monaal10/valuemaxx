@@ -420,7 +420,7 @@ class MetricExecutor:
         numerator = _numerator_value(plan.numerator, numerator_events, cell_outcomes, share_by_run)
         breakdown = denominator_outcomes(cell_outcomes)
         denominator = _denominator_value(plan.denominator, cell_events, cell_outcomes, breakdown)
-        value = _ratio(numerator, denominator)
+        value = _ratio(numerator, denominator, unknown=_cost_is_unknown(plan, numerator_events))
         confidence = _confidence(breakdown.tier_distribution)
         causal = propagate_causal_evidence(o.binding.causal_evidence for o in cell_outcomes)
         return MetricCell(
@@ -679,13 +679,37 @@ def _confirmed_count(outcomes: Sequence[OutcomeEvent]) -> int:
     return sum(1 for o in outcomes if o.signal_class is SignalClass.OUTCOME_CONFIRMED)
 
 
-def _ratio(numerator: Decimal, denominator: int) -> Decimal | None:
-    """Return the exact decimal ratio, or ``None`` on a zero denominator.
+def _cost_is_unknown(plan: QueryPlan, numerator_events: Sequence[CostEvent]) -> bool:
+    """True when a COST ratio has no spend to divide, so its value is not zero.
+
+    An outcome POSTs immediately while cost spans are batched, so the attribution
+    layer registers a caller-asserted run on first sight to keep binding
+    order-independent — and deliberately cannot tell an EARLY run id from a
+    DANGLING one. Both bind at ``exact``.
+
+    The consequence surfaces here. A cell with outcomes and no attributable spend
+    would otherwise report ``$0.00 per outcome`` carrying ``minimum_tier: exact`` —
+    a confident, billing-grade zero, which is the single worst number this product
+    can print. A customer whose run-id plumbing is wrong reads "your outcomes cost
+    nothing" and believes it, precisely because of the label.
+
+    Zero attributable spend means the cost is not known yet. Only a cost NUMERATOR
+    is affected: counting outcomes over attempts is a perfectly good zero.
+    """
+    return plan.numerator is Measure.TOTAL_COST_USD and not numerator_events
+
+
+def _ratio(numerator: Decimal, denominator: int, *, unknown: bool = False) -> Decimal | None:
+    """Return the exact decimal ratio, or ``None`` when it cannot be computed.
+
+    ``None`` on a zero denominator, and on a cost ratio with nothing to divide (see
+    :func:`_cost_is_unknown`) — the caller renders that as "insufficient", never as
+    free.
 
     Presentation layers may format this value for humans, but the metric contract
     must retain sub-cent LLM costs instead of irreversibly rounding them to zero.
     """
-    if denominator == 0:
+    if denominator == 0 or unknown:
         return None
     return numerator / Decimal(denominator)
 

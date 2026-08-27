@@ -1498,3 +1498,67 @@ def test_filtering_by_outcome_name_narrows_both_sides() -> None:
     cell = result.cells[0]
     assert cell.denominator_value == 1
     assert cell.numerator_value == Decimal("6.00")
+
+
+# ---- a unit cost with no cost is unknown, not zero -----------------------------------
+#
+# An outcome POSTs immediately; cost spans are batched. So the attribution layer
+# registers a caller-asserted run on first sight, which makes binding
+# order-independent — and, deliberately, cannot tell an EARLY run id from a
+# DANGLING one. Both bind at `exact`.
+#
+# The consequence landed here: a cell with outcomes and no attributable spend
+# reported `$0.00 per outcome` with `minimum_tier: exact`. That is a confident,
+# billing-grade zero — the single worst number this product can print. A customer
+# whose run-id plumbing is wrong reads "your outcomes cost nothing" and believes
+# it, because of the label.
+#
+# Zero attributable cost means the cost is not known yet, so the value is null and
+# the console renders "insufficient" rather than a free lunch. Found by posting an
+# outcome for a run that was never captured and reading the dashboard.
+
+
+def test_outcomes_with_no_attributable_spend_report_no_unit_cost() -> None:
+    executor, _costs, _outcomes, _runs = _executor()
+    produced = [_confirmed_outcome("run-never-captured", when=_MONDAY)]
+
+    result = executor.run(_TENANT, compile_plan_cost_per_outcome(), _WINDOW, produced)
+
+    cell = result.cells[0]
+    assert cell.denominator_value == 1
+    assert cell.numerator_value == Decimal(0)
+    # NOT Decimal(0): a unit cost we cannot compute is unknown.
+    assert cell.value is None
+
+
+def test_a_genuinely_measured_zero_is_still_reported() -> None:
+    """The narrow case this must not swallow: spend WAS attributed and it rounds to
+    zero. That is a measurement, and hiding it would be its own dishonesty."""
+    executor, costs, _outcomes, _runs = _executor()
+    costs.upsert(_TENANT, _cost("run-a", usd="0.00"))
+    produced = [_confirmed_outcome("run-a", when=_MONDAY)]
+
+    result = executor.run(_TENANT, compile_plan_cost_per_outcome(), _WINDOW, produced)
+
+    assert result.cells[0].value == Decimal(0)
+
+
+def test_a_count_metric_is_unaffected() -> None:
+    """Only a COST ratio is meaningless without cost. Counting outcomes over
+    attempts is a perfectly good zero."""
+    from valuemaxx.core import MetricDefinition
+
+    executor, _costs, _outcomes, _runs = _executor()
+    plan = compile_plan(
+        MetricDefinition(
+            name="volume",
+            numerator="outcome_count",
+            denominator="attempt_count",
+            filters={},
+            group_by=(),
+        )
+    )
+
+    result = executor.run(_TENANT, plan, _WINDOW, [])
+
+    assert result.cells[0].value is None  # zero denominator, not the new rule
