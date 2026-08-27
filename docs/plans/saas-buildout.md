@@ -84,7 +84,11 @@ uses sessions, the gateway and SDKs use `x-vmx-key`.
 
 - [x] Outcomes screen wired to `run_metric` / `capture_healthcheck`, with a real empty state
 - [x] Settings screen — provider keys (save / list / revoke), on a shared `Shell`
-- [ ] Remaining console screens (Outcome, Workload, Experiments)
+- [x] Workloads screen — call-site picker driving policy, active deployment, the
+      configuration frontier and the check history in ONE view (the user's own
+      "these could be one screen with a picker" call). Rendering it against real
+      data found the denominator bug below.
+- [ ] Outcome drill-down (from a row on Outcomes)
 - [x] `issue_ingest_key` wired end to end (store + resolver + assembly)
 
 ### 2b. Customer provider keys
@@ -103,8 +107,13 @@ product. Held encrypted; the plaintext crosses the wire once, inbound.
 - [x] Console UI to paste, label and remove them
 
 ### 3. Backend gaps the console needs
-- [ ] `Dimension.CALL_SITE` in the metrics grammar
-- [ ] Time bucketing in `run_metric` (every trend line depends on it)
+- [x] `Dimension.CALL_SITE_ID` — unattributed spend buckets as `unassigned`, never dropped
+- [x] Time bucketing (`day`/`week`/`month`) — an outcome buckets by the time of the RUN
+      it bound to, not its own, or a late outcome splits its unit across two periods
+- [x] **A cell's denominator is now its own.** An outcome carries no provider, model,
+      agent or call site, so it counted in EVERY cell of those dimensions: two
+      workloads with two outcomes between them both reported two. Pre-existing for
+      `agent_name`; found by rendering Workloads, not by a test.
 - [ ] Config lineage capability (list baselines for a call site)
 - [ ] Deployment list capability (per outcome, per call site)
 - [ ] Live outcome non-inferiority since a deployment went live
