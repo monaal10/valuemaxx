@@ -1,23 +1,17 @@
-# The landing page. `web/shared` sits alongside it because the stylesheet imports
-# ../shared/tokens.css — the same files the console uses, so the two surfaces
-# cannot drift apart.
+# The landing page, served at the site root.
+#
+# Deliberately no rewrite. An earlier version served the page from /srv/landing and
+# rewrote / to /landing/index.html; a rewrite leaves the browser's URL at /, so the
+# page's own relative `./styles.css` and `./field.js` resolved to /styles.css and
+# /field.js and 404'd. The whole page shipped unstyled and nobody would have known
+# until it was live.
 
 :8080 {
 	root * /srv
 	encode zstd gzip
 
-	# / is the landing page; /shared/* serves the design system it imports.
-	handle /shared/* {
-		file_server
-	}
-
-	handle {
-		rewrite / /landing/index.html
-		rewrite /index.html /landing/index.html
-		root * /srv
-		file_server {
-			precompressed br zstd gzip
-		}
+	file_server {
+		precompressed br zstd gzip
 	}
 
 	header {

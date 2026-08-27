@@ -132,7 +132,11 @@ h2 {
 .figure canvas {
   display: block;
   width: 100%;
-  height: 438px;
+  /* Must match field.js's logical 650x438 space. The canvas draws in fixed
+   * coordinates and CSS scales the result, so any other ratio stretches it —
+   * a fixed `height` with a fluid `width` squashed the figure ~4% on desktop
+   * and far worse on a phone, turning its dots into ellipses. */
+  aspect-ratio: 650 / 438;
 }
 
 .figure-foot {
@@ -299,7 +303,6 @@ h2 {
   :root { --vmx-size-hero: 40px; --vmx-size-h2: 30px; }
   .ledger-row { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .ledger-head { display: none; }
-  .figure canvas { height: 320px; }
   .steps { white-space: normal; }
   .footer { height: auto; padding: 20px 0; gap: 14px; }
   .footer-links { gap: 16px 18px; }

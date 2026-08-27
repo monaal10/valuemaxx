@@ -5,8 +5,16 @@
 
 FROM caddy:2-alpine
 
+# The landing page IS the site root. It used to live at /srv/landing with Caddy
+# rewriting / to /landing/index.html — but a rewrite does not change the browser's
+# URL, so the page's own `./styles.css` and `./field.js` resolved against / and
+# 404'd. The page shipped unstyled, in Times, with no canvas. Serving it at the
+# root removes the class of bug rather than patching the paths.
+COPY web/landing /srv
+# Alongside, not inside: styles.css imports ../shared/tokens.css, which from
+# /styles.css resolves to /shared/tokens.css. The same three files the console
+# uses, so the two surfaces cannot drift apart.
 COPY web/shared /srv/shared
-COPY web/landing /srv/landing
 COPY fly/landing/Caddyfile /etc/caddy/Caddyfile
 
 EXPOSE 8080
