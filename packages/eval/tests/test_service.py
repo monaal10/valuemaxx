@@ -387,7 +387,9 @@ def test_automatic_funnel_tests_cheaper_models_and_selects_cheapest_passing_one(
 
     def price(_tokens: TokenVector, card: PriceCard) -> tuple[Decimal, tuple[str, ...]]:
         amount = Decimal("0.1") if card.model == "cheapest-bad" else Decimal("0.2")
-        return amount, ()
+        # Reasoning is embedded in output and already priced there. A missing separate
+        # reasoning rate is not a coverage gap and must not make the experiment partial.
+        return amount, ("unpriced_token_class: reasoning is embedded in output",)
 
     svc = replace(
         _service(),

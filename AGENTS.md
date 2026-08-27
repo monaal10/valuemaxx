@@ -211,7 +211,9 @@ benchmarks may prefilter future searches but can never substitute for workload r
 Guardrails: `latency_constrained_recommendation` and
 `automatic_candidate_search_evidence`. Provider-reported replay usage and per-model
 coverage are enforced by `experiment_cost_provider_usage`; the current reported scope
-is candidate replay inference and explicitly excludes judge overhead.
+is candidate replay inference and explicitly excludes judge overhead. Reasoning is
+embedded in output and already priced there, so an intentionally absent separate
+reasoning rate is not a coverage gap and must not make a complete experiment partial.
 
 ### Test layout rule (multi-package collision avoidance — ratchet, 2026-06-27)
 

@@ -6,6 +6,12 @@ always ship the same version (see [RELEASING.md](./RELEASING.md)).
 
 ## Unreleased
 
+### Fixed
+
+- Experiment-cost coverage no longer becomes partial merely because a price card omits
+  a separate reasoning rate; reasoning tokens are embedded in and already priced as
+  output, so treating them as a second unpriced class was double-accounting.
+
 ## [0.5.0] — 2026-08-27
 
 ### Added

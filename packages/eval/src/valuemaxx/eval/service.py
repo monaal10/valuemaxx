@@ -632,7 +632,16 @@ class EvalService:
         for tokens in case_set.candidate_usage:
             cost, warnings = self.price(tokens, card)
             total += cost
-            if warnings:
+            # Reasoning tokens are embedded in output by TokenVector invariant and
+            # therefore already paid at the output rate. Cards intentionally omit a
+            # separate reasoning rate; treating that expected warning as unpriced
+            # spend incorrectly marks complete experiments partial.
+            coverage_warnings = tuple(
+                warning
+                for warning in warnings
+                if not warning.startswith("unpriced_token_class: reasoning")
+            )
+            if coverage_warnings:
                 complete = False
         key = f"{provider}/{model}"
         note = (

@@ -17,6 +17,7 @@ def _flags(subject: object) -> bool:
             "experiment_cost_breakdown",
             "experiment_cost_complete",
             "provider usage unavailable",
+            'warning.startswith("unpriced_token_class: reasoning")',
         )
     )
 
