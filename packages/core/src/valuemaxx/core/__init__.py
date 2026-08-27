@@ -14,6 +14,7 @@ from __future__ import annotations
 from valuemaxx.core.alias import EntityAlias, EntityKey, resolve_aliases
 from valuemaxx.core.allocation import AllocatedLine, AllocatedRollup
 from valuemaxx.core.attribution import AttributionCandidate, AttributionResult
+from valuemaxx.core.auth import Principal, PrincipalKind
 from valuemaxx.core.base import StrictModel, TenantScopedModel
 from valuemaxx.core.context import (
     Clock,
@@ -212,6 +213,8 @@ __all__ = [
     "OutcomesPredicateValidator",
     "PriceBook",
     "PriceCard",
+    "Principal",
+    "PrincipalKind",
     "Provenance",
     "ProvenanceBreakdown",
     "ProvenanceLabel",
