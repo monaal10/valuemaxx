@@ -114,6 +114,14 @@ product. Held encrypted; the plaintext crosses the wire once, inbound.
       agent or call site, so it counted in EVERY cell of those dimensions: two
       workloads with two outcomes between them both reported two. Pre-existing for
       `agent_name`; found by rendering Workloads, not by a test.
+- [x] `list_pending_reviews` — `list_review_queue` takes ONE outcome despite the name,
+      so there was no way to ask what is waiting for a tenant
+- [x] **Three routes to a confident zero, all closed.** A cost ratio is null, never 0,
+      when nothing measurable backs it: (1) no attributable spend at all,
+      (2) outcomes whose run was never captured — those leave the denominator into
+      `uncosted_excluded_count` rather than diluting it, (3) attempts the gateway
+      recorded but could not read usage for (a provider error). Each was found by
+      driving real data through and reading the output, never by the test suite.
 - [ ] Config lineage capability (list baselines for a call site)
 - [ ] Deployment list capability (per outcome, per call site)
 - [ ] Live outcome non-inferiority since a deployment went live
