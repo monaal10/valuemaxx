@@ -736,7 +736,28 @@ def _cost_is_unknown(plan: QueryPlan, numerator_events: Sequence[CostEvent]) -> 
     Zero attributable spend means the cost is not known yet. Only a cost NUMERATOR
     is affected: counting outcomes over attempts is a perfectly good zero.
     """
-    return plan.numerator is Measure.TOTAL_COST_USD and not numerator_events
+    if plan.numerator is not Measure.TOTAL_COST_USD:
+        return False
+    return not any(_is_measured(event) for event in numerator_events)
+
+
+def _is_measured(event: CostEvent) -> bool:
+    """True when this attempt's cost was actually read, rather than merely recorded.
+
+    A provider error carries no usage block, so the gateway records the attempt with
+    zero tokens and ``partial_recovered=True``. It records it deliberately — dropping
+    failed attempts would leave the error-rate rollback signal seeing only successful
+    traffic — but that flag means "we could not read the usage", which is cost
+    UNKNOWN, not cost zero. Dividing by it printed `0E-10 per outcome` under an
+    `exact` tier.
+
+    ``partial_recovered`` ALONE is not enough to disqualify an event: a client that
+    hangs up mid-stream often still yields a terminal usage block, and that is a real
+    measurement. It is the combination — flagged AND no tokens at all — that means
+    nothing was read.
+    """
+    tokens = event.tokens
+    return not event.partial_recovered or tokens.total_input > 0 or tokens.output > 0
 
 
 def _ratio(numerator: Decimal, denominator: int, *, unknown: bool = False) -> Decimal | None:

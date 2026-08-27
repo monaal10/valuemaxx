@@ -1606,3 +1606,68 @@ def test_a_count_metric_keeps_counting_uncosted_outcomes() -> None:
     result = executor.run(_TENANT, plan, _WINDOW, produced)
 
     assert result.cells[0].numerator_value == Decimal(1)
+
+
+# ---- an attempt whose usage could not be read is not a free attempt ------------------
+#
+# The third route to the same confident zero, found by driving a real call through
+# the gateway into the backend and reading the metric.
+#
+# A provider error carries no usage block, so the gateway records the attempt with
+# zero tokens and `partial_recovered=True` — deliberately, because dropping failed
+# attempts would leave the error-rate rollback signal seeing only successful
+# traffic. That flag means "we could not read the usage", which is exactly cost
+# UNKNOWN. The metric ignored the label and divided by it, printing `0E-10 per
+# outcome` under an `exact` tier.
+
+
+def _unmeasured(run: str) -> CostEvent:
+    """An attempt the gateway captured but could not price — a provider error."""
+    return _cost(run, usd="0").model_copy(
+        update={
+            "partial_recovered": True,
+            "tokens": TokenVector(
+                input_uncached=0,
+                cache_read=0,
+                cache_write_5m=0,
+                cache_write_1h=0,
+                output=0,
+                reasoning=0,
+            ),
+        }
+    )
+
+
+def test_an_outcome_backed_only_by_unreadable_attempts_has_no_unit_cost() -> None:
+    executor, costs, _outcomes, _runs = _executor()
+    costs.upsert(_TENANT, _unmeasured("run-a"))
+    produced = [_confirmed_outcome("run-a", when=_MONDAY)]
+
+    result = executor.run(_TENANT, compile_plan_cost_per_outcome(), _WINDOW, produced)
+
+    assert result.cells[0].value is None
+
+
+def test_one_readable_attempt_is_enough_to_measure() -> None:
+    """A run that retried — one failure, one success — has a real, measurable cost.
+    The failure adds nothing and takes nothing away."""
+    executor, costs, _outcomes, _runs = _executor()
+    costs.upsert(_TENANT, _unmeasured("run-a"))
+    costs.upsert(_TENANT, _cost("run-a", usd="6.00"))
+    produced = [_confirmed_outcome("run-a", when=_MONDAY)]
+
+    result = executor.run(_TENANT, compile_plan_cost_per_outcome(), _WINDOW, produced)
+
+    assert result.cells[0].value == Decimal("6.00")
+
+
+def test_a_partial_recovery_that_did_recover_usage_still_counts() -> None:
+    """`partial_recovered` on its own is not "unmeasured" — a client disconnect
+    often still yields a terminal usage block, and that is a real measurement."""
+    executor, costs, _outcomes, _runs = _executor()
+    costs.upsert(_TENANT, _cost("run-a", usd="6.00").model_copy(update={"partial_recovered": True}))
+    produced = [_confirmed_outcome("run-a", when=_MONDAY)]
+
+    result = executor.run(_TENANT, compile_plan_cost_per_outcome(), _WINDOW, produced)
+
+    assert result.cells[0].value == Decimal("6.00")
