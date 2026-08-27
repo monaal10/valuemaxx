@@ -98,15 +98,19 @@ unblocks `fly/gateway`.
 - [x] `headers.py` — intent parsing, `x-vmx-*` stripping, variant assignment
       (**verified byte-identical to the TS assignment** and pinned by a golden)
 - [ ] `config.py` — request body prep, config identity hashing, deployment policy
+      (**deferred**: nothing on the sign-in → onboard → dashboard path needs it; the
+      gateway captures and reports without it)
 - [x] `report.py` — span and outcome reporting, with the retry policy
-- [ ] `app.py` — the ASGI proxy: stream passthrough, background capture, fail-open
-- [ ] `fly/gateway` config once the above runs
+- [x] `app.py` — the ASGI proxy: stream passthrough, same-pass capture, fail-open
+- [x] `/v1/outcome` forward — and NOT the TS re-send-on-failure, which double-bills
+- [x] `wiring.py` + `settings.py` + `__main__.py` — httpx transports, env config, entrypoint
+- [x] `fly/gateway` — image **built and run**: real egress to OpenAI verified
 
 ### 4. Deploy
 - [x] `fly/app` — backend + console, one origin, one image
 - [x] `fly/landing` — Caddy static, CSP set, suspends when idle
-- [ ] `fly/gateway` — **blocked on the Python port**: the gateway is Worker-shaped
-      (`export default { fetch }`) and cannot run on Fly as-is
+- [x] `fly/gateway` — unblocked; own app, own image, never suspends, connection-based
+      concurrency (a proxied stream holds its connection for the whole generation)
 - [x] Dockerfiles for app and landing
 - [ ] Migrations on release, not on every boot
 - [x] Secrets documented in `.env.example` and the fly.toml comments

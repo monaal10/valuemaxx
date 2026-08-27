@@ -24,7 +24,7 @@ from valuemaxx.core.auth import Principal, PrincipalKind
 from valuemaxx.core.ids import TenantId
 
 if TYPE_CHECKING:
-    from valuemaxx.auth.port import SessionVerifier
+    from valuemaxx.auth.port import IngestKeyDirectory, SessionVerifier
 
 SESSION_COOKIE = "better-auth.session_token"
 """The cookie Better Auth sets. Named here rather than inline so the console, the
@@ -40,10 +40,12 @@ class PrincipalResolver:
         *,
         api_keys: dict[str, str],
         session_verifier: SessionVerifier,
+        directory: IngestKeyDirectory | None = None,
     ) -> None:
         # Copy so a later mutation of the caller's dict cannot change resolution.
         self._api_keys: dict[str, str] = dict(api_keys)
         self._session_verifier = session_verifier
+        self._directory = directory
 
     async def resolve(self, *, api_key: str | None, session_token: str | None) -> Principal:
         """Return the principal for this request, or raise :class:`AuthError`.
@@ -54,6 +56,14 @@ class PrincipalResolver:
         from_key = self._from_api_key(api_key)
         if from_key is not None:
             return from_key
+
+        issued = await self._from_issued_key(api_key)
+        if issued is not None:
+            return Principal(
+                tenant_id=issued,
+                subject=_key_subject(api_key or ""),
+                kind=PrincipalKind.INGEST_KEY,
+            )
 
         if session_token:
             principal = await self._session_verifier.verify(session_token)
@@ -84,12 +94,29 @@ class PrincipalResolver:
             if mapped is not None:
                 return mapped
 
+        issued = await self._from_issued_key(api_key)
+        if issued is not None:
+            return str(issued)
+
         if session_token:
             principal = await self._session_verifier.verify(session_token)
             if principal is not None:
                 return str(principal.tenant_id)
 
         raise AuthError("no valid API key or session")
+
+    async def _from_issued_key(self, api_key: str | None) -> TenantId | None:
+        """Resolve a key minted in the console, or ``None`` to let the session try.
+
+        Only reached when the configured map missed, so a self-hosted deployment
+        with environment keys never pays a round trip on a captured span.
+        """
+        if not api_key or self._directory is None:
+            return None
+        try:
+            return await self._directory.tenant_for(api_key)
+        except Exception as exc:
+            raise _directory_unavailable() from exc
 
     def _from_api_key(self, api_key: str | None) -> Principal | None:
         """Resolve an ingest key, or ``None`` to let the session have a turn."""
@@ -113,6 +140,16 @@ class PrincipalResolver:
             subject=_key_subject(api_key),
             kind=PrincipalKind.INGEST_KEY,
         )
+
+
+def _directory_unavailable() -> AuthError:
+    """The error raised when the key directory cannot answer.
+
+    Deliberately NOT a fall-through to the session. A key that would resolve to
+    tenant A, presented alongside a stale cookie for tenant B, would then run as B —
+    exactly the wrong-principal hazard the key-first ordering exists to prevent.
+    """
+    return AuthError("ingest key directory unavailable")
 
 
 def _key_subject(api_key: str) -> str:

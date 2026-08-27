@@ -103,6 +103,25 @@ entity_alias = Table(
 )
 
 
+ingest_key = Table(
+    "valuemaxx_ingest_key",
+    metadata,
+    Column("id", String(), primary_key=True),
+    _tenant_id_column(),
+    # The hash, never the key. Unique GLOBALLY rather than per tenant: resolving a
+    # key is how a request discovers which tenant it belongs to, so a hash that
+    # existed twice would be a request that belongs to two tenants.
+    Column("key_hash", String(64), nullable=False, unique=True),
+    Column("fingerprint", String(), nullable=False),
+    Column("label", String(), nullable=False, server_default=""),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("revoked_at", DateTime(timezone=True), nullable=True),
+    # The hot path: every captured span resolves its tenant through this index.
+    Index("ix_valuemaxx_ingest_key_hash", "key_hash"),
+    Index("ix_valuemaxx_ingest_key_tenant", "tenant_id"),
+)
+
+
 cost_event = Table(
     "valuemaxx_cost_event",
     metadata,

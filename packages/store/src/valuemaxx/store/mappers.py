@@ -107,8 +107,8 @@ def row_to_run(row: Mapping[str, object]) -> Run:
         tenant_id=_as_tenant(row["tenant_id"]),
         id=RunId(_as_str(row["id"])),
         agent_name=_as_opt_str(row["agent_name"]),
-        started_at=_as_dt(row["started_at"]),
-        ended_at=_as_opt_dt(row["ended_at"]),
+        started_at=as_utc(row["started_at"]),
+        ended_at=as_opt_utc(row["ended_at"]),
         entity_keys=entity_keys_from_json(row["entity_keys"]),
         experiment=_as_opt_str(row.get("experiment")),
         variant=_as_opt_str(row.get("variant")),
@@ -197,7 +197,7 @@ def row_to_cost_event(row: Mapping[str, object]) -> CostEvent:
             else False
         ),
         http_status=_optional_int(row.get("http_status")),
-        occurred_at=_as_dt(row["occurred_at"]),
+        occurred_at=as_utc(row["occurred_at"]),
     )
 
 
@@ -236,7 +236,7 @@ def row_to_outcome_event(row: Mapping[str, object]) -> OutcomeEvent:
         name=_as_str(row["name"]),
         signal_class=SignalClass(_as_str(row["signal_class"])),
         value=_as_opt_decimal(row["value"]),
-        occurred_at=_as_dt(row["occurred_at"]),
+        occurred_at=as_utc(row["occurred_at"]),
         binding=OutcomeBinding(
             run_id=RunId(bound_run) if bound_run is not None else None,
             tier=BindingTier(bound_tier) if bound_tier is not None else None,
@@ -382,7 +382,7 @@ def row_to_reconciliation_record(row: Mapping[str, object]) -> ReconciliationRec
         proration_factor=_as_decimal(row["proration_factor"]),
         drift_pct=_as_decimal(row["drift_pct"]),
         drift_cause_ranked=_str_tuple_from_json(row["drift_cause_ranked"]),
-        created_at=_as_dt(row["created_at"]),
+        created_at=as_utc(row["created_at"]),
     )
 
 
@@ -448,7 +448,7 @@ def _as_opt_decimal(value: object) -> Decimal | None:
     return _as_decimal(value)
 
 
-def _as_dt(value: object) -> datetime:
+def as_utc(value: object) -> datetime:
     from datetime import UTC
     from datetime import datetime as _datetime
 
@@ -463,10 +463,10 @@ def _as_dt(value: object) -> datetime:
     return value
 
 
-def _as_opt_dt(value: object) -> datetime | None:
+def as_opt_utc(value: object) -> datetime | None:
     if value is None:
         return None
-    return _as_dt(value)
+    return as_utc(value)
 
 
 def _as_tenant(value: object) -> TenantId:
@@ -482,6 +482,8 @@ def _as_tenant(value: object) -> TenantId:
 
 __all__ = [
     "allocation_line_to_row",
+    "as_opt_utc",
+    "as_utc",
     "attribution_result_to_row",
     "cost_event_to_row",
     "entity_keys_from_json",
