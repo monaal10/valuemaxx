@@ -138,8 +138,9 @@ export function Outcomes(props: {
               <span>
                 {uncosted} outcome{uncosted === 1 ? " has" : "s have"} no captured
                 spend and {uncosted === 1 ? "is" : "are"} out of the figures below.
-                Usually the run id on the outcome does not match the one its calls
-                carried — dividing by them would say they were free.
+                Either the run id does not match the one their calls carried, or
+                those calls failed before reporting usage — dividing by them would
+                say they were free.
               </span>
             </div>
           )}
@@ -210,7 +211,7 @@ export function Outcomes(props: {
                               className="tag tag-advisory tip"
                               data-tip={
                                 noCostYet
-                                  ? "These outcomes have no captured spend against them. Usually the run id on the outcome does not match the one on the calls."
+                                  ? "No measurable spend against these outcomes — either the run id does not match the one their calls carried, or those calls failed before any usage was reported."
                                   : "Spend with no confirmed outcome to divide by."
                               }
                             >
