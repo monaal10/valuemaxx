@@ -209,6 +209,32 @@ class EstimateSwitchOutput(BaseModel):
     reason: str | None = None
 
 
+class DiscoveredSwitchCandidate(BaseModel):
+    """One price-ranked candidate; quality remains unproven until an eval runs."""
+
+    provider: str
+    model: str
+    incumbent_usd: str
+    candidate_usd: str
+    pct_change: str | None
+    event_count: int
+
+
+class DiscoverSwitchCandidatesInput(BaseModel):
+    """Generate a bounded candidate shortlist from observed traffic and known prices."""
+
+    tenant_id: str
+    incumbent_model: str
+    limit: int = 5
+
+
+class DiscoverSwitchCandidatesOutput(BaseModel):
+    """Cheaper candidates, ranked by projected savings; not recommendations."""
+
+    candidates: tuple[DiscoveredSwitchCandidate, ...]
+    found: int
+
+
 class RunEvalFunnelOutput(BaseModel):
     """The async-job acknowledgement: the job id to poll for the recommendation."""
 
@@ -296,6 +322,11 @@ _ESTIMATE_EXAMPLE = EstimateSwitchInput(
     incumbent_model="claude-opus-4",
     candidate_model="claude-haiku-4",
     candidate_provider="anthropic",
+)
+_DISCOVER_SWITCH_EXAMPLE = DiscoverSwitchCandidatesInput(
+    tenant_id="00000000-0000-0000-0000-000000000000",
+    incumbent_model="claude-opus-4",
+    limit=5,
 )
 _EVALUATE_SWITCH_EXAMPLE = EvaluateSwitchInput(
     tenant_id="00000000-0000-0000-0000-000000000000",
@@ -420,6 +451,31 @@ def register(registry: Registry) -> None:
             event_count=estimate.event_count,
         )
 
+    def discover_switch_candidates_handler(
+        request: DiscoverSwitchCandidatesInput,
+    ) -> DiscoverSwitchCandidatesOutput:
+        from uuid import UUID
+
+        from valuemaxx.core import TenantId
+
+        estimates = holder.require().discover_switch_candidates(
+            TenantId(UUID(request.tenant_id)),
+            incumbent_model=request.incumbent_model,
+            limit=request.limit,
+        )
+        candidates = tuple(
+            DiscoveredSwitchCandidate(
+                provider=item.candidate_provider,
+                model=item.candidate_model,
+                incumbent_usd=str(item.incumbent_usd),
+                candidate_usd=str(item.candidate_usd),
+                pct_change=None if item.pct_change is None else str(item.pct_change),
+                event_count=item.event_count,
+            )
+            for item in estimates
+        )
+        return DiscoverSwitchCandidatesOutput(candidates=candidates, found=len(candidates))
+
     def run_eval_funnel_handler(request: RunEvalFunnelInput) -> RunEvalFunnelOutput:
         # This used to ONLY acknowledge the job — "the funnel runs out-of-band" — but
         # nothing ran it out of band, so every submission returned accepted=True, did no
@@ -432,6 +488,10 @@ def register(registry: Registry) -> None:
 
         service = holder.require()
         tenant = TenantId(UUID(request.tenant_id))
+        candidate = ProviderKeyRef(
+            provider=request.candidate_provider,
+            secret_ref=request.candidate_secret_ref,
+        )
         # Grade the host's REAL recorded outcomes, not the built-in sample. The case
         # set also reports which ground truth actually exists, so the recommendation
         # cannot claim `reliable` off evidence nobody produced.
@@ -441,19 +501,14 @@ def register(registry: Registry) -> None:
         # captured (content capture is opt-in), and to the built-in sample when neither
         # exists — each fallback claims strictly less evidence than the one above it.
         case_set = service.build_replay_case_set_for(
-            tenant, candidate_model=request.candidate_model
+            tenant, candidate=candidate, candidate_model=request.candidate_model
         )
         if case_set.is_empty:
             case_set = service.build_case_set_for(tenant)
         service.run_eval_funnel(
             tenant_id=tenant,
             incumbent_model=request.incumbent_model,
-            candidate=ProviderKeyRef(
-                provider=request.candidate_provider,
-                # A REFERENCE, never plaintext: the recommendation has no key field and
-                # nothing here logs or persists it.
-                secret_ref=request.candidate_secret_ref,
-            ),
+            candidate=candidate,
             candidate_model=request.candidate_model,
             # The wire carries a plain string; the funnel needs the enum.
             label_source=LabelSource(request.label_source),
@@ -567,6 +622,23 @@ def register(registry: Registry) -> None:
     )
     registry.register(
         capability(
+            name="discover_switch_candidates",
+            input_model=DiscoverSwitchCandidatesInput,
+            output_model=DiscoverSwitchCandidatesOutput,
+            handler=discover_switch_candidates_handler,
+            description=(
+                "Automatically generate a bounded shortlist of cheaper models by "
+                "repricing this tenant's observed token mix against every current "
+                "price card. This is discovery, not a quality claim or permission to "
+                "switch; candidates must still pass replay and outcome evaluation."
+            ),
+            surfaces=_RR_SURFACES,
+            mode=Mode.REQUEST_RESPONSE,
+            examples=(_DISCOVER_SWITCH_EXAMPLE,),
+        )
+    )
+    registry.register(
+        capability(
             name="run_eval_funnel",
             input_model=RunEvalFunnelInput,
             output_model=RunEvalFunnelOutput,
@@ -652,6 +724,9 @@ __all__ = [
     "ApproveGateOutput",
     "DiscoverAgentsInput",
     "DiscoverAgentsOutput",
+    "DiscoverSwitchCandidatesInput",
+    "DiscoverSwitchCandidatesOutput",
+    "DiscoveredSwitchCandidate",
     "EvalNotWiredError",
     "GetRecommendationInput",
     "GetRecommendationOutput",

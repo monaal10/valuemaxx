@@ -137,6 +137,9 @@ Conformance rules we maintain (extend this list every time a new class of issue 
 - **SDK fails open** — capture/SDK code paths are asserted not to propagate exceptions into the host call path.
 - **No secret logging** — provider keys/ingest keys must not reach loggers.
 - **SDK ingest is key-auth, not signature-gated** — the OTLP-in capability an SDK exporter posts to (`ingest_otlp_span`) must be `request_response` (tenant resolved from `X-API-Key`), never a signed `webhook_inbound`. A real OTLP exporter authenticates with only the ingest key and cannot HMAC-sign the body, so a signed route would 401 every real exporter's spans. HMAC signing stays on EXTERNAL third-party webhooks (`ingest_webhook_outcome`).
+- **Gateway telemetry is provider-total and acceptance-aware** — standard `gen_ai.usage.input_tokens` is total input including cache; producers must use the shared `totalInput` helper and send cache as a subset. Every telemetry/outcome POST treats non-2xx as failure and retries only transient transport/408/425/429/5xx failures with a bounded policy. A provider 200 never proves a business outcome; applications emit confirmed outcomes only after their own validation and durable transition.
+- **Metric arithmetic preserves precision** — ratios and cost-per-outcome remain exact `Decimal` values in logic/storage. Rounding belongs only to a presentation contract; never `quantize` inside metric business arithmetic.
+- **Candidate replay is independent from the judge** — an Anthropic-backed judge does not make the candidate Anthropic. Resolve the per-run `ProviderKeyRef` through a provider-specific candidate-runner factory; never cast/reuse the judge/tokenizer as the replay runner. The secret reference is resolved only for the run and is never persisted or logged.
 
 ### Onboarding scanner: language + ignore-list (ratchet, caught on real vibechk)
 
@@ -149,6 +152,34 @@ redacts secrets, mixed-language repos). Never reintroduce a bare `root.rglob("*.
 walk without the ignore-list, and never drop TS support.
 
 When you hit a bug whose class isn't yet covered, **add a conformance rule for it here and in `tests/conformance/`** as part of the same PR. A bug fix without its guardrail is incomplete.
+
+### Gateway capture and replay are explicit (ratchet, 2026-08-27)
+
+The gateway's OpenTelemetry `gen_ai.usage.input_tokens` field is the provider's TOTAL
+input, while cache-read/write fields are subsets. Sending uncached input in the
+standard field makes the backend derive a negative uncached remainder and reject the
+entire span. Use `totalInput(tokens)` for every gateway producer. Backend delivery is
+successful only on 2xx; transient failures receive bounded retries, and permanent 4xx
+rejections surface immediately. Prompt/response replay content remains off by default
+and is emitted only for `x-vmx-capture-content: true`. Guardrail:
+`gateway_telemetry_contract` plus gateway regression tests.
+
+### Metric logic never rounds ratios (ratchet, 2026-08-27)
+
+Metric ratios are domain values, not display strings. Quantizing cost-per-outcome to
+cents in the executor turned small but real costs into zero and corrupted subsequent
+comparisons. Executors preserve exact `Decimal`; an API/UI may choose an explicit
+display precision at its own boundary. Guardrail: `metric_ratio_precision` and
+`test_small_cost_ratio_keeps_decimal_precision`.
+
+### Candidate replay sits below frameworks and providers (ratchet, 2026-08-27)
+
+Candidate discovery and candidate execution are separate seams. The judge may be
+Anthropic while the candidate is DeepSeek or OpenAI; replay resolves the caller's
+ephemeral `ProviderKeyRef` through `ProviderCandidateRunnerFactory` and uses the
+candidate's native wire contract. Never reuse/cast the judge as `CandidateRunner`—that
+silently bound every eval to the judge's provider. Guardrail:
+`candidate_replay_not_judge_coupled` and the DeepSeek provider-contract test.
 
 ### Test layout rule (multi-package collision avoidance — ratchet, 2026-06-27)
 

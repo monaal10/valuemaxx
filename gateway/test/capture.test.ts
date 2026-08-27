@@ -227,6 +227,7 @@ describe("header contract", () => {
         "x-vmx-outcome": "ticket_resolved",
         "x-vmx-call-site": "support.classify",
         "x-vmx-bypass": "true",
+        "x-vmx-capture-content": "true",
       }),
       () => "minted",
     );
@@ -241,6 +242,7 @@ describe("header contract", () => {
     expect(intent.outcome).toBe("ticket_resolved");
     expect(intent.callSiteId).toBe("support.classify");
     expect(intent.bypassOptimization).toBe(true);
+    expect(intent.captureContent).toBe(true);
   });
 
   it("mints a run id when none is supplied, and says so", () => {

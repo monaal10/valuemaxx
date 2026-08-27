@@ -37,6 +37,8 @@ export const H_APP = "x-vmx-app";
 export const H_CALL_SITE = "x-vmx-call-site";
 /** One-line host escape hatch: truthy means serve the host's original body. */
 export const H_BYPASS = "x-vmx-bypass";
+/** Explicit privacy opt-in for storing prompt/response content for replay. */
+export const H_CAPTURE_CONTENT = "x-vmx-capture-content";
 /** W3C baggage — the standard alias for `x-vmx-run-id`, so existing tracing works. */
 export const H_BAGGAGE = "baggage";
 /** The run id is echoed back so a host can stamp it into an external system later. */
@@ -72,6 +74,8 @@ export interface CaptureIntent {
   readonly app: string | undefined;
   readonly callSiteId: string | undefined;
   readonly bypassOptimization: boolean;
+  /** Prompt/response replay capture is privacy-sensitive and off by default. */
+  readonly captureContent: boolean;
 }
 
 /**
@@ -111,6 +115,7 @@ export function readIntent(
     app: headers.get(H_APP)?.trim() || undefined,
     callSiteId: headers.get(H_CALL_SITE)?.trim() || undefined,
     bypassOptimization: isTruthy(headers.get(H_BYPASS)),
+    captureContent: isTruthy(headers.get(H_CAPTURE_CONTENT)),
   };
 }
 

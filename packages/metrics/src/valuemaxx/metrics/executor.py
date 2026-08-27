@@ -27,7 +27,7 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass
-from decimal import ROUND_HALF_EVEN, Decimal
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from valuemaxx.core import BindingTier, RollupConfidence, SignalClass
@@ -509,10 +509,14 @@ def _confirmed_count(outcomes: Sequence[OutcomeEvent]) -> int:
 
 
 def _ratio(numerator: Decimal, denominator: int) -> Decimal | None:
-    """``numerator / denominator`` (ROUND_HALF_EVEN), or None on a zero denominator."""
+    """Return the exact decimal ratio, or ``None`` on a zero denominator.
+
+    Presentation layers may format this value for humans, but the metric contract
+    must retain sub-cent LLM costs instead of irreversibly rounding them to zero.
+    """
     if denominator == 0:
         return None
-    return (numerator / Decimal(denominator)).quantize(Decimal("0.01"), rounding=ROUND_HALF_EVEN)
+    return numerator / Decimal(denominator)
 
 
 def _confidence(tier_distribution: Counter[BindingTier]) -> RollupConfidence:

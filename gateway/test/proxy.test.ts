@@ -9,6 +9,40 @@ afterEach(() => {
   globalThis.fetch = realFetch;
 });
 
+describe("outcome forwarding", () => {
+  it("retries transient backend failures and preserves strict mode", async () => {
+    const urls: string[] = [];
+    let calls = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      urls.push(String(input));
+      calls += 1;
+      return calls === 1
+        ? Response.json({ error: "busy" }, { status: 503 })
+        : Response.json({ accepted: true }, { status: 200 });
+    }) as typeof fetch;
+
+    const response = await gateway.fetch(
+      new Request("https://gateway.test/v1/outcome?strict=true", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-vmx-key": "key",
+        },
+        body: JSON.stringify({ name: "form_turn_validated", run_id: "run-1" }),
+      }),
+      { VALUEMAXX_BACKEND: "https://backend.test" },
+      { waitUntil: () => undefined } as unknown as ExecutionContext,
+    );
+
+    expect(response.status).toBe(200);
+    expect(calls).toBe(2);
+    expect(urls).toEqual([
+      "https://backend.test/outcome?strict=true",
+      "https://backend.test/outcome?strict=true",
+    ]);
+  });
+});
+
 describe("proxy fail-open body handling", () => {
   it("forwards the DeepSeek route to api.deepseek.com with path and query intact", async () => {
     let forwardedUrl = "";
@@ -75,13 +109,97 @@ describe("proxy fail-open body handling", () => {
     expect(reported.attributes).toMatchObject({
       "gen_ai.system": "deepseek",
       "gen_ai.request.model": "deepseek-reasoner",
-      "gen_ai.usage.input_tokens": 30,
+      // Standard GenAI input is the provider TOTAL; cache is its subset. The
+      // backend derives the uncached 30-token remainder without double counting.
+      "gen_ai.usage.input_tokens": 100,
       "ai_margin.usage.cache_read_tokens": 70,
       "gen_ai.usage.output_tokens": 25,
       "ai_margin.usage.reasoning_tokens": 10,
     });
     expect(reported.attributes?.["ai_margin.cost.usd"]).toBeUndefined();
     expect(reported.attributes?.["ai_margin.provenance"]).toBeUndefined();
+  });
+
+  it("captures replay content only when the host explicitly opts in", async () => {
+    let reported: { attributes?: Record<string, unknown> } = {};
+    const pending: Promise<unknown>[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (input instanceof Request) {
+        return Response.json({
+          model: "deepseek-chat",
+          choices: [{ message: { role: "assistant", content: "validated reply" } }],
+          usage: { prompt_tokens: 12, completion_tokens: 3 },
+        });
+      }
+      reported = JSON.parse(String(init?.body)) as typeof reported;
+      return new Response("ok");
+    }) as typeof fetch;
+
+    await gateway.fetch(
+      new Request("https://gateway.test/deepseek/chat/completions", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-vmx-key": "key",
+          "x-vmx-capture-content": "true",
+        },
+        body: JSON.stringify({
+          model: "deepseek-chat",
+          messages: [
+            { role: "system", content: "You validate forms." },
+            { role: "user", content: "hello" },
+          ],
+        }),
+      }),
+      { VALUEMAXX_BACKEND: "https://backend.test" },
+      { waitUntil: (promise: Promise<unknown>) => pending.push(promise) } as unknown as ExecutionContext,
+    );
+    await Promise.all(pending);
+
+    expect(reported.attributes).toMatchObject({
+      "ai.prompt": "system: You validate forms.\nuser: hello",
+      "ai.response.text": "validated reply",
+    });
+  });
+
+  it("reconstructs streamed DeepSeek assistant text for replay", async () => {
+    let reported: { attributes?: Record<string, unknown> } = {};
+    const pending: Promise<unknown>[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (input instanceof Request) {
+        return new Response(
+          'data: {"choices":[{"delta":{"content":"hello "}}]}\n\n' +
+            'data: {"choices":[{"delta":{"content":"world"}}],"usage":{"prompt_tokens":4,"completion_tokens":2}}\n\n' +
+            "data: [DONE]\n\n",
+          { headers: { "content-type": "text/event-stream" } },
+        );
+      }
+      reported = JSON.parse(String(init?.body)) as typeof reported;
+      return new Response("ok");
+    }) as typeof fetch;
+
+    const response = await gateway.fetch(
+      new Request("https://gateway.test/deepseek/chat/completions", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-vmx-key": "key",
+          "x-vmx-capture-content": "true",
+        },
+        body: JSON.stringify({
+          model: "deepseek-chat",
+          stream: true,
+          stream_options: { include_usage: true },
+          messages: [{ role: "user", content: "greet" }],
+        }),
+      }),
+      { VALUEMAXX_BACKEND: "https://backend.test" },
+      { waitUntil: (promise: Promise<unknown>) => pending.push(promise) } as unknown as ExecutionContext,
+    );
+    await response.text();
+    await Promise.all(pending);
+
+    expect(reported.attributes?.["ai.response.text"]).toBe("hello world");
   });
 
   it("retries with the untouched original body after the capture path consumed it", async () => {

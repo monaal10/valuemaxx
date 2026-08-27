@@ -16,7 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from valuemaxx.core import EvalGrade, LabelSource
 from valuemaxx.eval.cases import CaseSet, build_case_set
@@ -30,12 +30,16 @@ from valuemaxx.eval.discover import discover_clusters
 from valuemaxx.eval.grade import CaseGrade, GradeInputs, grade_case
 from valuemaxx.eval.replay import (
     DEFAULT_REPLAY_CASES,
-    CandidateRunner,
     build_replay_case_set,
     parse_samples,
 )
 from valuemaxx.eval.report import RecommendationInputs, build_recommendation
-from valuemaxx.eval.savings import SwitchEstimateResult, estimate_switch
+from valuemaxx.eval.savings import (
+    SwitchEstimate,
+    SwitchEstimateResult,
+    discover_switches,
+    estimate_switch,
+)
 from valuemaxx.eval.stats import Percentiles
 from valuemaxx.eval.types import TaskType
 
@@ -61,6 +65,7 @@ if TYPE_CHECKING:
         RawRecordRepository,
     )
     from valuemaxx.eval.costgate import ProviderTokenizer
+    from valuemaxx.eval.replay import CandidateRunnerFactory
     from valuemaxx.eval.savings import CostPricer
 from valuemaxx.eval.types import (
     CapturedCall,
@@ -101,6 +106,7 @@ class EvalService:
     cost_repo: CostEventRepository | None = None
     pricebook: PriceBook | None = None
     price: CostPricer | None = None
+    candidate_runner_factory: CandidateRunnerFactory | None = None
 
     def discover_agents(self, calls: Sequence[CapturedCall]) -> tuple[ClusterCandidate, ...]:
         """Cluster captured calls into agent/prompt clusters (every cluster unconfirmed)."""
@@ -157,7 +163,12 @@ class EvalService:
         )
 
     def build_replay_case_set_for(
-        self, tenant_id: TenantId, *, candidate_model: str, max_cases: int = DEFAULT_REPLAY_CASES
+        self,
+        tenant_id: TenantId,
+        *,
+        candidate: ProviderKeyRef,
+        candidate_model: str,
+        max_cases: int = DEFAULT_REPLAY_CASES,
     ) -> CaseSet:
         """Replay this tenant's captured prompts against ``candidate_model``.
 
@@ -173,13 +184,18 @@ class EvalService:
                 has_human_labels=False,
                 reason="no raw-record repository wired; cannot read captured prompts",
             )
+        if self.candidate_runner_factory is None:
+            return CaseSet(
+                cases=(),
+                has_outcome_labels=False,
+                has_human_labels=False,
+                reason="no provider-specific candidate runner wired; cannot replay prompts",
+            )
         records = list(self.raw_record_repo.list_recent(tenant_id, max_cases * 3))
+        runner = self.candidate_runner_factory.create(candidate)
         return build_replay_case_set(
             parse_samples(records),
-            # The tokenizer and the candidate runner are the same Anthropic-backed
-            # provider in production; the cast documents that replay needs `complete`,
-            # which the ProviderTokenizer protocol does not itself promise.
-            runner=cast("CandidateRunner", self.provider),
+            runner=runner,
             candidate_model=candidate_model,
             max_cases=max_cases,
         )
@@ -211,6 +227,26 @@ class EvalService:
             pricebook=self.pricebook,
             price=self.price,
             at=datetime.now(UTC),
+        )
+
+    def discover_switch_candidates(
+        self, tenant_id: TenantId, *, incumbent_model: str, limit: int = 5
+    ) -> tuple[SwitchEstimate, ...]:
+        """Price-rank candidates from the live pricebook against observed traffic.
+
+        This only creates a shortlist. It does not claim quality parity or authorize a
+        switch; each candidate still has to pass replay and outcome evaluation.
+        """
+        if self.cost_repo is None or self.pricebook is None or self.price is None:
+            return ()
+        events = list(self.cost_repo.list_in_window(tenant_id, _EPOCH, _FOREVER))
+        return discover_switches(
+            events,
+            incumbent_model=incumbent_model,
+            pricebook=self.pricebook,
+            price=self.price,
+            at=datetime.now(UTC),
+            limit=limit,
         )
 
     def build_case_set_for(self, tenant_id: TenantId) -> CaseSet:

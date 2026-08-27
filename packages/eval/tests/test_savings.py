@@ -19,7 +19,7 @@ from valuemaxx.core.enums import CaptureGranularity, Provenance, TokenClass
 from valuemaxx.core.ids import AttemptId, CostEventId, RunId, TenantId
 from valuemaxx.core.pricing import PriceBook, PriceCard
 from valuemaxx.core.tokens import TokenVector
-from valuemaxx.eval.savings import estimate_switch
+from valuemaxx.eval.savings import discover_switches, estimate_switch
 
 _TENANT = TenantId(UUID("6f1c3b2a-0000-4a00-8000-000000000001"))
 _NOW = datetime(2026, 7, 31, tzinfo=UTC)
@@ -93,6 +93,7 @@ def test_reprices_the_incumbents_own_traffic() -> None:
     )
     estimate = result.estimate
     assert estimate is not None
+    assert estimate.candidate_provider == "anthropic"
     assert estimate.incumbent_usd == Decimal("10")
     assert estimate.candidate_usd == Decimal("1")
     assert estimate.delta_usd == Decimal("-9")
@@ -175,3 +176,27 @@ def test_a_zero_baseline_yields_no_percentage() -> None:
     )
     assert result.estimate is not None
     assert result.estimate.pct_change is None
+
+
+def test_discovers_and_ranks_cheaper_candidates_from_the_pricebook() -> None:
+    """Observed traffic is enough to generate a price-ranked candidate shortlist."""
+    book = PriceBook(
+        cards=(
+            _card("cheapest", inp="0.5", out="1"),
+            _card("cheap", inp="1", out="2"),
+            _card("expensive", inp="20", out="20"),
+        )
+    )
+
+    found = discover_switches(
+        [_event("pricey", cost="10")],
+        incumbent_model="pricey",
+        pricebook=book,
+        price=_price,
+        at=_NOW,
+        limit=2,
+    )
+
+    assert [candidate.candidate_model for candidate in found] == ["cheapest", "cheap"]
+    assert [candidate.candidate_provider for candidate in found] == ["anthropic", "anthropic"]
+    assert all(candidate.pct_change is not None and candidate.pct_change < 0 for candidate in found)

@@ -35,6 +35,8 @@ from valuemaxx.eval.cases import CaseSet
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from valuemaxx.core import ProviderKeyRef
+
 _LOG = logging.getLogger(__name__)
 
 # Replay is the expensive path: one live candidate call per case. Ten is enough to see
@@ -47,6 +49,14 @@ class CandidateRunner(Protocol):
 
     def complete(self, *, model: str, prompt: str) -> str:
         """Return the candidate's output for ``prompt``."""
+        ...
+
+
+class CandidateRunnerFactory(Protocol):
+    """Creates an isolated live runner for one provider/key reference."""
+
+    def create(self, candidate: ProviderKeyRef) -> CandidateRunner:
+        """Resolve the secret at run time and return a provider-specific runner."""
         ...
 
 
@@ -146,6 +156,7 @@ def build_replay_case_set(
 __all__ = [
     "DEFAULT_REPLAY_CASES",
     "CandidateRunner",
+    "CandidateRunnerFactory",
     "ReplaySample",
     "build_replay_case_set",
     "parse_samples",

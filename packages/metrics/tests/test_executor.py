@@ -262,6 +262,26 @@ def test_zero_denominator_yields_none_value() -> None:
     assert cell.value is None
 
 
+def test_small_cost_ratio_keeps_decimal_precision() -> None:
+    """Sub-cent LLM costs stay visible instead of rounding down to zero."""
+    executor, costs, outcomes, _runs = _executor()
+    costs.upsert(_TENANT, _cost("run-small", usd="0.002551"))
+    outcomes.upsert(
+        _TENANT,
+        _outcome(
+            signal_class=SignalClass.OUTCOME_CONFIRMED,
+            tier=BindingTier.EXACT,
+            run="run-small",
+        ),
+    )
+
+    result = executor.run(
+        _TENANT, compile_plan_cost_per_outcome(), _WINDOW, outcomes.list_all(_TENANT)
+    )
+
+    assert result.cells[0].value == Decimal("0.002551")
+
+
 def test_filter_excludes_nonmatching_cost() -> None:
     """A provider filter excludes cost events from other providers."""
     executor, costs, outcomes, _runs = _executor()

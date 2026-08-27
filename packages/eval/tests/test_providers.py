@@ -16,6 +16,7 @@ import pytest
 from valuemaxx.eval.providers import (
     AnthropicEvalProvider,
     ProviderCallError,
+    ProviderCandidateRunnerFactory,
     StructuralReconstructibilityValidator,
 )
 from valuemaxx.eval.types import TaskType
@@ -67,6 +68,28 @@ def test_complete_extracts_the_assistant_text() -> None:
         {"content": [{"type": "text", "text": "hello "}, {"type": "text", "text": "world"}]}
     )
     assert provider.complete(model="claude-haiku-4-5", prompt="hi") == "hello world"
+
+
+def test_candidate_factory_runs_deepseek_with_its_native_chat_contract(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Replay is provider-agnostic; the Anthropic judge must not own candidate calls."""
+    from valuemaxx.core import ProviderKeyRef
+
+    monkeypatch.setenv("DEEPSEEK_EVAL_KEY", "deepseek-secret")
+    http = FakePost({"choices": [{"message": {"content": '{"response":["hello"]}'}}]})
+    runner = ProviderCandidateRunnerFactory(http=http).create(
+        ProviderKeyRef(provider="deepseek", secret_ref="DEEPSEEK_EVAL_KEY")
+    )
+
+    assert runner.complete(model="deepseek-v4-flash", prompt="open the form") == (
+        '{"response":["hello"]}'
+    )
+    assert http.sent[0] == {
+        "model": "deepseek-v4-flash",
+        "max_tokens": 512,
+        "messages": [{"role": "user", "content": "open the form"}],
+    }
 
 
 def test_grade_parses_a_bare_score() -> None:

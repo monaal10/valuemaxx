@@ -24,9 +24,15 @@ client.chat.completions.create(..., extra_headers={"x-vmx-outcome": "order_fulfi
 | `x-vmx-outcome` | business outcome this call completes (fires on 2xx only) | — |
 | `x-vmx-call-site` | confirmed call site eligible for a bounded deployment | — |
 | `x-vmx-bypass` | `1`/`true`/`on` immediately serves the host's original config | — |
+| `x-vmx-capture-content` | retain prompt + response for bounded replay/evals | off |
 
 Every `x-vmx-*` header is stripped before forwarding. Your provider key passes through
 untouched and is never stored.
+
+For Cloudflare-to-Cloudflare integrations, bind this Worker as a native service
+binding and provide a custom `fetch` to your framework/provider client. This keeps the
+gateway below AI SDK, LangChain, provider SDKs, and raw HTTP without relying on a
+public `workers.dev` subrequest. Direct HTTP base URLs remain supported everywhere.
 
 ## Why your own id
 
@@ -41,6 +47,8 @@ capture the echoed `x-vmx-run-id` response header and stamp it outward yourself.
 2. **Never changes your request by default.** A change requires an enabled,
    source-matched deployment for an explicit call site; bypass always restores the original.
 3. **Never delays your response.** The body is `tee()`d; capture runs in `waitUntil`.
+4. **Never acknowledges dropped telemetry.** Span and outcome writes retry bounded
+   transient failures; permanent backend rejections are surfaced.
 
 ## Routes
 

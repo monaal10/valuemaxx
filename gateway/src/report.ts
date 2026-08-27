@@ -12,6 +12,7 @@
 
 import type { AttemptObservation } from "../../sdks/typescript/src/observation.js";
 import * as semconv from "../../sdks/typescript/src/semconv.js";
+import { totalInput } from "../../sdks/typescript/src/tokens.js";
 import type { ConfigIdentity } from "./config.js";
 import { BAGGAGE_RUN_ID_KEY, type CaptureIntent } from "./headers.js";
 
@@ -25,13 +26,15 @@ export async function reportSpan(
     latencyMs?: number;
     status?: number;
     configIdentity?: ConfigIdentity;
+    promptText?: string;
+    responseText?: string;
   } = {},
 ): Promise<void> {
   const { tokens } = observation;
   const attributes: Record<string, string | number | boolean> = {
     [semconv.GEN_AI_SYSTEM]: observation.provider,
     [semconv.GEN_AI_REQUEST_MODEL]: observation.model,
-    [semconv.GEN_AI_USAGE_INPUT_TOKENS]: tokens.inputUncached,
+    [semconv.GEN_AI_USAGE_INPUT_TOKENS]: totalInput(tokens),
     [semconv.GEN_AI_USAGE_OUTPUT_TOKENS]: tokens.output,
     [semconv.AI_MARGIN_CACHE_READ]: tokens.cacheRead,
     [semconv.AI_MARGIN_CACHE_WRITE_5M]: tokens.cacheWrite5m,
@@ -65,6 +68,10 @@ export async function reportSpan(
     // This is the request-local raw system identity. A stateful template learner can
     // later replace it with a strong identity; never overclaim that work here.
     attributes[semconv.AI_MARGIN_CONFIG_IDENTITY_WEAK] = true;
+  }
+  if (opts.promptText !== undefined && opts.responseText !== undefined) {
+    attributes["ai.prompt"] = opts.promptText;
+    attributes["ai.response.text"] = opts.responseText;
   }
   // Recorded with no engine reading them: a variant stamp is impossible to add to
   // traffic after it has already run, so history has to carry it from the start.
@@ -130,13 +137,46 @@ async function post(
       .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
       .join(",");
   }
-  try {
-    await fetch(`${backend.replace(/\/+$/, "")}${path}`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(body),
-    });
-  } catch {
-    // Telemetry is best-effort by construction. The caller's request is already done.
+  const url = `${backend.replace(/\/+$/, "")}${path}`;
+  const delaysMs = [0, 50, 200] as const;
+  let lastStatus: number | undefined;
+  let lastError: unknown;
+  for (const delayMs of delaysMs) {
+    if (delayMs > 0) await delay(delayMs);
+    try {
+      const response = await fetch(url, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+      });
+      if (response.ok) return;
+      lastStatus = response.status;
+      if (!isRetryableStatus(response.status)) {
+        throw new Error(`valuemaxx telemetry rejected with HTTP ${response.status}`);
+      }
+    } catch (error) {
+      lastError = error;
+      if (error instanceof Error && error.message.includes("telemetry rejected")) {
+        throw error;
+      }
+    }
   }
+  if (lastStatus !== undefined) {
+    throw new Error(`valuemaxx telemetry unavailable after retries (HTTP ${lastStatus})`);
+  }
+  throw new Error(
+    `valuemaxx telemetry unavailable after retries (${errorName(lastError)})`,
+  );
+}
+
+function isRetryableStatus(status: number): boolean {
+  return status === 408 || status === 425 || status === 429 || status >= 500;
+}
+
+function delay(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+function errorName(error: unknown): string {
+  return error instanceof Error ? error.name : "transport error";
 }

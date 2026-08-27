@@ -150,7 +150,7 @@ async function forwardOutcome(
   const body = await request.text();
   // The query string carries contract options (`?strict=true`); dropping it here
   // silently downgraded strict mode to permissive — found live, not in review.
-  const upstream = await fetch(
+  const upstream = await fetchOutcomeWithRetry(
     `${env.VALUEMAXX_BACKEND.replace(/\/+$/, "")}/outcome${search}`,
     {
       method: "POST",
@@ -162,6 +162,44 @@ async function forwardOutcome(
     status: upstream.status,
     headers: { "content-type": "application/json" },
   });
+}
+
+async function fetchOutcomeWithRetry(
+  url: string,
+  init: RequestInit,
+): Promise<Response> {
+  const delaysMs = [0, 50, 200] as const;
+  let lastResponse: Response | undefined;
+  for (const delayMs of delaysMs) {
+    if (delayMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+    try {
+      const response = await fetch(url, init);
+      lastResponse = response;
+      if (
+        response.ok ||
+        !(
+          response.status === 408 ||
+          response.status === 425 ||
+          response.status === 429 ||
+          response.status >= 500
+        )
+      ) {
+        return response;
+      }
+    } catch {
+      // Retry transport failures. The caller receives an explicit 503 if every
+      // attempt fails, instead of a Worker exception with an unstable response.
+    }
+  }
+  return (
+    lastResponse ??
+    Response.json(
+      { error: "telemetry_unavailable", message: "outcome backend unavailable" },
+      { status: 503 },
+    )
+  );
 }
 
 async function proxy(
@@ -228,6 +266,7 @@ async function proxy(
       status: upstream.status,
       startedAt,
       configIdentity: prepared.identity,
+      requestBody,
     }),
   );
 
@@ -266,6 +305,7 @@ async function capture(args: {
   status: number;
   startedAt: number;
   configIdentity: ConfigIdentity | undefined;
+  requestBody: string | undefined;
 }): Promise<void> {
   const {
     stream,
@@ -278,6 +318,7 @@ async function capture(args: {
     status,
     startedAt,
     configIdentity,
+    requestBody,
   } = args;
   try {
     const observation = isStream
@@ -298,6 +339,12 @@ async function capture(args: {
       latencyMs: Date.now() - startedAt,
       status,
       ...(configIdentity === undefined ? {} : { configIdentity }),
+      ...(intent.captureContent && observation?.responseText !== undefined
+        ? {
+            promptText: replayPrompt(requestBody),
+            responseText: observation.responseText,
+          }
+        : {}),
     });
 
     // The outcome fires only on a successful call. A failed request is not an
@@ -315,6 +362,7 @@ async function capture(args: {
 interface CaptureResult {
   readonly observation: ReturnType<StreamAccumulator["finalizeObservation"]>;
   readonly inlineCostUsd?: number;
+  readonly responseText?: string;
 }
 
 function emptyObservation(
@@ -347,6 +395,7 @@ async function readStreaming(
   const acc = newAccumulator(provider, { includeUsage });
   const reader = stream.pipeThrough(new TextDecoderStream()).getReader();
   let carry = "";
+  let raw = "";
   let complete = false;
   try {
     for (;;) {
@@ -355,6 +404,7 @@ async function readStreaming(
         complete = true;
         break;
       }
+      raw += value;
       carry = foldSseChunk(acc, value, carry);
     }
   } finally {
@@ -363,7 +413,11 @@ async function readStreaming(
   // A stream that ended early (client disconnect) still yields what we saw, flagged
   // partial — the alternative is silently under-reporting the spend to zero.
   if (!complete) acc.markCancelled();
-  return { observation: acc.finalizeObservation({ provider, model }) };
+  const responseText = streamedAssistantText(raw, provider);
+  return {
+    observation: acc.finalizeObservation({ provider, model }),
+    ...(responseText === undefined ? {} : { responseText }),
+  };
 }
 
 async function readNonStreaming(
@@ -384,10 +438,93 @@ async function readNonStreaming(
   if (!observation) return undefined;
   const inlineCostUsd =
     provider === "openrouter" ? readInlineCost(body) : undefined;
+  const responseText = assistantText(body);
   return {
     observation,
+    ...(responseText === undefined ? {} : { responseText }),
     ...(inlineCostUsd === undefined ? {} : { inlineCostUsd }),
   };
+}
+
+function replayPrompt(requestBody: string | undefined): string {
+  if (!requestBody) return "";
+  try {
+    const parsed: unknown = JSON.parse(requestBody);
+    if (!parsed || typeof parsed !== "object") return requestBody;
+    const messages = (parsed as Record<string, unknown>)["messages"];
+    if (!Array.isArray(messages)) return requestBody;
+    return messages
+      .flatMap((message) => {
+        if (!message || typeof message !== "object") return [];
+        const record = message as Record<string, unknown>;
+        const role = typeof record["role"] === "string" ? record["role"] : "message";
+        const content = textContent(record["content"]);
+        return content === undefined ? [] : [`${role}: ${content}`];
+      })
+      .join("\n");
+  } catch {
+    return requestBody;
+  }
+}
+
+function assistantText(body: Record<string, unknown>): string | undefined {
+  const choices = body["choices"];
+  if (Array.isArray(choices)) {
+    const first = choices[0];
+    if (first && typeof first === "object") {
+      const message = (first as Record<string, unknown>)["message"];
+      if (message && typeof message === "object") {
+        return textContent((message as Record<string, unknown>)["content"]);
+      }
+    }
+  }
+  const content = body["content"];
+  return textContent(content);
+}
+
+function streamedAssistantText(raw: string, provider: Provider): string | undefined {
+  const parts: string[] = [];
+  for (const line of raw.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("data:")) continue;
+    const payload = trimmed.slice(5).trim();
+    if (!payload || payload === "[DONE]") continue;
+    try {
+      const parsed: unknown = JSON.parse(payload);
+      if (!parsed || typeof parsed !== "object") continue;
+      const event = parsed as Record<string, unknown>;
+      if (provider === "anthropic") {
+        const delta = event["delta"];
+        if (delta && typeof delta === "object") {
+          const text = (delta as Record<string, unknown>)["text"];
+          if (typeof text === "string") parts.push(text);
+        }
+        continue;
+      }
+      const choices = event["choices"];
+      if (!Array.isArray(choices)) continue;
+      const first = choices[0];
+      if (!first || typeof first !== "object") continue;
+      const delta = (first as Record<string, unknown>)["delta"];
+      if (!delta || typeof delta !== "object") continue;
+      const content = textContent((delta as Record<string, unknown>)["content"]);
+      if (content !== undefined) parts.push(content);
+    } catch {
+      // Malformed frames already degrade token capture; never fail the request.
+    }
+  }
+  return parts.length > 0 ? parts.join("") : undefined;
+}
+
+function textContent(value: unknown): string | undefined {
+  if (typeof value === "string") return value;
+  if (!Array.isArray(value)) return undefined;
+  const parts = value.flatMap((part) => {
+    if (!part || typeof part !== "object") return [];
+    const text = (part as Record<string, unknown>)["text"];
+    return typeof text === "string" ? [text] : [];
+  });
+  return parts.length > 0 ? parts.join("") : undefined;
 }
 
 /** The model the caller asked for — the response may omit it on streaming paths. */

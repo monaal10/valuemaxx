@@ -71,6 +71,10 @@ client = OpenAI(
 
 Routes: `/openai` · `/anthropic` · `/gemini` · `/deepseek` · `/openrouter` (whose authoritative billed cost is recorded as `provider_reconciled`, never an estimate). DeepSeek V4 cache-hit, cache-miss, reasoning, and output usage is captured and priced from a dated public list-price card with `estimated` provenance. Every `x-vmx-*` header is stripped before forwarding — the provider sees exactly the request you wrote. The dashboard already shows spend by model and agent.
 
+Set `x-vmx-capture-content: true` only on traffic you explicitly want retained for replay/evals; content capture is off by default. On Cloudflare, a native Worker service binding can supply the same gateway `fetch` contract without a public Worker-to-Worker hop. Valuemaxx then price-ranks candidate models from the live pricebook against the workload's observed cache/input/output mix; those candidates still require replay and confirmed-outcome evidence before any switch is recommended.
+
+The eval judge and candidate runner are independent: a fixed judge can grade a DeepSeek, OpenAI, or Anthropic candidate without binding the application to its SDK or framework. Candidate keys remain BYO secret references resolved only for the bounded replay run.
+
 **If you stream from OpenAI, set `stream_options={"include_usage": True}` on those calls.** OpenAI omits the usage block from a stream unless the caller asks for it, so there is nothing for the gateway to read and those calls capture zero tokens. We deliberately do not add the flag for you: injecting it would change the request, and "the provider sees exactly the request you wrote" is the invariant the whole design rests on. The gateway detects that you did not set it and marks those spans `partial_recovered` rather than reporting a confident zero — but the fix is one argument on your side. DeepSeek's current Chat Completions contract reports usage on its final stream chunk without this flag; Anthropic and Gemini also report terminal usage independently.
 
 ### 2. Name your unit of work

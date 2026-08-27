@@ -12,12 +12,19 @@ keeps tenant isolation and idempotent upserts atomic.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+from sqlalchemy import event
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
     async_sessionmaker,
     create_async_engine,
 )
+
+if TYPE_CHECKING:
+    from sqlite3 import Connection as SQLiteConnection
 
 
 def create_engine(url: str, *, echo: bool = False) -> AsyncEngine:
@@ -31,7 +38,32 @@ def create_engine(url: str, *, echo: bool = False) -> AsyncEngine:
     Returns:
         An :class:`~sqlalchemy.ext.asyncio.AsyncEngine` bound to the URL.
     """
-    return create_async_engine(url, echo=echo, future=True)
+    parsed = make_url(url)
+    engine = create_async_engine(
+        url,
+        echo=echo,
+        future=True,
+        **({"connect_args": {"timeout": 30}} if parsed.get_backend_name() == "sqlite" else {}),
+    )
+    if parsed.get_backend_name() == "sqlite":
+        _configure_sqlite(engine)
+    return engine
+
+
+def _configure_sqlite(engine: AsyncEngine) -> None:
+    """Make the supported dev store tolerate concurrent gateway ingestion."""
+
+    event.listen(engine.sync_engine, "connect", _set_sqlite_pragmas)
+
+
+def _set_sqlite_pragmas(dbapi_connection: SQLiteConnection, _record: object) -> None:
+    """Apply per-connection SQLite writer-safety settings."""
+    cursor = dbapi_connection.cursor()
+    try:
+        cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.execute("PRAGMA busy_timeout=30000")
+    finally:
+        cursor.close()
 
 
 def create_sessionmaker(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:

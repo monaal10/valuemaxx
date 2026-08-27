@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+from decimal import Decimal
 from pathlib import Path
 from typing import cast
 from uuid import uuid4
@@ -11,6 +12,8 @@ import pytest
 from valuemaxx.capabilities import Mode, Registry, Surface
 from valuemaxx.eval.capabilities import (
     DiscoverAgentsInput,
+    DiscoverSwitchCandidatesInput,
+    DiscoverSwitchCandidatesOutput,
     EvalNotWiredError,
     EvaluateSwitchInput,
     EvaluateSwitchOutput,
@@ -20,6 +23,7 @@ from valuemaxx.eval.capabilities import (
 
 _EXPECTED = {
     "discover_agents",
+    "discover_switch_candidates",
     "estimate_switch_cost",
     "evaluate_switch",
     "import_promptfoo_suite",
@@ -54,6 +58,39 @@ def test_discover_agents_is_request_response() -> None:
     """discover_agents is a synchronous request/response capability."""
     spec = next(s for s in _registry().all() if s.name == "discover_agents")
     assert spec.mode is Mode.REQUEST_RESPONSE
+
+
+def test_discover_switch_candidates_projects_the_runtime_shortlist() -> None:
+    """The pricebook-driven shortlist is reachable through every standard surface."""
+    from unittest.mock import Mock
+
+    service = Mock()
+    candidate = Mock(
+        candidate_provider="deepseek",
+        candidate_model="deepseek-chat",
+        incumbent_usd=Decimal("2.50"),
+        candidate_usd=Decimal("0.50"),
+        pct_change=Decimal("-80"),
+        event_count=20,
+    )
+    service.discover_switch_candidates.return_value = (candidate,)
+    registry = _registry()
+    bind_runtime(registry, service)
+    cap = next(c for c in registry.all() if c.name == "discover_switch_candidates")
+
+    output = cast(
+        "DiscoverSwitchCandidatesOutput",
+        cap.handler(
+            DiscoverSwitchCandidatesInput(
+                tenant_id=str(uuid4()), incumbent_model="expensive", limit=3
+            )
+        ),
+    )
+
+    assert output.found == 1
+    assert output.candidates[0].provider == "deepseek"
+    assert output.candidates[0].model == "deepseek-chat"
+    assert output.candidates[0].pct_change == "-80"
 
 
 def test_get_recommendation_includes_notify_surface() -> None:

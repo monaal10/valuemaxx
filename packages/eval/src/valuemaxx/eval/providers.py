@@ -27,7 +27,7 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, cast
 
-from valuemaxx.core import AtmError
+from valuemaxx.core import AtmError, ProviderKeyRef
 from valuemaxx.eval.types import TaskType, is_reconstructible_task
 
 if TYPE_CHECKING:
@@ -84,6 +84,86 @@ def _usage_output_tokens(payload: object) -> int:
     if not isinstance(tokens, int):
         raise ProviderCallError("usage block carries no integer output-token count")
     return tokens
+
+
+def _text_from_chat_completions(payload: object, provider: str) -> str:
+    """Pull assistant text from an OpenAI-compatible chat-completions response."""
+    if not isinstance(payload, dict):
+        raise ProviderCallError(f"{provider}: expected an object response")
+    choices = cast("dict[str, object]", payload).get("choices")
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        raise ProviderCallError(f"{provider}: response has no choices")
+    message = cast("dict[str, object]", choices[0]).get("message")
+    if not isinstance(message, dict):
+        raise ProviderCallError(f"{provider}: choice has no message")
+    content = cast("dict[str, object]", message).get("content")
+    if not isinstance(content, str):
+        raise ProviderCallError(f"{provider}: message has no text content")
+    return content
+
+
+@dataclass(frozen=True, slots=True)
+class _DirectCandidateRunner:
+    """One provider/key-scoped replay runner; never persisted or shared globally."""
+
+    http: HttpPost
+    provider: str
+    api_key: str
+
+    def complete(self, *, model: str, prompt: str) -> str:
+        """Run one prompt using the candidate provider's native HTTP contract."""
+        if self.provider == "anthropic":
+            payload = self.http.post(
+                "https://api.anthropic.com/v1/messages",
+                {
+                    "x-api-key": self.api_key,
+                    "anthropic-version": "2023-06-01",
+                    "content-type": "application/json",
+                },
+                {
+                    "model": model,
+                    "max_tokens": _SAMPLE_MAX_TOKENS,
+                    "messages": [{"role": "user", "content": prompt}],
+                },
+            )
+            return _text_from_anthropic(payload)
+        if self.provider in {"deepseek", "openai"}:
+            base = (
+                "https://api.deepseek.com"
+                if self.provider == "deepseek"
+                else "https://api.openai.com/v1"
+            )
+            payload = self.http.post(
+                f"{base}/chat/completions",
+                {
+                    "authorization": f"Bearer {self.api_key}",
+                    "content-type": "application/json",
+                },
+                {
+                    "model": model,
+                    "max_tokens": _SAMPLE_MAX_TOKENS,
+                    "messages": [{"role": "user", "content": prompt}],
+                },
+            )
+            return _text_from_chat_completions(payload, self.provider)
+        raise ProviderCallError(f"candidate provider {self.provider!r} is not supported for replay")
+
+
+@dataclass(frozen=True, slots=True)
+class ProviderCandidateRunnerFactory:
+    """Resolve a BYO secret reference and create a native provider replay runner."""
+
+    http: HttpPost
+
+    def create(self, candidate: ProviderKeyRef) -> _DirectCandidateRunner:
+        """Resolve the referenced env secret only for the lifetime of this run."""
+        from valuemaxx.eval.costgate import resolve_provider_key
+
+        return _DirectCandidateRunner(
+            http=self.http,
+            provider=candidate.provider,
+            api_key=resolve_provider_key(candidate),
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -227,6 +307,7 @@ __all__ = [
     "AnthropicEvalProvider",
     "HttpPost",
     "ProviderCallError",
+    "ProviderCandidateRunnerFactory",
     "StructuralReconstructibilityValidator",
     "UrllibHttpPost",
 ]

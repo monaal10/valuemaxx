@@ -42,6 +42,7 @@ from valuemaxx.eval import EvalService
 from valuemaxx.eval import bind_runtime as bind_eval_runtime
 from valuemaxx.eval.providers import (
     AnthropicEvalProvider,
+    ProviderCandidateRunnerFactory,
     StructuralReconstructibilityValidator,
     UrllibHttpPost,
 )
@@ -139,9 +140,8 @@ def _wire_runtimes(registry: Registry, bridge: StoreBridge, settings: ServerSett
     # was permanently empty. The judge/tokenizer share one Anthropic-backed provider;
     # the CANDIDATE's key rides each request (`candidate_secret_ref`) so a user
     # evaluates with their own key and it is never persisted with the recommendation.
-    eval_provider = AnthropicEvalProvider(
-        http=UrllibHttpPost(), api_key=settings.eval_judge_api_key or ""
-    )
+    eval_http = UrllibHttpPost()
+    eval_provider = AnthropicEvalProvider(http=eval_http, api_key=settings.eval_judge_api_key or "")
     bind_eval_runtime(
         registry,
         EvalService(
@@ -163,6 +163,7 @@ def _wire_runtimes(registry: Registry, bridge: StoreBridge, settings: ServerSett
             cost_repo=bridge.cost_events,
             pricebook=default_pricebook(),
             price=compute_cost_usd,
+            candidate_runner_factory=ProviderCandidateRunnerFactory(http=eval_http),
         ),
     )
 

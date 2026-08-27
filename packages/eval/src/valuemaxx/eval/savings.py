@@ -63,6 +63,7 @@ class SwitchEstimate:
     """
 
     incumbent_model: str
+    candidate_provider: str
     candidate_model: str
     incumbent_usd: Decimal
     candidate_usd: Decimal
@@ -151,6 +152,7 @@ def estimate_switch(
     return SwitchEstimateResult(
         estimate=SwitchEstimate(
             incumbent_model=incumbent_model,
+            candidate_provider=candidate_provider,
             candidate_model=candidate_model,
             incumbent_usd=incumbent_usd,
             candidate_usd=candidate_usd,
@@ -159,4 +161,52 @@ def estimate_switch(
     )
 
 
-__all__ = ["CostPricer", "SwitchEstimate", "SwitchEstimateResult", "estimate_switch"]
+def discover_switches(
+    events: Sequence[CostEvent],
+    *,
+    incumbent_model: str,
+    pricebook: PriceBook,
+    price: CostPricer,
+    at: datetime,
+    limit: int = 5,
+) -> tuple[SwitchEstimate, ...]:
+    """Generate a deterministic shortlist from observed traffic and known prices.
+
+    This is candidate discovery, not a recommendation: every row is still an
+    estimated reprice and must earn quality evidence through replay/live outcomes.
+    """
+    if limit <= 0:
+        raise ValueError("candidate discovery limit must be positive")
+    latest: dict[tuple[str, str], PriceCard] = {}
+    for card in pricebook.cards:
+        if card.effective_from > at or card.model == incumbent_model:
+            continue
+        key = (card.provider, card.model)
+        current = latest.get(key)
+        if current is None or card.effective_from > current.effective_from:
+            latest[key] = card
+    found: list[SwitchEstimate] = []
+    for provider, model in sorted(latest):
+        result = estimate_switch(
+            events,
+            incumbent_model=incumbent_model,
+            candidate_model=model,
+            candidate_provider=provider,
+            pricebook=pricebook,
+            price=price,
+            at=at,
+        )
+        estimate = result.estimate
+        if estimate is not None and estimate.pct_change is not None and estimate.pct_change < 0:
+            found.append(estimate)
+    found.sort(key=lambda item: (item.pct_change or Decimal(0), item.candidate_model))
+    return tuple(found[:limit])
+
+
+__all__ = [
+    "CostPricer",
+    "SwitchEstimate",
+    "SwitchEstimateResult",
+    "discover_switches",
+    "estimate_switch",
+]

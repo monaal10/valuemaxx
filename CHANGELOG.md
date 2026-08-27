@@ -6,6 +6,30 @@ always ship the same version (see [RELEASING.md](./RELEASING.md)).
 
 ## Unreleased
 
+## [0.4.1] — 2026-08-27
+
+### Added
+
+- Provider-independent candidate replay: an Anthropic judge can now evaluate a
+  DeepSeek, OpenAI, or Anthropic candidate using the candidate's ephemeral BYO secret
+  reference and native wire contract.
+- Automatic switch-candidate discovery, ranked by repricing the tenant's observed
+  cache/input/output mix against current price cards.
+- Explicit opt-in prompt/response capture (`x-vmx-capture-content`) for bounded replay.
+
+### Fixed
+
+- Gateway GenAI input telemetry now reports provider-total input (cache included),
+  preventing cache-heavy DeepSeek spans from being rejected by the backend.
+- Span and strict outcome delivery retry bounded transient backend failures and never
+  treat a permanent non-2xx response as accepted telemetry.
+- Cost-per-outcome arithmetic preserves full Decimal precision; display rounding no
+  longer turns small real costs into zero.
+- SQLite ingest enables WAL, a busy timeout, and a longer connection timeout for
+  concurrent Worker telemetry.
+
+## [0.4.0] — 2026-08-26
+
 ### Added
 
 - First-class DeepSeek gateway support through `/deepseek`, including direct routing,

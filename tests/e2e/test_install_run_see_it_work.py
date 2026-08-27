@@ -324,9 +324,10 @@ def test_install_run_see_it_work(client: TestClient, tenant: str) -> None:
     cpo_cell = after.json()["cells"][0]
     assert Decimal(cpo_cell["numerator_value"]) == _COST_USD
     assert cpo_cell["denominator_value"] == 1  # one verified (exact-tier) outcome
-    # cost-per-outcome == total cost / 1 verified outcome, published at cent precision
-    # (ROUND_HALF_EVEN — the ratio a dollar-denominated metric is reported in).
-    assert Decimal(cpo_cell["value"]) == _COST_USD.quantize(Decimal("0.01"))
+    # Cost-per-outcome is business arithmetic, so the wire preserves its Decimal
+    # precision. A UI may render cents, but the metric must not erase a real delta
+    # before optimization compares candidates.
+    assert Decimal(cpo_cell["value"]) == _COST_USD
     # H8: the confidence headline reflects the actual bound tier (exact), not a fiction.
     assert cpo_cell["confidence"]["minimum_tier"] == BindingTier.EXACT.value
     assert cpo_cell["confidence"]["confidence_distribution"][BindingTier.EXACT.value] == 1
