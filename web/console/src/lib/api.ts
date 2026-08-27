@@ -36,6 +36,10 @@ export interface MetricCell {
   readonly causal_evidence: string | null;
   readonly shared_attribution_count: number | null;
   readonly advisory_excluded_count: number | null;
+  /* Confirmed, billing-grade outcomes whose producing run has no captured spend.
+   * Excluded from the denominator — dividing by them asserts they cost nothing —
+   * and surfaced, because non-zero usually means a run-id mismatch. */
+  readonly uncosted_excluded_count: number | null;
   readonly confidence: { readonly minimum_tier?: string } | null;
 }
 

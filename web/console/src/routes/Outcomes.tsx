@@ -85,6 +85,7 @@ export function Outcomes(props: {
   }, []);
 
   const rows = cpo?.cells ?? [];
+  const uncosted = rows.reduce((n, c) => n + Number(c.uncosted_excluded_count ?? 0), 0);
   const attempts = (volume?.cells ?? []).reduce(
     (n, c) => n + Number(c.denominator_value ?? 0),
     0,
@@ -130,6 +131,17 @@ export function Outcomes(props: {
                 not mean the event found its cost.
               </p>
             </section>
+          )}
+
+          {uncosted > 0 && (
+            <div className="banner banner-warn">
+              <span>
+                {uncosted} outcome{uncosted === 1 ? " has" : "s have"} no captured
+                spend and {uncosted === 1 ? "is" : "are"} out of the figures below.
+                Usually the run id on the outcome does not match the one its calls
+                carried — dividing by them would say they were free.
+              </span>
+            </div>
           )}
 
           {rows.length > 0 && (

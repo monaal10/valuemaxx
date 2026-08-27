@@ -414,6 +414,7 @@ class MetricExecutor:
         cell_outcomes = _outcomes_produced_here(
             plan, cell_outcomes, cell_events, self._run_repo, tenant_id, aliases
         )
+        cell_outcomes, uncosted = _split_uncosted(plan, cell_outcomes, cell_events)
         numerator_events = _numerator_events(
             plan, cell_events, cell_outcomes, self._run_repo, tenant_id, aliases
         )
@@ -431,6 +432,7 @@ class MetricExecutor:
             confidence=confidence,
             advisory_excluded_count=breakdown.advisory_excluded_count,
             retracted_excluded_count=breakdown.retracted_excluded_count,
+            uncosted_excluded_count=uncosted,
             # Read from `overlapping`, not `share_by_run`: the split is suppressed for
             # an ungrouped metric (where it would delete half the invoice), but the
             # ambiguity it signals is just as real there and must stay visible.
@@ -496,6 +498,44 @@ def _outcomes_produced_here(
     if not resolved & cell_runs:
         return direct
     return [*direct, *entity_bound]
+
+
+def _split_uncosted(
+    plan: QueryPlan,
+    outcomes: Sequence[OutcomeEvent],
+    cell_events: Sequence[CostEvent],
+) -> tuple[Sequence[OutcomeEvent], int]:
+    """Split outcomes into ones whose cost we captured and ones we did not.
+
+    An outcome bound to a run with no captured spend cannot have its unit cost
+    measured, and leaving it in the denominator asserts that it cost nothing.
+    Three real outcomes with cost for two reported the total over three, understating
+    the unit cost by a third — and it read as a billing-grade `exact` figure, so
+    nothing about it invited doubt.
+
+    Non-zero here is usually an outcome whose run id does not match the one its
+    calls carried, or whose spans have not landed yet. Either way the answer is the
+    same: measure what we can see, and say how much we could not.
+
+    Only a COST ratio is affected. "How many outcomes did we see" is answerable with
+    no spend at all.
+    """
+    if plan.numerator is not Measure.TOTAL_COST_USD:
+        return outcomes, 0
+    costed_runs = {event.run_id for event in cell_events}
+    kept: list[OutcomeEvent] = []
+    dropped = 0
+    for outcome in outcomes:
+        run_id = outcome.binding.run_id
+        # Only exclude where we can actually TELL. An outcome that names no run is
+        # the entity-bound or unbound shape — advisory by construction, and already
+        # handled by tier — and its silence is not evidence that cost is missing.
+        # `_numerator_events` makes the same degrade for the same reason.
+        if run_id is None or run_id in costed_runs:
+            kept.append(outcome)
+        else:
+            dropped += 1
+    return kept, dropped
 
 
 def _numerator_events(

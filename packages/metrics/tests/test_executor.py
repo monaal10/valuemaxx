@@ -1387,9 +1387,13 @@ def test_the_same_holds_for_agents() -> None:
     assert by_agent["writer"].denominator_value == 1
 
 
-def test_an_ungrouped_metric_still_counts_every_outcome() -> None:
-    """The narrowing applies only where a cell is a SUBSET of spend. Ungrouped, the
-    one cell is all of it, and every outcome belongs to it."""
+def test_an_outcome_with_no_captured_cost_leaves_the_denominator() -> None:
+    """Dividing by it assumes it cost nothing, which understates the unit cost —
+    the direction that looks like good news and gets believed.
+
+    Two outcomes and cost for one run: the honest unit cost is what the ONE
+    measurable outcome cost, with the other reported as unmeasured. Dividing $6 by
+    two says $3 each, and that is a number nobody can reconcile."""
     executor, costs, _outcomes, _runs = _executor()
     costs.upsert(_TENANT, _cost("run-a", usd="6.00"))
     produced = [
@@ -1399,7 +1403,11 @@ def test_an_ungrouped_metric_still_counts_every_outcome() -> None:
 
     result = executor.run(_TENANT, compile_plan_cost_per_outcome(), _WINDOW, produced)
 
-    assert result.cells[0].denominator_value == 2
+    cell = result.cells[0]
+    assert cell.denominator_value == 1
+    assert cell.value == Decimal("6.00")
+    # Excluded, never hidden: the gap is the interesting part.
+    assert cell.uncosted_excluded_count == 1
 
 
 def test_grouping_by_outcome_name_alone_is_unaffected() -> None:
@@ -1519,15 +1527,17 @@ def test_filtering_by_outcome_name_narrows_both_sides() -> None:
 
 
 def test_outcomes_with_no_attributable_spend_report_no_unit_cost() -> None:
+    """The whole cell is unmeasurable: the only outcome names a run nothing was ever
+    captured for. It leaves the denominator as uncosted, and the value is null —
+    NOT Decimal(0), which would read as a free lunch carrying an `exact` label."""
     executor, _costs, _outcomes, _runs = _executor()
     produced = [_confirmed_outcome("run-never-captured", when=_MONDAY)]
 
     result = executor.run(_TENANT, compile_plan_cost_per_outcome(), _WINDOW, produced)
 
     cell = result.cells[0]
-    assert cell.denominator_value == 1
-    assert cell.numerator_value == Decimal(0)
-    # NOT Decimal(0): a unit cost we cannot compute is unknown.
+    assert cell.denominator_value == 0
+    assert cell.uncosted_excluded_count == 1
     assert cell.value is None
 
 
@@ -1562,3 +1572,37 @@ def test_a_count_metric_is_unaffected() -> None:
     result = executor.run(_TENANT, plan, _WINDOW, [])
 
     assert result.cells[0].value is None  # zero denominator, not the new rule
+
+
+def test_uncosted_outcomes_are_zero_when_everything_is_measured() -> None:
+    """The ordinary case must stay ordinary — no phantom exclusions."""
+    executor, costs, _outcomes, _runs = _executor()
+    costs.upsert(_TENANT, _cost("run-a", usd="6.00"))
+    produced = [_confirmed_outcome("run-a", when=_MONDAY)]
+
+    result = executor.run(_TENANT, compile_plan_cost_per_outcome(), _WINDOW, produced)
+
+    assert result.cells[0].uncosted_excluded_count == 0
+    assert result.cells[0].value == Decimal("6.00")
+
+
+def test_a_count_metric_keeps_counting_uncosted_outcomes() -> None:
+    """ "How many outcomes did we see" is answerable without any cost at all. Only a
+    COST ratio needs the spend to exist."""
+    from valuemaxx.core import MetricDefinition
+
+    executor, _costs, _outcomes, _runs = _executor()
+    plan = compile_plan(
+        MetricDefinition(
+            name="volume",
+            numerator="outcome_count",
+            denominator="attempt_count",
+            filters={},
+            group_by=(),
+        )
+    )
+    produced = [_confirmed_outcome("run-orphan", when=_MONDAY)]
+
+    result = executor.run(_TENANT, plan, _WINDOW, produced)
+
+    assert result.cells[0].numerator_value == Decimal(1)

@@ -39,6 +39,13 @@ class MetricCell(StrictModel):
             denominator because their binding is advisory (candidate/likely/unbound).
         retracted_excluded_count: retracted outcomes excluded from the denominator
             and counted for the annotated re-emit (§3.1 H8).
+        uncosted_excluded_count: confirmed, billing-grade outcomes whose producing
+            run has NO captured spend, so their unit cost cannot be measured. They
+            leave the denominator because dividing by them assumes they cost
+            nothing, which understates the unit cost — the direction that looks
+            like good news and gets believed. Non-zero usually means an outcome's
+            run id does not match the one its calls carried, or its spans have not
+            arrived yet.
         shared_attribution_count: how many of this cell's producing runs also produced
             a DIFFERENT outcome, so their cost was split rather than measured. Zero
             means every number here is a whole run's cost. Non-zero is not an error —
@@ -58,6 +65,7 @@ class MetricCell(StrictModel):
     confidence: RollupConfidence
     advisory_excluded_count: int
     retracted_excluded_count: int
+    uncosted_excluded_count: int = 0
     shared_attribution_count: int = 0
     causal_evidence: CausalEvidence = CausalEvidence.OBSERVATIONAL
 
