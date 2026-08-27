@@ -1,0 +1,320 @@
+/* Workloads — one call site at a time.
+ *
+ * A call site is one stable agent-and-prompt workload: the unit a policy
+ * configures, an experiment ramps and a deployment is authorised for. So the page
+ * is a picker and then everything about the one you picked, rather than four
+ * screens you navigate between to assemble one answer.
+ *
+ * What it leads with is deliberate. The interesting row on a frontier is almost
+ * never the winner — it is the candidate that was cheaper and was NOT taken, and
+ * the constraint that stopped it. Same for a cycle that decided to do nothing: a
+ * check that concluded "no change" is a result, and hiding it would make the loop
+ * look idle when it is working. */
+
+import { useCallback, useEffect, useState } from "react";
+import {
+  type ActiveDeployment,
+  type CallSiteRow,
+  type FrontierEntry,
+  type OptimizationStatus,
+  activeDeployment,
+  costByCallSite,
+  optimizationFrontier,
+  optimizationStatus,
+} from "../lib/api";
+import { Shell } from "../lib/Shell";
+
+const EVIDENCE_TIP: Record<string, string> = {
+  static: "Priced against this workload's observed token mix. No model was called.",
+  replay: "The candidate ran your real captured requests and was graded.",
+  live_guardrails: "Served real traffic, watched for errors, refusals and latency.",
+  outcome_non_inferiority: "A powered test says the outcome rate held.",
+};
+
+const STATUS_CLASS: Record<string, string> = {
+  recommended: "tag-pass",
+  deployed: "tag-pass",
+  rejected: "tag-advisory",
+  replay_only: "tag-advisory",
+  failed: "tag-bad",
+};
+
+function money(raw: string | null): string {
+  if (raw === null) return "—";
+  const value = Number(raw);
+  if (!Number.isFinite(value)) return "—";
+  if (value === 0) return "0";
+  return value >= 1 ? `$${value.toFixed(2)}` : `$${value.toPrecision(4).replace(/0+$/, "")}`;
+}
+
+function percent(raw: string | null): string {
+  if (raw === null) return "—";
+  const value = Number(raw);
+  return Number.isFinite(value) ? `${(value * 100).toFixed(1)}%` : "—";
+}
+
+function describeConfig(entry: FrontierEntry): string {
+  const parts = [entry.config.model];
+  if (entry.config.reasoning_effort) parts.push(`effort ${entry.config.reasoning_effort}`);
+  if (entry.config.max_tokens !== null) parts.push(`cap ${entry.config.max_tokens}`);
+  return parts.join(" · ");
+}
+
+export function Workloads(props: {
+  readonly navigate: (to: string) => void;
+  readonly onSignOut: () => void;
+}): React.ReactElement {
+  const { navigate, onSignOut } = props;
+  const [sites, setSites] = useState<readonly CallSiteRow[] | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [status, setStatus] = useState<OptimizationStatus | null>(null);
+  const [frontier, setFrontier] = useState<readonly FrontierEntry[] | null>(null);
+  const [deployment, setDeployment] = useState<ActiveDeployment | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const rows = await costByCallSite();
+        if (cancelled) return;
+        setSites(rows);
+        // Pick the costliest workload rather than the first: it is the one with the
+        // most to win, and it is what someone opening this page came to look at.
+        const ranked = [...rows].sort((a, b) => Number(b.spend ?? 0) - Number(a.spend ?? 0));
+        setSelected(ranked[0]?.callSiteId ?? null);
+      } catch {
+        if (!cancelled) setFailed(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const load = useCallback(async (callSiteId: string) => {
+    // Settled, not all-or-nothing: a workload with no policy yet still has a
+    // frontier worth showing, and one failing call should not blank the page.
+    const [s, f, d] = await Promise.allSettled([
+      optimizationStatus(callSiteId),
+      optimizationFrontier(callSiteId),
+      activeDeployment(callSiteId),
+    ]);
+    setStatus(s.status === "fulfilled" ? s.value : null);
+    setFrontier(f.status === "fulfilled" ? f.value.entries : null);
+    setDeployment(d.status === "fulfilled" ? d.value : null);
+  }, []);
+
+  useEffect(() => {
+    if (selected === null) return;
+    void load(selected);
+  }, [selected, load]);
+
+  const rows = sites ?? [];
+  const policy = status?.policy ?? null;
+  const cycles = status?.cycles ?? [];
+
+  return (
+    <Shell
+      title="Workloads"
+      caption="one call site at a time"
+      current="/workloads"
+      navigate={navigate}
+      onSignOut={onSignOut}
+    >
+      {failed && (
+        <div className="banner banner-bad">
+          Could not reach the API. Your numbers are not missing — we just could not load them.
+        </div>
+      )}
+
+      {!failed && sites !== null && rows.length === 0 && (
+        <section className="panel">
+          <div className="panel-body">
+            <h2 className="empty-title">No call sites yet</h2>
+            <p className="empty-body">
+              A call site is one stable agent-and-prompt workload. Send{" "}
+              <code className="m">x-vmx-call-site</code> on the calls you want optimized,
+              and they show up here with what they cost per outcome.
+            </p>
+          </div>
+        </section>
+      )}
+
+      {rows.length > 0 && (
+        <section className="panel">
+          <div className="panel-head">
+            <span className="panel-title">Call sites</span>
+            <span className="lab">by spend</span>
+          </div>
+          <div className="table table-sites">
+            <div className="tr th">
+              <span>Call site</span>
+              <span className="right">Cost each</span>
+              <span className="right">Spend</span>
+              <span className="right">n</span>
+              <span>Min tier</span>
+            </div>
+            {[...rows]
+              .sort((a, b) => Number(b.spend ?? 0) - Number(a.spend ?? 0))
+              .map((row) => (
+                <button
+                  type="button"
+                  className={`tr rowx row-button${row.callSiteId === selected ? " row-active" : ""}`}
+                  key={row.callSiteId}
+                  onClick={() => setSelected(row.callSiteId)}
+                >
+                  <span className="m left">{row.callSiteId}</span>
+                  <span className="right m num">{money(row.costEach)}</span>
+                  <span className="right m num">{money(row.spend)}</span>
+                  <span className="right m num">{row.outcomes ?? "—"}</span>
+                  <span className="left">
+                    <span className="tag tag-pass">{row.minimumTier ?? "—"}</span>
+                  </span>
+                </button>
+              ))}
+          </div>
+        </section>
+      )}
+
+      {selected !== null && (
+        <section className="panel">
+          <div className="panel-head">
+            <span className="panel-title">{selected}</span>
+            <span className="lab">
+              {policy === null
+                ? "not under optimization"
+                : policy.enabled
+                  ? `optimizing · ${policy.mode}`
+                  : "policy paused"}
+            </span>
+          </div>
+          <div className="panel-body">
+            <div className="tiles tiles-tight">
+              <div className="tile">
+                <span className="lab">Incumbent</span>
+                <span className="tile-figure m">{policy?.incumbent_model ?? "—"}</span>
+              </div>
+              <div className="tile">
+                <span className="lab">In production</span>
+                <span className="tile-figure m">
+                  {deployment?.found ? (deployment.target_model ?? "—") : "incumbent"}
+                </span>
+              </div>
+              <div className="tile">
+                <span
+                  className="lab tip"
+                  data-tip="No candidate may be slower than this multiple of the incumbent's p95. Missing speed evidence cannot pass it."
+                >
+                  Latency budget
+                </span>
+                <span className="tile-figure m">
+                  {policy ? `${policy.max_latency_factor}×` : "—"}
+                </span>
+              </div>
+            </div>
+
+            {deployment?.kill_switch_active === true && (
+              <div className="banner banner-bad">
+                Kill switch active — every request is served by the incumbent.
+              </div>
+            )}
+
+            {policy === null && (
+              <p className="empty-note">
+                Nothing is being tested here yet. Configure a policy to let valuemaxx
+                look for a cheaper configuration that holds the outcome.
+              </p>
+            )}
+          </div>
+        </section>
+      )}
+
+      {frontier !== null && frontier.length > 0 && (
+        <section className="panel">
+          <div className="panel-head">
+            <span className="panel-title">Configurations tried</span>
+            <span className="lab">cheaper and rejected still shows</span>
+          </div>
+          <div className="table table-frontier">
+            <div className="tr th">
+              <span>Configuration</span>
+              <span className="right">Cost each</span>
+              <span className="right">Outcome rate</span>
+              <span className="right">p95</span>
+              <span>Evidence</span>
+              <span>Verdict</span>
+            </div>
+            {frontier.map((entry) => (
+              <div className="tr rowx" key={`${entry.config.model}-${entry.evidence_tier}`}>
+                <span className="m">{describeConfig(entry)}</span>
+                <span className="right m num">{money(entry.metrics.cost_per_unit)}</span>
+                <span className="right m num">{percent(entry.metrics.outcome_rate)}</span>
+                <span className="right m num">
+                  {entry.metrics.p95_latency_ms === null
+                    ? "—"
+                    : `${entry.metrics.p95_latency_ms}ms`}
+                </span>
+                <span>
+                  <span
+                    className="tag tag-advisory tip"
+                    data-tip={EVIDENCE_TIP[entry.evidence_tier] ?? "No evidence recorded."}
+                  >
+                    {entry.evidence_tier}
+                  </span>
+                </span>
+                <span>
+                  <span
+                    className={`tag ${STATUS_CLASS[entry.status] ?? "tag-advisory"}${
+                      entry.failed_constraints.length > 0 ? " tip" : ""
+                    }`}
+                    data-tip={
+                      entry.failed_constraints.length > 0
+                        ? `Failed: ${entry.failed_constraints.join(", ")}`
+                        : undefined
+                    }
+                  >
+                    {entry.status}
+                  </span>
+                </span>
+              </div>
+            ))}
+          </div>
+          <p className="panel-note">
+            A cheaper configuration that was not taken is the useful row here. Hover a
+            verdict to see which constraint stopped it.
+          </p>
+        </section>
+      )}
+
+      {cycles.length > 0 && (
+        <section className="panel">
+          <div className="panel-head">
+            <span className="panel-title">Checks</span>
+            <span className="lab">including the ones that changed nothing</span>
+          </div>
+          <div className="table table-cycles">
+            <div className="tr th">
+              <span>When</span>
+              <span>Trigger</span>
+              <span>Outcome</span>
+              <span className="right">Spent</span>
+            </div>
+            {cycles.slice(0, 12).map((cycle) => (
+              <div className="tr rowx" key={cycle.id}>
+                <span className="m">{new Date(cycle.checked_at).toLocaleDateString()}</span>
+                <span>{cycle.trigger}</span>
+                <span>{cycle.recommended_model ?? cycle.decision_reason}</span>
+                <span className="right m num">{money(cycle.experiment_cost_usd)}</span>
+              </div>
+            ))}
+          </div>
+          <p className="panel-note">
+            A check that concluded nothing should change is a result, not a gap — it
+            means the current configuration is still the best one found.
+          </p>
+        </section>
+      )}
+    </Shell>
+  );
+}

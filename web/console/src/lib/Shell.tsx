@@ -20,7 +20,7 @@ const NAV: readonly NavEntry[] = [
     group: "Measure",
     items: [{ label: "Outcomes", to: "/" }, { label: "Attribution" }],
   },
-  { group: "Optimize", items: [{ label: "Workloads" }, { label: "Experiments" }] },
+  { group: "Optimize", items: [{ label: "Workloads", to: "/workloads" }] },
   {
     group: "Operate",
     items: [{ label: "Capture health" }, { label: "Settings", to: "/settings" }],

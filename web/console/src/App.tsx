@@ -11,6 +11,7 @@ import { useRoute } from "./lib/router";
 import { Onboarding } from "./routes/Onboarding";
 import { Outcomes } from "./routes/Outcomes";
 import { Settings } from "./routes/Settings";
+import { Workloads } from "./routes/Workloads";
 import { SignIn } from "./routes/SignIn";
 
 type Status = "loading" | "anonymous" | "signed-in";
@@ -81,6 +82,10 @@ export function App(): React.ReactElement {
 
   if (path === "/settings") {
     return <Settings navigate={navigate} onSignOut={onSignOut} />;
+  }
+
+  if (path === "/workloads") {
+    return <Workloads navigate={navigate} onSignOut={onSignOut} />;
   }
 
   return <Outcomes navigate={navigate} onSignOut={onSignOut} />;

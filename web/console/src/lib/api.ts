@@ -119,3 +119,106 @@ export interface IssuedIngestKey {
 export function issueIngestKey(label = ""): Promise<IssuedIngestKey> {
   return capability<IssuedIngestKey>("issue_ingest_key", { label });
 }
+
+/* ---- workloads --------------------------------------------------------------
+ *
+ * A call site is one stable agent-and-prompt workload — the unit a policy
+ * configures, an experiment ramps and a deployment is authorised for. Everything
+ * below is scoped to one. */
+
+export interface CallSiteRow {
+  readonly callSiteId: string;
+  readonly costEach: string | null;
+  readonly spend: string | null;
+  readonly outcomes: number | null;
+  readonly minimumTier: string | null;
+}
+
+/** Cost per outcome, grouped by call site — the workload list and its headline. */
+export async function costByCallSite(): Promise<readonly CallSiteRow[]> {
+  const result = await capability<MetricResult>("run_metric", {
+    name: "cost_per_outcome_by_call_site",
+    numerator: "total_cost_usd",
+    denominator: "verified_outcome_count",
+    filters: {},
+    group_by: ["call_site_id"],
+  });
+  return result.cells.map((cell) => ({
+    callSiteId: Object.fromEntries(cell.group_key)["call_site_id"] ?? "unassigned",
+    costEach: cell.value,
+    spend: cell.numerator_value,
+    outcomes: cell.denominator_value === null ? null : Number(cell.denominator_value),
+    minimumTier: cell.confidence?.minimum_tier ?? null,
+  }));
+}
+
+export interface OptimizationConfig {
+  readonly model: string;
+  readonly provider: string;
+  readonly reasoning_effort: string | null;
+  readonly max_tokens: number | null;
+}
+
+export interface CandidateMetrics {
+  readonly cost_per_unit: string | null;
+  readonly outcome_rate: string | null;
+  readonly error_rate: string | null;
+  readonly p95_latency_ms: number | null;
+  readonly sample_size: number | null;
+}
+
+export interface FrontierEntry {
+  readonly config: OptimizationConfig;
+  readonly metrics: CandidateMetrics;
+  readonly evidence_tier: string;
+  readonly status: string;
+  readonly failed_constraints: readonly string[];
+}
+
+export function optimizationFrontier(
+  callSiteId: string,
+): Promise<{ readonly entries: readonly FrontierEntry[] }> {
+  return capability("get_optimization_frontier", { call_site_id: callSiteId });
+}
+
+export interface OptimizationPolicy {
+  readonly incumbent_model: string;
+  readonly enabled: boolean;
+  readonly mode: string;
+  readonly criterion: string;
+  readonly max_latency_factor: string;
+  readonly updated_at: string;
+}
+
+export interface OptimizationCycle {
+  readonly id: string;
+  readonly state: string;
+  readonly trigger: string;
+  readonly checked_at: string;
+  readonly candidate_model: string | null;
+  readonly recommended_model: string | null;
+  readonly decision_reason: string;
+  readonly experiment_cost_usd: string | null;
+  readonly new_event_count: number;
+}
+
+export interface OptimizationStatus {
+  readonly configured: boolean;
+  readonly policy: OptimizationPolicy | null;
+  readonly cycles: readonly OptimizationCycle[];
+}
+
+export function optimizationStatus(callSiteId: string): Promise<OptimizationStatus> {
+  return capability("get_continuous_optimization_status", { call_site_id: callSiteId });
+}
+
+export interface ActiveDeployment {
+  readonly found: boolean;
+  readonly deployment_id: string | null;
+  readonly target_model: string | null;
+  readonly kill_switch_active: boolean;
+}
+
+export function activeDeployment(callSiteId: string): Promise<ActiveDeployment> {
+  return capability("get_active_optimization_deployment", { call_site_id: callSiteId });
+}

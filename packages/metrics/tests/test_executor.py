@@ -1318,3 +1318,103 @@ def test_a_bucket_composes_with_another_dimension() -> None:
     keyed = {(dict(c.group_key)["day"], dict(c.group_key)["model"]): c for c in result.cells}
     assert keyed[("2026-06-01", "opus")].numerator_value == Decimal("6.00")
     assert keyed[("2026-06-01", "haiku")].numerator_value == Decimal("1.00")
+
+
+# ---- a cell's denominator belongs to that cell ---------------------------------------
+#
+# Cost-per-outcome is a unit cost: the spend on the runs that succeeded, over the
+# number that succeeded. `_numerator_events` already narrows the numerator to the
+# producing runs. The denominator has to be narrowed the same way, and it was not.
+#
+# Grouping by any dimension that PARTITIONS SPEND — a call site, an agent — gave
+# every cell the whole window's outcome count, because an outcome carries no call
+# site of its own and so matched every cell. Two workloads, four outcomes between
+# them, and both cells reported four. The cheap workload then looks four times
+# cheaper per outcome than it is, and the expensive one four times cheaper too.
+#
+# Found by rendering the workloads screen against real data, not by a test.
+
+
+def _plan_by_call_site_with_outcomes():  # noqa: ANN202 — QueryPlan, inferred
+    from valuemaxx.core import MetricDefinition
+
+    return compile_plan(
+        MetricDefinition(
+            name="cost_per_outcome_by_call_site",
+            numerator="total_cost_usd",
+            denominator="verified_outcome_count",
+            filters={},
+            group_by=("call_site_id",),
+        )
+    )
+
+
+def test_each_call_site_counts_only_its_own_outcomes() -> None:
+    executor, costs, _outcomes, _runs = _executor()
+    costs.upsert(_TENANT, _cost_at_site("run-a", usd="6.00", call_site_id="cs_triage"))
+    costs.upsert(_TENANT, _cost_at_site("run-b", usd="2.00", call_site_id="cs_reply"))
+    produced = [
+        _confirmed_outcome("run-a", when=_MONDAY),
+        _confirmed_outcome("run-b", when=_MONDAY),
+    ]
+
+    result = executor.run(_TENANT, _plan_by_call_site_with_outcomes(), _WINDOW, produced)
+
+    by_site = {dict(c.group_key)["call_site_id"]: c for c in result.cells}
+    assert by_site["cs_triage"].denominator_value == 1
+    assert by_site["cs_reply"].denominator_value == 1
+    # And therefore the unit cost is each workload's own, not a blend.
+    assert by_site["cs_triage"].value == Decimal("6.00")
+    assert by_site["cs_reply"].value == Decimal("2.00")
+
+
+def test_the_same_holds_for_agents() -> None:
+    """Not a call-site quirk: any dimension that partitions spend had it."""
+    executor, costs, _outcomes, runs = _executor()
+    runs.upsert(_TENANT, _run("run-a", agent_name="researcher"))
+    runs.upsert(_TENANT, _run("run-b", agent_name="writer"))
+    costs.upsert(_TENANT, _cost("run-a", usd="6.00"))
+    costs.upsert(_TENANT, _cost("run-b", usd="2.00"))
+    produced = [
+        _confirmed_outcome("run-a", when=_MONDAY),
+        _confirmed_outcome("run-b", when=_MONDAY),
+    ]
+
+    result = executor.run(_TENANT, compile_plan_grouped_by_agent_cost(), _WINDOW, produced)
+
+    by_agent = {dict(c.group_key)["agent_name"]: c for c in result.cells}
+    assert by_agent["researcher"].denominator_value == 1
+    assert by_agent["writer"].denominator_value == 1
+
+
+def test_an_ungrouped_metric_still_counts_every_outcome() -> None:
+    """The narrowing applies only where a cell is a SUBSET of spend. Ungrouped, the
+    one cell is all of it, and every outcome belongs to it."""
+    executor, costs, _outcomes, _runs = _executor()
+    costs.upsert(_TENANT, _cost("run-a", usd="6.00"))
+    produced = [
+        _confirmed_outcome("run-a", when=_MONDAY),
+        _confirmed_outcome("run-orphan", when=_MONDAY),
+    ]
+
+    result = executor.run(_TENANT, compile_plan_cost_per_outcome(), _WINDOW, produced)
+
+    assert result.cells[0].denominator_value == 2
+
+
+def test_grouping_by_outcome_name_alone_is_unaffected() -> None:
+    """Outcomes key themselves by name, so those cells were always their own."""
+    executor, costs, _outcomes, _runs = _executor()
+    costs.upsert(_TENANT, _cost("run-a", usd="6.00"))
+    produced = [
+        _confirmed_outcome("run-a", when=_MONDAY).model_copy(update={"name": "resolved"}),
+        _confirmed_outcome("run-a", when=_MONDAY).model_copy(update={"name": "escalated"}),
+    ]
+
+    result = executor.run(
+        _TENANT, compile_plan_cost_per_outcome([Dimension.OUTCOME_NAME]), _WINDOW, produced
+    )
+
+    by_name = {dict(c.group_key)["outcome_name"]: c for c in result.cells}
+    assert by_name["resolved"].denominator_value == 1
+    assert by_name["escalated"].denominator_value == 1

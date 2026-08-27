@@ -77,6 +77,18 @@ _COST_DIMENSIONS: frozenset[Dimension] = frozenset(
 )
 _OUTCOME_DIMENSIONS: frozenset[Dimension] = frozenset({Dimension.OUTCOME_NAME})
 
+_PARTITIONING_DIMENSIONS: frozenset[Dimension] = frozenset(
+    {Dimension.PROVIDER, Dimension.MODEL, Dimension.AGENT_NAME, Dimension.CALL_SITE_ID}
+)
+"""Dimensions that cut spend into subsets a whole outcome cannot belong to.
+
+``tenant`` is excluded: a query is already scoped to one tenant, so that grouping
+yields a single cell containing all of it. Time buckets are excluded too — an
+outcome keys ITSELF by its run's bucket, so it already lands in exactly one, and
+restricting it further would drop an outcome whose run predates the window instead
+of placing it as honestly as we can.
+"""
+
 _UNASSIGNED_CALL_SITE = "unassigned"
 """The bucket for spend that names no call site — visible, never dropped."""
 
@@ -369,6 +381,9 @@ class MetricExecutor:
             for o in outcomes
             if _matches_key(_outcome_group_key(o, plan.group_by, run_starts), key)
         ]
+        cell_outcomes = _outcomes_produced_here(
+            plan, cell_outcomes, cell_events, self._run_repo, tenant_id, aliases
+        )
         numerator_events = _numerator_events(
             plan, cell_events, cell_outcomes, self._run_repo, tenant_id, aliases
         )
@@ -407,6 +422,50 @@ def _matches_key(
         return True
     record = dict(record_key)
     return all(record.get(field) == value for field, value in cell_key if field in record)
+
+
+def _outcomes_produced_here(
+    plan: QueryPlan,
+    outcomes: Sequence[OutcomeEvent],
+    cell_events: Sequence[CostEvent],
+    run_repo: RunRepository | None,
+    tenant_id: TenantId,
+    aliases: Sequence[EntityAlias],
+) -> Sequence[OutcomeEvent]:
+    """Narrow a cell's outcomes to the ones its own spend produced.
+
+    Cost-per-outcome is a unit cost, and :func:`_numerator_events` already narrows
+    the numerator to the runs that succeeded. The denominator has to be narrowed the
+    same way and was not: an outcome carries no provider, model, agent or call site
+    of its own, so it matched EVERY cell of those dimensions. Two workloads with two
+    outcomes between them both reported two, and each therefore looked twice as
+    cheap per outcome as it is.
+
+    Only applies where a cell is a SUBSET of spend. Ungrouped — or grouped only by
+    outcome name, or by time, where outcomes key themselves — every outcome already
+    belongs where it landed and nothing is removed.
+
+    An outcome whose producing run has no cost in this cell is left out of it. That
+    under-counts a denominator rather than over-counting it, which raises the
+    reported unit cost: overshooting is caught the first time anyone reconciles
+    against the invoice, while undershooting looks like good news and is believed.
+    """
+    if not any(dimension in _PARTITIONING_DIMENSIONS for dimension in plan.group_by):
+        return outcomes
+    cell_runs = {event.run_id for event in cell_events}
+    if not cell_runs:
+        return []
+    direct = [o for o in outcomes if o.binding.run_id in cell_runs]
+    # An outcome that names only an ENTITY is the delayed-CRM shape — a meeting
+    # booked days later carries `lead_id`, never a run id. Resolve those the same
+    # way the numerator does rather than discarding them.
+    entity_bound = [o for o in outcomes if o.binding.run_id is None]
+    if not entity_bound:
+        return direct
+    resolved = _runs_for_entities(run_repo, tenant_id, entity_bound, aliases)
+    if not resolved & cell_runs:
+        return direct
+    return [*direct, *entity_bound]
 
 
 def _numerator_events(

@@ -453,6 +453,56 @@
   --tr-columns: 180px 120px minmax(0, 1fr) 110px 90px;
 }
 
+.table-sites {
+  --tr-columns: minmax(0, 1fr) 110px 110px 70px 110px;
+}
+
+.table-frontier {
+  --tr-columns: minmax(0, 1fr) 110px 120px 90px 190px 130px;
+}
+
+.table-cycles {
+  --tr-columns: 110px 180px minmax(0, 1fr) 100px;
+}
+
+/* A whole row is the control, so the click target is the row and not a link
+ * inside it — a 4px link in a 40px row is a target people miss. */
+.row-button {
+  width: 100%;
+  border: 0;
+  border-bottom: var(--vmx-border) solid var(--vmx-rule-soft);
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.row-button:hover {
+  background: var(--vmx-well);
+}
+
+.row-active {
+  background: var(--vmx-surface);
+  box-shadow: inset 2px 0 0 var(--vmx-ink);
+}
+
+.left { text-align: left; }
+
+.tiles-tight {
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.tiles-tight .tile {
+  padding: 10px 12px;
+  border: var(--vmx-border) solid var(--vmx-rule);
+}
+
+.tiles-tight .tile-figure {
+  font-size: 15px;
+}
+
 .tr {
   display: grid;
   grid-template-columns: var(--tr-columns);
