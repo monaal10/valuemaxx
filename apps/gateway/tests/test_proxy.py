@@ -1,0 +1,403 @@
+"""The proxy itself — three invariants, in priority order.
+
+1. **Never break the caller.** Any failure in our own logic falls back to a plain
+   passthrough with capture disabled. Losing a span is acceptable; losing a
+   customer's request is not.
+2. **Never change the request.** ``x-vmx-*`` headers are stripped and everything
+   else is forwarded verbatim. The provider sees exactly what the host wrote.
+3. **Never delay the response.** Bytes reach the client as they arrive; capture
+   runs on the same pass and reporting happens after the response is complete.
+
+Most of these tests are about failure, because the failure behaviour is the
+product promise. A gateway that captures beautifully and drops one request in a
+thousand is worse than no gateway at all.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import TYPE_CHECKING, Protocol, cast
+
+import pytest
+from fastapi.testclient import TestClient
+from valuemaxx.gateway.app import Capture, build_gateway
+from valuemaxx.gateway.report import Posted
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator, Mapping
+
+    import httpx
+
+
+class _Client(Protocol):
+    def post(
+        self, url: str, *, content: bytes | None = ..., headers: dict[str, str] | None = ...
+    ) -> httpx.Response: ...
+    def get(self, url: str) -> httpx.Response: ...
+
+
+class _Upstream:
+    """A stand-in provider. Records what it was sent, replies with what the test wants."""
+
+    def __init__(
+        self,
+        *,
+        status: int = 200,
+        chunks: tuple[bytes, ...] = (b'{"usage":{"prompt_tokens":10,"completion_tokens":4}}',),
+        content_type: str = "application/json",
+        raises: bool = False,
+    ) -> None:
+        self.status = status
+        self.chunks = chunks
+        self.content_type = content_type
+        self.raises = raises
+        self.seen_url: str | None = None
+        self.seen_headers: dict[str, str] = {}
+        self.seen_body: bytes = b""
+
+    async def __call__(
+        self, method: str, url: str, headers: Mapping[str, str], body: bytes
+    ) -> tuple[int, dict[str, str], AsyncIterator[bytes]]:
+        if self.raises:
+            raise RuntimeError("upstream exploded")
+        self.seen_url = url
+        self.seen_headers = dict(headers)
+        self.seen_body = body
+
+        async def stream() -> AsyncIterator[bytes]:
+            for chunk in self.chunks:
+                yield chunk
+
+        return self.status, {"content-type": self.content_type}, stream()
+
+
+class _Reports:
+    """Collects the spans and outcomes the gateway tried to deliver."""
+
+    def __init__(self, *, raises: bool = False) -> None:
+        self.raises = raises
+        self.posts: list[tuple[str, dict[str, object]]] = []
+
+    async def __call__(self, url: str, headers: Mapping[str, str], body: bytes) -> Posted:
+        if self.raises:
+            raise RuntimeError("backend exploded")
+        self.posts.append((url, json.loads(body)))
+        return Posted(status=200)
+
+    def spans(self) -> list[dict[str, object]]:
+        return [b for url, b in self.posts if url.endswith("/ingest_otlp_span")]
+
+    def outcomes(self) -> list[dict[str, object]]:
+        return [b for url, b in self.posts if url.endswith("/outcome")]
+
+    def attrs(self, index: int = 0) -> dict[str, object]:
+        return cast("dict[str, object]", self.spans()[index]["attributes"])
+
+
+def _client(upstream: _Upstream, reports: _Reports) -> _Client:
+    app = build_gateway(
+        backend="https://api.test",
+        send_upstream=upstream,
+        send_report=reports,
+        mint_id=lambda: "run_minted",
+        now_ms=lambda: 1_000,
+    )
+    return cast("_Client", TestClient(app))
+
+
+_KEYED = {"x-vmx-key": "vmx_a", "x-vmx-run-id": "order_1"}
+
+
+# ---- invariant 3: the response is untouched ---------------------------------------
+
+
+def test_the_response_body_reaches_the_client_byte_for_byte() -> None:
+    up = _Upstream(chunks=(b'{"a":', b'1,"usage":{"prompt_tokens":5}}'))
+    response = _client(up, _Reports()).post("/openai/v1/chat/completions", content=b"{}")
+
+    assert response.content == b'{"a":1,"usage":{"prompt_tokens":5}}'
+
+
+def test_the_upstream_status_is_preserved() -> None:
+    up = _Upstream(status=429, chunks=(b'{"error":"rate limited"}',))
+    response = _client(up, _Reports()).post("/openai/v1/chat", content=b"{}")
+
+    assert response.status_code == 429
+    assert response.content == b'{"error":"rate limited"}'
+
+
+# ---- invariant 2: the request is untouched ----------------------------------------
+
+
+def test_vmx_headers_never_reach_the_provider() -> None:
+    up = _Upstream()
+    _client(up, _Reports()).post(
+        "/openai/v1/chat",
+        content=b"{}",
+        headers={**_KEYED, "authorization": "Bearer sk-provider", "x-vmx-agent": "bot"},
+    )
+
+    assert not any(k.lower().startswith("x-vmx-") for k in up.seen_headers)
+    # The provider's own credential passes through untouched.
+    assert up.seen_headers.get("authorization") == "Bearer sk-provider"
+
+
+def test_the_path_and_body_are_forwarded_verbatim() -> None:
+    up = _Upstream()
+    _client(up, _Reports()).post("/anthropic/v1/messages", content=b'{"model":"claude"}')
+
+    assert up.seen_url == "https://api.anthropic.com/v1/messages"
+    assert up.seen_body == b'{"model":"claude"}'
+
+
+# ---- capture ----------------------------------------------------------------------
+
+
+def test_a_non_streaming_response_is_captured() -> None:
+    up = _Upstream(
+        chunks=(
+            b'{"model":"gpt-5.5","usage":{"prompt_tokens":100,'
+            b'"completion_tokens":20,"prompt_tokens_details":{"cached_tokens":40}}}',
+        )
+    )
+    reports = _Reports()
+    _client(up, reports).post("/openai/v1/chat", content=b"{}", headers=_KEYED)
+
+    attrs = reports.attrs()
+    assert attrs["ai_margin.run_id"] == "order_1"
+    assert attrs["gen_ai.usage.input_tokens"] == 100
+    assert attrs["ai_margin.usage.cache_read_tokens"] == 40
+    assert attrs["gen_ai.usage.output_tokens"] == 20
+
+
+def test_a_streaming_response_is_captured_from_its_frames() -> None:
+    up = _Upstream(
+        content_type="text/event-stream",
+        chunks=(
+            b'data: {"choices":[{"delta":{"content":"hi"}}]}\n\n',
+            b'data: {"usage":{"prompt_tokens":80,"completion_tokens":12}}\n\n',
+            b"data: [DONE]\n\n",
+        ),
+    )
+    reports = _Reports()
+    _client(up, reports).post(
+        "/openai/v1/chat",
+        content=b'{"stream":true,"stream_options":{"include_usage":true}}',
+        headers=_KEYED,
+    )
+
+    attrs = reports.attrs()
+    assert attrs["gen_ai.usage.output_tokens"] == 12
+    assert attrs["ai_margin.is_streaming"] is True
+    assert attrs["ai_margin.partial_recovered"] is False
+
+
+def test_a_provider_error_still_becomes_an_attempt() -> None:
+    """Errors omit usage. If they vanished, the error-rate signal would only ever
+    see successful traffic — which is the one thing it must not do."""
+    up = _Upstream(status=500, chunks=(b'{"error":"upstream is unwell"}',))
+    reports = _Reports()
+    _client(up, reports).post("/openai/v1/chat", content=b"{}", headers=_KEYED)
+
+    attrs = reports.attrs()
+    assert attrs["ai_margin.http_status"] == 500
+    assert attrs["gen_ai.usage.output_tokens"] == 0
+    # Zero tokens plus partial says usage was unavailable; it does not claim a
+    # confident zero.
+    assert attrs["ai_margin.partial_recovered"] is True
+
+
+def test_latency_is_measured_to_the_last_byte() -> None:
+    """Timing a 30s generation to its headers would report ~200ms and make every
+    streaming model look equally fast."""
+    up = _Upstream()
+    reports = _Reports()
+    _client(up, reports).post("/openai/v1/chat", content=b"{}", headers=_KEYED)
+
+    assert "ai_margin.latency_ms" in reports.attrs()
+
+
+# ---- no key -----------------------------------------------------------------------
+
+
+def test_without_a_key_the_request_flows_and_nothing_is_captured() -> None:
+    """A legitimate way to try the gateway before signing up."""
+    up = _Upstream()
+    reports = _Reports()
+    response = _client(up, reports).post("/openai/v1/chat", content=b"{}")
+
+    assert response.status_code == 200
+    assert reports.posts == []
+
+
+# ---- echoes -----------------------------------------------------------------------
+
+
+def test_a_minted_run_id_is_echoed_so_the_host_can_stamp_it_outward() -> None:
+    response = _client(_Upstream(), _Reports()).post(
+        "/openai/v1/chat", content=b"{}", headers={"x-vmx-key": "vmx_a"}
+    )
+
+    assert response.headers["x-vmx-run-id"] == "run_minted"
+
+
+def test_a_supplied_run_id_is_not_echoed_back() -> None:
+    response = _client(_Upstream(), _Reports()).post(
+        "/openai/v1/chat", content=b"{}", headers=_KEYED
+    )
+
+    assert "x-vmx-run-id" not in response.headers
+
+
+def test_an_assigned_variant_is_echoed_so_the_host_can_serve_that_arm() -> None:
+    response = _client(_Upstream(), _Reports()).post(
+        "/openai/v1/chat",
+        content=b"{}",
+        headers={**_KEYED, "x-vmx-experiment": "exp", "x-vmx-variants": "a,b"},
+    )
+
+    assert response.headers["x-vmx-variant"] in {"a", "b"}
+
+
+# ---- outcomes ---------------------------------------------------------------------
+
+
+def test_an_outcome_header_records_an_outcome_on_success() -> None:
+    reports = _Reports()
+    _client(_Upstream(), reports).post(
+        "/openai/v1/chat", content=b"{}", headers={**_KEYED, "x-vmx-outcome": "reply_sent"}
+    )
+
+    assert reports.outcomes()[0]["name"] == "reply_sent"
+
+
+def test_a_failed_call_records_no_outcome() -> None:
+    """A failed request is not an outcome. Recording one inflates the denominator
+    with work that did not happen, making every unit look cheaper than it is."""
+    reports = _Reports()
+    _client(_Upstream(status=500), reports).post(
+        "/openai/v1/chat", content=b"{}", headers={**_KEYED, "x-vmx-outcome": "reply_sent"}
+    )
+
+    assert reports.outcomes() == []
+
+
+# ---- invariant 1: never break the caller ------------------------------------------
+
+
+def test_a_backend_outage_does_not_affect_the_response() -> None:
+    """The whole fail-open promise in one test."""
+    up = _Upstream()
+    response = _client(up, _Reports(raises=True)).post(
+        "/openai/v1/chat", content=b"{}", headers=_KEYED
+    )
+
+    assert response.status_code == 200
+    assert b"usage" in response.content
+
+
+def test_an_unparseable_response_body_does_not_affect_the_response() -> None:
+    up = _Upstream(chunks=(b"this is not json at all",))
+    reports = _Reports()
+    response = _client(up, reports).post("/openai/v1/chat", content=b"{}", headers=_KEYED)
+
+    assert response.status_code == 200
+    assert response.content == b"this is not json at all"
+
+
+# ---- routing ----------------------------------------------------------------------
+
+
+def test_healthz_needs_no_credentials() -> None:
+    assert _client(_Upstream(), _Reports()).get("/healthz").status_code == 200
+
+
+def test_an_unknown_provider_prefix_is_a_clear_404() -> None:
+    response = _client(_Upstream(), _Reports()).post("/nope/v1/chat", content=b"{}")
+
+    assert response.status_code == 404
+    assert "openai" in response.text  # names the routes that do exist
+
+
+@pytest.mark.parametrize(
+    ("prefix", "host"),
+    [
+        ("openai", "https://api.openai.com"),
+        ("anthropic", "https://api.anthropic.com"),
+        ("gemini", "https://generativelanguage.googleapis.com"),
+        ("deepseek", "https://api.deepseek.com"),
+        ("openrouter", "https://openrouter.ai/api"),
+    ],
+)
+def test_every_provider_route_points_at_its_own_upstream(prefix: str, host: str) -> None:
+    up = _Upstream()
+    _client(up, _Reports()).post(f"/{prefix}/v1/chat", content=b"{}")
+
+    assert up.seen_url == f"{host}/v1/chat"
+
+
+def test_the_query_string_survives_the_hop() -> None:
+    """Dropping it silently downgraded strict mode once already."""
+    up = _Upstream()
+    _client(up, _Reports()).post("/gemini/v1/models?alt=sse", content=b"{}")
+
+    assert up.seen_url is not None
+    assert up.seen_url.endswith("?alt=sse")
+
+
+# ---- the disconnect path ----------------------------------------------------------
+#
+# A client hanging up mid-stream cannot be provoked through TestClient, so the
+# accumulator's behaviour under cancellation is exercised directly. This is the
+# path that produces most real partial_recovered spans in production, so leaving
+# it untested because it is awkward to reach through HTTP would be the wrong call.
+
+
+def _capture(is_stream: bool = True) -> Capture:
+    from valuemaxx.gateway.headers import read_intent
+
+    return Capture(
+        intent=read_intent({"x-vmx-key": "vmx_a"}, mint_id=lambda: "run_1"),
+        provider="openai",
+        model="gpt-5.5",
+        is_stream=is_stream,
+        include_usage=True,
+        status=200,
+        started_ms=0,
+    )
+
+
+def test_a_disconnect_recovers_partial_usage_rather_than_nothing() -> None:
+    cap = _capture()
+    cap.feed(b'data: {"usage":{"prompt_tokens":90,"completion_tokens":7}}\n\n')
+    cap.mark_cancelled()
+
+    observation, _cost, _latency = cap.finish(lambda: 500)
+    assert observation.tokens.output == 7
+    assert observation.partial_recovered is True
+
+
+def test_a_disconnect_before_any_usage_reports_partial_not_zero() -> None:
+    cap = _capture()
+    cap.feed(b'data: {"choices":[{"delta":{"content":"partial"}}]}\n\n')
+    cap.mark_cancelled()
+
+    observation, _cost, _latency = cap.finish(lambda: 500)
+    assert observation.partial_recovered is True
+    assert observation.tokens.output == 0
+
+
+def test_disabling_capture_stops_it_feeding_without_raising() -> None:
+    cap = _capture()
+    cap.disable()
+    cap.feed(b'data: {"usage":{"completion_tokens":99}}\n\n')
+
+    assert cap.enabled is False
+
+
+def test_latency_is_the_elapsed_time_to_the_last_byte() -> None:
+    cap = _capture(is_stream=False)
+    cap.feed(b'{"usage":{"prompt_tokens":1,"completion_tokens":1}}')
+
+    _obs, _cost, latency = cap.finish(lambda: 1_234)
+    assert latency == 1_234

@@ -1,0 +1,363 @@
+"""The proxy — an observe-only reverse proxy in front of the LLM providers.
+
+Three invariants, in priority order. They are ordered because they conflict, and
+when they do the lower number wins:
+
+1. **Never break the caller.** Any failure in our own logic falls back to a plain
+   passthrough with capture disabled. Losing a span is acceptable; losing a
+   customer's request is not. This is why nearly every capture step is wrapped.
+2. **Never change the request.** ``x-vmx-*`` headers are stripped and everything
+   else is forwarded verbatim. The provider sees exactly the request the host wrote.
+3. **Never delay the response.** Bytes are yielded to the client as they arrive and
+   the accumulator is fed on the SAME pass, so capture costs no buffering and no
+   extra latency. Reporting happens after the response is complete, as a background
+   task, where it cannot be in anyone's way.
+
+The tee that the Workers version gets from ``ReadableStream.tee()`` is done here by
+folding each chunk into the accumulator as it is forwarded. That is strictly
+simpler: one pass, no second stream to keep alive, and no way for a slow consumer
+of the capture branch to apply backpressure to the client.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+import uuid
+from typing import TYPE_CHECKING, NamedTuple, Protocol, cast
+
+from starlette.applications import Starlette
+from starlette.background import BackgroundTask
+from starlette.responses import JSONResponse, StreamingResponse
+from starlette.routing import Route
+from valuemaxx.capture.patch import AttemptObservation
+from valuemaxx.core.tokens import TokenVector
+from valuemaxx.gateway.capture import (
+    Provider,
+    fold_sse_chunk,
+    new_accumulator,
+    observe_non_streaming,
+    read_inline_cost,
+    requested_stream_usage,
+)
+from valuemaxx.gateway.headers import (
+    H_RUN_ID_ECHO,
+    H_VARIANT,
+    forwardable_headers,
+    read_intent,
+    with_assigned_variant,
+)
+from valuemaxx.gateway.report import report_outcome, report_span
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator, Callable, Mapping
+
+    from starlette.requests import Request
+    from valuemaxx.gateway.headers import CaptureIntent
+    from valuemaxx.gateway.report import Send
+
+
+class UpstreamSend(Protocol):
+    """How the proxy reaches a provider.
+
+    A Protocol rather than a Callable alias so the response shape is named: the
+    status, the response headers, and the body as an async iterator consumed
+    exactly once, on the same pass that forwards it.
+    """
+
+    async def __call__(
+        self,
+        method: str,
+        url: str,
+        headers: Mapping[str, str],
+        body: bytes,
+        /,
+    ) -> tuple[int, Mapping[str, str], AsyncIterator[bytes]]: ...
+
+
+class _Route(NamedTuple):
+    prefix: str
+    provider: Provider
+    upstream: str
+
+
+ROUTES: tuple[_Route, ...] = (
+    _Route("/openai", "openai", "https://api.openai.com"),
+    _Route("/deepseek", "deepseek", "https://api.deepseek.com"),
+    _Route("/anthropic", "anthropic", "https://api.anthropic.com"),
+    _Route("/gemini", "gemini", "https://generativelanguage.googleapis.com"),
+    _Route("/openrouter", "openrouter", "https://openrouter.ai/api"),
+)
+
+# Response headers we must not copy: they describe OUR framing of the body, and
+# Starlette recomputes them. Forwarding the upstream's would promise a length the
+# streamed response does not have.
+_STRIP_RESPONSE = frozenset({"content-length", "transfer-encoding", "connection"})
+
+
+def build_gateway(
+    *,
+    backend: str,
+    send_upstream: UpstreamSend,
+    send_report: Send,
+    mint_id: Callable[[], str] = lambda: str(uuid.uuid4()),
+    now_ms: Callable[[], int] = lambda: int(time.monotonic() * 1000),
+) -> Starlette:
+    """Build the gateway app.
+
+    Both transports are injected so the proxy's behaviour — especially its failure
+    behaviour — is testable without a network or a backend.
+    """
+
+    async def healthz(_request: Request) -> JSONResponse:
+        return JSONResponse({"ok": True})
+
+    async def proxy(request: Request) -> StreamingResponse | JSONResponse:
+        path = request.url.path
+        route = next(
+            (r for r in ROUTES if path == r.prefix or path.startswith(f"{r.prefix}/")),
+            None,
+        )
+        if route is None:
+            return JSONResponse(
+                {
+                    "error": "unknown_route",
+                    "message": (
+                        f"No provider route matches {path}. Expected one of: "
+                        + ", ".join(r.prefix for r in ROUTES)
+                    ),
+                },
+                status_code=404,
+            )
+
+        body = await request.body()
+        suffix = path[len(route.prefix) :] or "/"
+        url = f"{route.upstream}{suffix}"
+        if request.url.query:
+            # The query carries contract options. Dropping it silently downgraded
+            # strict mode to permissive once already — found live, not in review.
+            url = f"{url}?{request.url.query}"
+
+        intent = read_intent(request.headers, mint_id=mint_id)
+        intent = with_assigned_variant(intent, intent.variants)
+
+        started = now_ms()
+        status, upstream_headers, chunks = await send_upstream(
+            request.method, url, forwardable_headers(request.headers), body
+        )
+
+        headers = {k: v for k, v in upstream_headers.items() if k.lower() not in _STRIP_RESPONSE}
+        # Echo the run id only when WE minted it — echoing one the host supplied
+        # tells them something they already know and looks like we changed it.
+        if intent.run_id_was_minted:
+            headers[H_RUN_ID_ECHO] = intent.run_id
+        if intent.variant:
+            headers[H_VARIANT] = intent.variant
+
+        is_stream = "text/event-stream" in (upstream_headers.get("content-type") or "")
+        capture: Capture | None = None
+        if intent.key:
+            capture = Capture(
+                intent=intent,
+                provider=route.provider,
+                model=_read_model(body),
+                is_stream=is_stream,
+                include_usage=requested_stream_usage(_as_text(body)),
+                status=status,
+                started_ms=started,
+            )
+
+        async def stream() -> AsyncIterator[bytes]:
+            try:
+                async for chunk in chunks:
+                    if capture is not None:
+                        # Fed on the same pass as the forward. A failure here must
+                        # never interrupt the bytes the client is waiting on.
+                        try:
+                            capture.feed(chunk)
+                        except Exception:
+                            capture.disable()
+                    yield chunk
+            except GeneratorExit:
+                # The client hung up mid-stream. Recover whatever terminal value we
+                # have and flag it, rather than reporting a confident zero.
+                if capture is not None:
+                    capture.mark_cancelled()
+                raise
+
+        return StreamingResponse(
+            stream(),
+            status_code=status,
+            headers=headers,
+            background=BackgroundTask(_finish, capture, send_report, backend, now_ms),
+        )
+
+    routes = [Route("/healthz", healthz, methods=["GET"])]
+    routes += [
+        Route(
+            "/{path:path}",
+            proxy,
+            methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+        )
+    ]
+    return Starlette(routes=routes)
+
+
+class Capture:
+    """Accumulates one attempt while its bytes are forwarded."""
+
+    def __init__(
+        self,
+        *,
+        intent: CaptureIntent,
+        provider: Provider,
+        model: str,
+        is_stream: bool,
+        include_usage: bool,
+        status: int,
+        started_ms: int,
+    ) -> None:
+        self.intent = intent
+        self.provider: Provider = provider
+        self.model = model
+        self.is_stream = is_stream
+        self.status = status
+        self.started_ms = started_ms
+        self._acc = new_accumulator(provider, include_usage=include_usage)
+        self._carry = ""
+        self._buffer = bytearray()
+        self._cancelled = False
+        self._enabled = True
+
+    @property
+    def enabled(self) -> bool:
+        """False once capture has given up. The response is unaffected either way."""
+        return self._enabled
+
+    def disable(self) -> None:
+        """Give up on this span. The response is unaffected."""
+        self._enabled = False
+
+    def feed(self, chunk: bytes) -> None:
+        if not self._enabled:
+            return
+        if self.is_stream:
+            self._carry = fold_sse_chunk(self._acc, chunk.decode("utf-8", "replace"), self._carry)
+        else:
+            # A non-streaming body is one JSON document; it has to be whole before
+            # it means anything. LLM responses are text, not uploads.
+            self._buffer.extend(chunk)
+
+    def mark_cancelled(self) -> None:
+        self._cancelled = True
+        if self._enabled:
+            self._acc.mark_cancelled()
+
+    def finish(self, now_ms: Callable[[], int]) -> tuple[AttemptObservation, float | None, int]:
+        """Return (observation, inline cost, latency) for reporting."""
+        latency = now_ms() - self.started_ms
+        if self.is_stream:
+            return (
+                self._acc.finalize_observation(provider=self.provider, model=self.model),
+                None,
+                latency,
+            )
+
+        parsed: object = None
+        try:
+            parsed = json.loads(bytes(self._buffer))
+        except (ValueError, TypeError):
+            parsed = None
+        document: Mapping[str, object] = (
+            cast("Mapping[str, object]", parsed) if isinstance(parsed, dict) else {}
+        )
+        observation = observe_non_streaming(self.provider, document, self.model)
+        if observation is None:
+            # A provider error usually omits usage. It must still become an attempt,
+            # or the fast error-rate signal only ever sees successful traffic.
+            observation = _empty_observation(self.provider, self.model, self.is_stream)
+        inline = read_inline_cost(document) if self.provider == "openrouter" else None
+        return observation, inline, latency
+
+
+def _empty_observation(provider: Provider, model: str, is_streaming: bool) -> AttemptObservation:
+    return AttemptObservation(
+        provider=provider,
+        model=model,
+        tokens=TokenVector(
+            input_uncached=0,
+            cache_read=0,
+            cache_write_5m=0,
+            cache_write_1h=0,
+            output=0,
+            reasoning=0,
+        ),
+        is_streaming=is_streaming,
+        # Zero tokens plus this flag says usage was unavailable. It does not invent
+        # a confident zero, which would read as a free call.
+        partial_recovered=True,
+    )
+
+
+async def _finish(
+    capture: Capture | None,
+    send_report: Send,
+    backend: str,
+    now_ms: Callable[[], int],
+) -> None:
+    """Report the attempt after the client already has its bytes.
+
+    Everything here is swallowed. By this point the response is delivered, so a
+    failure costs a span and nothing else — which is exactly the trade invariant 1
+    describes.
+    """
+    if capture is None or not capture.enabled:
+        return
+    try:
+        observation, inline_cost, latency = capture.finish(now_ms)
+        await report_span(
+            send_report,
+            backend,
+            capture.intent,
+            observation,
+            attempt_id=str(uuid.uuid4()),
+            latency_ms=latency,
+            status=capture.status,
+            **({"inline_cost_usd": inline_cost} if inline_cost is not None else {}),
+        )
+        # An outcome fires only on a successful call. A failed request is not an
+        # outcome, and recording one inflates the denominator with work that did
+        # not happen — making every unit look cheaper than it is.
+        if capture.intent.outcome and 200 <= capture.status < 300:
+            await report_outcome(send_report, backend, capture.intent)
+    except Exception:
+        return
+
+
+def _as_text(body: bytes) -> str | None:
+    try:
+        return body.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
+def _read_model(body: bytes) -> str:
+    """The requested model, read from the request.
+
+    The response does not always carry it — Anthropic's stream does not — so the
+    request is the only reliable source.
+    """
+    text = _as_text(body)
+    if not text:
+        return ""
+    try:
+        parsed: object = json.loads(text)
+    except (ValueError, TypeError):
+        return ""
+    if not isinstance(parsed, dict):
+        return ""
+    model = cast("Mapping[str, object]", parsed).get("model")
+    return model if isinstance(model, str) else ""
+
+
+__all__ = ["ROUTES", "build_gateway"]
