@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import time
 from typing import TYPE_CHECKING
 
 import pytest
@@ -36,6 +37,40 @@ def _docker_available() -> tuple[bool, str]:
 _DOCKER_OK, _DOCKER_REASON = _docker_available()
 
 
+def _start_postgres():  # noqa: ANN202 — a testcontainers container, untyped upstream
+    """Start a Postgres container, retrying the Ryuk startup race.
+
+    testcontainers launches a reaper container (``testcontainers/ryuk``) the first
+    time it creates anything, and then immediately asks Docker for that reaper's
+    port mapping. On a cold daemon the mapping is not published yet and the whole
+    fixture dies with
+
+        ConnectionError: Port mapping for container <ryuk id> and port 8080
+        is not available
+
+    The tell is the port: 8080 is Ryuk's, not Postgres's. It only bites when Ryuk
+    has to be created, which is why the first run after an idle period failed and
+    an immediate re-run always passed — and why it read like a flake in our own
+    code rather than a race in the harness.
+    """
+    from testcontainers.postgres import (  # pyright: ignore[reportMissingTypeStubs]
+        PostgresContainer,
+    )
+
+    last: Exception | None = None
+    for attempt in range(3):
+        container = PostgresContainer("postgres:16", driver="asyncpg")
+        try:
+            container.start()
+        except Exception as exc:
+            last = exc
+            time.sleep(1.5 * (attempt + 1))
+            continue
+        return container
+    assert last is not None
+    raise last
+
+
 @pytest.fixture(scope="session")
 def server_postgres_url() -> Iterator[str]:
     """A real Postgres URL — an already-running instance, or a fresh container.
@@ -50,11 +85,10 @@ def server_postgres_url() -> Iterator[str]:
         return
     if not _DOCKER_OK:
         pytest.skip(f"real-Postgres integration needs Docker; {_DOCKER_REASON}")
-    from testcontainers.postgres import (  # pyright: ignore[reportMissingTypeStubs]
-        PostgresContainer,
-    )
-
-    with PostgresContainer("postgres:16", driver="asyncpg") as container:
+    container = _start_postgres()
+    try:
         url = container.get_connection_url()
         assert isinstance(url, str)
         yield url
+    finally:
+        container.stop()
