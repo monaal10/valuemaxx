@@ -95,7 +95,8 @@ unblocks `fly/gateway`.
 - [x] `capture.py` — SSE folding, non-streaming observation, inline cost, and the
       Gemini + DeepSeek accumulators (Anthropic and OpenAI are **reused** from
       `packages/capture/terminal.py` rather than rewritten)
-- [ ] `headers.py` — intent parsing, `x-vmx-*` stripping, variant assignment, run-id echo
+- [x] `headers.py` — intent parsing, `x-vmx-*` stripping, variant assignment
+      (**verified byte-identical to the TS assignment** and pinned by a golden)
 - [ ] `config.py` — request body prep, config identity hashing, deployment policy
 - [ ] `report.py` — span and outcome reporting to the backend
 - [ ] `app.py` — the ASGI proxy: stream passthrough, background capture, fail-open
