@@ -158,8 +158,27 @@ class OptimizationService:
             raise RuntimeError("optimization policy repository is not configured")
         if tenant_id != policy.tenant_id:
             raise ValueError("policy tenant does not match repository tenant")
-        self.policies.upsert(tenant_id, policy)
-        return policy
+        now = self.control_time()
+        existing = self.policies.get_for_call_site(tenant_id, policy.call_site_id)
+        same_configuration = existing is not None and existing.model_dump(
+            exclude={"updated_at"}
+        ) == policy.model_dump(exclude={"updated_at"})
+        if same_configuration and existing is not None:
+            # Idempotent onboarding/dashboard submissions are not policy changes. Also
+            # repair a legacy/future client timestamp without creating a fresh trigger.
+            repaired_at = existing.updated_at
+            if repaired_at > now:
+                latest = (
+                    self.cycles.get_latest(tenant_id, policy.call_site_id)
+                    if self.cycles is not None
+                    else None
+                )
+                repaired_at = latest.checked_at if latest is not None else now
+            stored = existing.model_copy(update={"updated_at": repaired_at})
+        else:
+            stored = policy.model_copy(update={"updated_at": now})
+        self.policies.upsert(tenant_id, stored)
+        return stored
 
     def control_time(self) -> datetime:
         """Return the injected control-plane clock for server-owned policy timestamps."""

@@ -200,6 +200,23 @@ def test_repeated_scheduled_no_action_updates_one_rolling_row() -> None:
     assert len(cycles.list_for_call_site(TENANT, "agent.form")) == 1
 
 
+def test_idempotent_policy_save_repairs_future_timestamp_without_triggering_change() -> None:
+    service, _, _ = _service(count=20)
+    service.tick(tenant_id=TENANT, call_site_id="agent.form", force=True)
+    future = _policy().model_copy(update={"updated_at": NOW + timedelta(hours=5)})
+    assert service.policies is not None
+    service.policies.upsert(TENANT, future)
+
+    repaired = service.save_control_policy(tenant_id=TENANT, policy=_policy())
+
+    assert repaired.updated_at == NOW
+    service.clock = lambda: NOW + timedelta(hours=1)
+    service.cycle_id = lambda: "cycle-2"
+    cycle = service.tick(tenant_id=TENANT, call_site_id="agent.form")
+    assert cycle.trigger is None
+    assert cycle.decision_reason == "insufficient_new_evidence"
+
+
 def test_forced_tick_runs_eval_and_retains_complete_report() -> None:
     def run(_policy: OptimizationControlPolicy) -> EvalRecommendation:
         return _recommendation()

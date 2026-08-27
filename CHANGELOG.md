@@ -6,6 +6,15 @@ always ship the same version (see [RELEASING.md](./RELEASING.md)).
 
 ## Unreleased
 
+## [0.6.2] — 2026-08-27
+
+### Fixed
+
+- Re-submitting an unchanged continuous policy is now semantically idempotent and
+  preserves its prior change timestamp. Legacy future timestamps are repaired to the
+  last completed check, preventing an unchanged dashboard save from launching another
+  paid experiment.
+
 ## [0.6.1] — 2026-08-27
 
 ### Fixed

@@ -356,8 +356,8 @@ def register(registry: Registry) -> None:
             criterion=request.criterion,
             updated_at=service.control_time(),
         )
-        service.save_control_policy(tenant_id=tenant, policy=policy)
-        return ConfigureContinuousOptimizationOutput(policy=policy)
+        stored = service.save_control_policy(tenant_id=tenant, policy=policy)
+        return ConfigureContinuousOptimizationOutput(policy=stored)
 
     def run_continuous_handler(
         request: RunContinuousOptimizationInput,
