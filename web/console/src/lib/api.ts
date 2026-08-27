@@ -73,3 +73,49 @@ export function outcomeVolume(): Promise<MetricResult> {
 export function captureHealth(): Promise<CaptureHealth> {
   return capability<CaptureHealth>("capture_healthcheck", {});
 }
+
+/* ---- provider keys ----------------------------------------------------------
+ *
+ * The customer's own LLM credentials. The key is sent once, on save, and never
+ * comes back: everything below reads a last-four and a status. Nothing here can
+ * recover a key, which is the point — losing it means pasting a new one. */
+
+export const PROVIDERS = ["openai", "anthropic", "gemini", "deepseek", "openrouter"] as const;
+
+export type Provider = (typeof PROVIDERS)[number];
+
+export interface ProviderKeySummary {
+  readonly provider: string;
+  readonly last_four: string;
+  readonly label: string;
+  readonly created_at: string;
+  readonly revoked_at: string | null;
+  readonly is_active: boolean;
+}
+
+export function listProviderKeys(): Promise<{ readonly keys: readonly ProviderKeySummary[] }> {
+  return capability<{ keys: readonly ProviderKeySummary[] }>("list_provider_keys", {});
+}
+
+export function saveProviderKey(
+  provider: string,
+  key: string,
+  label: string,
+): Promise<{ readonly provider: string; readonly last_four: string }> {
+  return capability("save_provider_key", { provider, key, label });
+}
+
+export function revokeProviderKey(provider: string): Promise<{ readonly provider: string }> {
+  return capability("revoke_provider_key", { provider });
+}
+
+export interface IssuedIngestKey {
+  readonly key: string;
+  readonly key_id: string;
+  readonly fingerprint: string;
+  readonly gateway_url: string;
+}
+
+export function issueIngestKey(label = ""): Promise<IssuedIngestKey> {
+  return capability<IssuedIngestKey>("issue_ingest_key", { label });
+}

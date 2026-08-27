@@ -17,6 +17,7 @@ import {
   costPerOutcome,
   outcomeVolume,
 } from "../lib/api";
+import { Shell } from "../lib/Shell";
 
 const TIER_TIP: Record<string, string> = {
   exact: "Joined on an id you supplied. No time window, nothing inferred.",
@@ -38,7 +39,11 @@ function groupName(cell: MetricCell): string {
   return cell.group_key.map(([, v]) => v).join(" / ") || "(all)";
 }
 
-export function Outcomes({ onSignOut }: { onSignOut: () => void }): React.ReactElement {
+export function Outcomes(props: {
+  readonly navigate: (to: string) => void;
+  readonly onSignOut: () => void;
+}): React.ReactElement {
+  const { navigate, onSignOut } = props;
   const [cpo, setCpo] = useState<MetricResult | null>(null);
   const [volume, setVolume] = useState<MetricResult | null>(null);
   const [health, setHealth] = useState<CaptureHealth | null>(null);
@@ -72,35 +77,13 @@ export function Outcomes({ onSignOut }: { onSignOut: () => void }): React.ReactE
   const unbound = attempts > 0 ? Math.round(((attempts - bound) / attempts) * 100) : null;
 
   return (
-    <div className="console vmx-dense">
-      <aside className="sidebar">
-        <div className="brand sidebar-brand">
-          <span className="mark" />
-          <span className="m">valuemaxx</span>
-        </div>
-        <nav className="sidebar-nav">
-          <span className="lab nav-group">Measure</span>
-          <span className="nav-item active">Outcomes</span>
-          <span className="nav-item">Attribution</span>
-          <span className="lab nav-group">Optimize</span>
-          <span className="nav-item">Workloads</span>
-          <span className="nav-item">Experiments</span>
-          <span className="lab nav-group">Operate</span>
-          <span className="nav-item">Capture health</span>
-          <span className="nav-item">Settings</span>
-        </nav>
-        <button className="linkish sidebar-out" type="button" onClick={onSignOut}>
-          Sign out
-        </button>
-      </aside>
-
-      <main className="main">
-        <header className="topbar">
-          <h1 className="topbar-title">Outcomes</h1>
-          <span className="lab">what you are optimizing for</span>
-        </header>
-
-        <div className="main-body">
+    <Shell
+      title="Outcomes"
+      caption="what you are optimizing for"
+      current="/"
+      navigate={navigate}
+      onSignOut={onSignOut}
+    >
           {health !== null && !health.alive && (
             <div className="banner banner-warn">
               <span>
@@ -216,13 +199,11 @@ export function Outcomes({ onSignOut }: { onSignOut: () => void }): React.ReactE
             </>
           )}
 
-          {!failed && cpo === null && (
-            <div className="panel loading">
-              <span className="m">loading…</span>
-            </div>
-          )}
+      {!failed && cpo === null && (
+        <div className="panel loading">
+          <span className="m">loading…</span>
         </div>
-      </main>
-    </div>
+      )}
+    </Shell>
   );
 }

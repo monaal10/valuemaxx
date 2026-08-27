@@ -327,6 +327,32 @@
   cursor: pointer;
 }
 
+/* Nav rows are anchors so middle-click and open-in-new-tab keep working; the
+ * underline and visited colour an anchor brings with it are not wanted here. */
+.nav-link {
+  display: block;
+  text-decoration: none;
+  color: inherit;
+}
+
+/* Not-yet-built rows. Visibly inert beats hidden: showing the shape of the
+ * product is useful, and a link that silently does nothing is worse than one
+ * that plainly cannot be clicked. */
+.nav-item[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.nav-item[aria-disabled="true"]:hover {
+  background: transparent;
+  color: var(--vmx-ink-2);
+}
+
+/* A grouping wrapper that must not become a grid item of its own. */
+.contents {
+  display: contents;
+}
+
 .nav-item:hover {
   background: var(--vmx-well);
   color: var(--vmx-ink);
@@ -389,6 +415,7 @@
 
 .banner-warn { border-left: 3px solid var(--vmx-advisory); }
 .banner-bad { border-left: 3px solid var(--vmx-fail); }
+.banner-ok { border-left: 3px solid var(--vmx-pass); }
 
 .tiles {
   display: grid;
@@ -415,9 +442,20 @@
   flex-direction: column;
 }
 
+/* The column template belongs to the screen, not to `.table`: the outcomes grid
+ * and the keys grid have nothing in common but their rules and padding. A shared
+ * default left the keys table with a 500px-wide provider column. */
+.table {
+  --tr-columns: minmax(0, 1fr) 110px 110px 90px 130px 140px;
+}
+
+.table-keys {
+  --tr-columns: 180px 120px minmax(0, 1fr) 110px 90px;
+}
+
 .tr {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 110px 110px 90px 130px 140px;
+  grid-template-columns: var(--tr-columns);
   gap: 14px;
   align-items: center;
   padding: 11px 20px;
@@ -493,4 +531,31 @@
   .tr { grid-template-columns: minmax(0, 1fr) 100px; }
   .tr > :nth-child(n + 3) { display: none; }
   .main-body { padding: 16px 18px 32px; }
+}
+
+/* ---- forms --------------------------------------------------------------- */
+
+.form {
+  display: grid;
+  gap: 14px;
+  max-width: 460px;
+  padding: 4px 0 2px;
+}
+
+.form .btn {
+  justify-self: start;
+  padding: 9px 18px;
+}
+
+.form .btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.form .btn:disabled::after {
+  transform: translateY(101%);
+}
+
+.form .btn:disabled:hover {
+  color: var(--vmx-ink);
 }

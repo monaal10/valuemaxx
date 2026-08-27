@@ -10,6 +10,7 @@ import { type Session, getSession, signOut } from "./lib/auth";
 import { useRoute } from "./lib/router";
 import { Onboarding } from "./routes/Onboarding";
 import { Outcomes } from "./routes/Outcomes";
+import { Settings } from "./routes/Settings";
 import { SignIn } from "./routes/SignIn";
 
 type Status = "loading" | "anonymous" | "signed-in";
@@ -70,15 +71,17 @@ export function App(): React.ReactElement {
     );
   }
 
-  return (
-    <Outcomes
-      onSignOut={() => {
-        void signOut().then(() => {
-          setSession(null);
-          setStatus("anonymous");
-          navigate("/sign-in");
-        });
-      }}
-    />
-  );
+  const onSignOut = () => {
+    void signOut().then(() => {
+      setSession(null);
+      setStatus("anonymous");
+      navigate("/sign-in");
+    });
+  };
+
+  if (path === "/settings") {
+    return <Settings navigate={navigate} onSignOut={onSignOut} />;
+  }
+
+  return <Outcomes navigate={navigate} onSignOut={onSignOut} />;
 }

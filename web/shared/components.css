@@ -141,6 +141,15 @@
   border-bottom: var(--vmx-border) solid var(--vmx-rule-strong);
 }
 
+/* Prose, forms, anything that is not a full-bleed table. Tables and their header
+ * rows manage their own gutters and deliberately run to the panel edge, so this
+ * is opt-in rather than a rule on `.panel > *`. */
+.panel-body {
+  padding: 16px var(--vmx-pad-panel);
+  display: grid;
+  gap: 14px;
+}
+
 .panel-title {
   font-family: var(--vmx-font-mono);
   font-size: var(--vmx-size-label);
