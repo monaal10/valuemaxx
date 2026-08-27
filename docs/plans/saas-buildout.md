@@ -45,7 +45,7 @@ uses sessions, the gateway and SDKs use `x-vmx-key`.
 - [x] `packages/auth` — session verifier port, typed models, tests
 - [x] Neon adapter reading the Better Auth session table
 - [x] `PrincipalResolver` — key first, then session, fails closed
-- [ ] Wire the resolver into `projection.py` (routes still use `ApiKeyAuthenticator`)
+- [x] Wire the resolver through `projection.py` and `mcp_route.py`
 - [ ] Ingest key issuance per tenant (`vmx_...`), stored hashed
 
 ### 2. Frontend
@@ -77,7 +77,7 @@ uses sessions, the gateway and SDKs use `x-vmx-key`.
 
 Only credentials:
 
-- a Fly account + `fly auth token`
+- ~~a Fly account~~ — `flyctl` v0.4.83 is installed and authenticated locally
 - a Neon project + `DATABASE_URL` + `NEON_AUTH_BASE_URL`
 - a domain pointed at Fly
 

@@ -26,6 +26,11 @@ from valuemaxx.core.ids import TenantId
 if TYPE_CHECKING:
     from valuemaxx.auth.port import SessionVerifier
 
+SESSION_COOKIE = "better-auth.session_token"
+"""The cookie Better Auth sets. Named here rather than inline so the console, the
+API and any future adapter agree on one string — a mismatch would look exactly like
+"every session is invalid", which is a miserable thing to debug."""
+
 
 class PrincipalResolver:
     """Resolves an ingest key or a session token to exactly one principal."""
@@ -54,6 +59,35 @@ class PrincipalResolver:
             principal = await self._session_verifier.verify(session_token)
             if principal is not None:
                 return principal
+
+        raise AuthError("no valid API key or session")
+
+    async def resolve_tenant(self, *, api_key: str | None, session_token: str | None) -> str:
+        """Return just the tenant scope for the body override.
+
+        The projection needs a tenant string, not a full principal, and the ingest
+        key map is not required to hold UUIDs — deployments configure it as free
+        text and the existing fixtures rely on that. So this path stays lenient
+        where :meth:`resolve` is strict: it returns whatever the key maps to.
+
+        A session, by contrast, always yields a real ``TenantId``, because it came
+        through :class:`~valuemaxx.core.auth.Principal` to get here.
+
+        Once ingest keys are issued rather than configured (and are therefore always
+        UUID-mapped), this should collapse into ``resolve`` and stop being lenient.
+
+        Raises:
+            AuthError: neither credential resolved.
+        """
+        if api_key:
+            mapped = self._api_keys.get(api_key)
+            if mapped is not None:
+                return mapped
+
+        if session_token:
+            principal = await self._session_verifier.verify(session_token)
+            if principal is not None:
+                return str(principal.tenant_id)
 
         raise AuthError("no valid API key or session")
 
@@ -91,4 +125,4 @@ def _key_subject(api_key: str) -> str:
     return f"key_{api_key[-4:]}" if len(api_key) >= 4 else "key_????"
 
 
-__all__ = ["PrincipalResolver"]
+__all__ = ["SESSION_COOKIE", "PrincipalResolver"]

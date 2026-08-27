@@ -23,10 +23,11 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol, cast
 from uuid import UUID, uuid4
 
-from fastapi import Header, HTTPException, Request
+from fastapi import Cookie, Header, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ValidationError
 from valuemaxx.api.errors import AuthError, JobNotFoundError, WebhookSignatureError
+from valuemaxx.api.principal import SESSION_COOKIE, PrincipalResolver
 from valuemaxx.api.webhooks import verify_signature
 from valuemaxx.attribution.capabilities import attribution_request_scope
 from valuemaxx.capabilities import Mode, Surface
@@ -41,7 +42,6 @@ if TYPE_CHECKING:
     from contextlib import AbstractContextManager
 
     from fastapi import FastAPI
-    from valuemaxx.api.auth import ApiKeyAuthenticator
     from valuemaxx.api.jobs import JobStore
     from valuemaxx.capabilities import AnyCapability, Registry
 
@@ -58,9 +58,12 @@ if TYPE_CHECKING:
         async def append(self, tenant_id: TenantId, alias: EntityAlias, now: datetime) -> None: ...
 
 
-def _resolve(auth: ApiKeyAuthenticator, api_key: str | None) -> str:
+async def _resolve(
+    auth: PrincipalResolver, api_key: str | None, session_token: str | None = None
+) -> str:
+    """Resolve the tenant from an ingest key or a console session, or 401."""
     try:
-        return auth.resolve_tenant(api_key)
+        return await auth.resolve_tenant(api_key=api_key, session_token=session_token)
     except AuthError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from exc
 
@@ -123,11 +126,13 @@ def _tenant_scope(tenant_id: str) -> AbstractContextManager[None] | None:
         return None
 
 
-def _mount_request_response(app: FastAPI, cap: AnyCapability, auth: ApiKeyAuthenticator) -> None:
+def _mount_request_response(app: FastAPI, cap: AnyCapability, auth: PrincipalResolver) -> None:
     async def handler(
-        request: Request, x_api_key: str | None = Header(default=None)
+        request: Request,
+        x_api_key: str | None = Header(default=None),
+        session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE),
     ) -> dict[str, object]:
-        tenant_id = _resolve(auth, x_api_key)
+        tenant_id = await _resolve(auth, x_api_key, session_token)
         scoped = _scope(await _request_payload(request), tenant_id, cap)
         validated = _validate(cap, scoped)
         # Capabilities whose input model has no `tenant_id` field (MetricDefinition —
@@ -146,12 +151,14 @@ def _mount_request_response(app: FastAPI, cap: AnyCapability, auth: ApiKeyAuthen
 
 
 def _mount_async_job(
-    app: FastAPI, cap: AnyCapability, auth: ApiKeyAuthenticator, jobs: JobStore
+    app: FastAPI, cap: AnyCapability, auth: PrincipalResolver, jobs: JobStore
 ) -> None:
     async def submit(
-        request: Request, x_api_key: str | None = Header(default=None)
+        request: Request,
+        x_api_key: str | None = Header(default=None),
+        session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE),
     ) -> dict[str, str]:
-        tenant_id = _resolve(auth, x_api_key)
+        tenant_id = await _resolve(auth, x_api_key, session_token)
         scoped = _scope(await _request_payload(request), tenant_id, cap)
         model = _validate(cap, scoped)
 
@@ -164,14 +171,15 @@ def _mount_async_job(
 
 
 def _mount_webhook(
-    app: FastAPI, cap: AnyCapability, auth: ApiKeyAuthenticator, webhook_secret: bytes
+    app: FastAPI, cap: AnyCapability, auth: PrincipalResolver, webhook_secret: bytes
 ) -> None:
     async def receiver(
         request: Request,
         x_api_key: str | None = Header(default=None),
+        session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE),
         x_signature: str | None = Header(default=None),
     ) -> dict[str, object]:
-        tenant_id = _resolve(auth, x_api_key)
+        tenant_id = await _resolve(auth, x_api_key, session_token)
         raw_body = await request.body()
         try:
             verify_signature(webhook_secret, raw_body, x_signature or "")
@@ -185,11 +193,13 @@ def _mount_webhook(
     app.post(f"/{cap.name}", name=cap.name)(receiver)
 
 
-def _mount_streaming(app: FastAPI, cap: AnyCapability, auth: ApiKeyAuthenticator) -> None:
+def _mount_streaming(app: FastAPI, cap: AnyCapability, auth: PrincipalResolver) -> None:
     async def stream(
-        request: Request, x_api_key: str | None = Header(default=None)
+        request: Request,
+        x_api_key: str | None = Header(default=None),
+        session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE),
     ) -> StreamingResponse:
-        tenant_id = _resolve(auth, x_api_key)
+        tenant_id = await _resolve(auth, x_api_key, session_token)
         scoped = _scope(await _request_payload(request), tenant_id, cap)
         result = cap.handler(_validate(cap, scoped))
         body = json.dumps(result.model_dump(mode="json"))
@@ -202,7 +212,7 @@ def _mount_streaming(app: FastAPI, cap: AnyCapability, auth: ApiKeyAuthenticator
     app.post(f"/{cap.name}", name=cap.name)(stream)
 
 
-def mount_otlp_collector_route(app: FastAPI, registry: Registry, auth: ApiKeyAuthenticator) -> None:
+def mount_otlp_collector_route(app: FastAPI, registry: Registry, auth: PrincipalResolver) -> None:
     """Mount ``POST /v1/traces`` — the real OTLP/HTTP collector for SDK spans.
 
     The SDK's ``@opentelemetry/exporter-trace-otlp-http`` posts a standard OTLP-JSON
@@ -218,8 +228,9 @@ def mount_otlp_collector_route(app: FastAPI, registry: Registry, auth: ApiKeyAut
         request: Request,
         x_valuemaxx_ingest_key: str | None = Header(default=None),
         x_api_key: str | None = Header(default=None),
+        session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE),
     ) -> dict[str, object]:
-        tenant_id = _resolve(auth, x_valuemaxx_ingest_key or x_api_key)
+        tenant_id = await _resolve(auth, x_valuemaxx_ingest_key or x_api_key, session_token)
         body = _parse_raw(await request.body())
         attribute_maps = otlp_json_to_attribute_maps(body)
         try:
@@ -234,11 +245,15 @@ def mount_otlp_collector_route(app: FastAPI, registry: Registry, auth: ApiKeyAut
     app.post("/v1/traces", name="otlp_collect")(collect)
 
 
-def mount_jobs_route(app: FastAPI, auth: ApiKeyAuthenticator, jobs: JobStore) -> None:
+def mount_jobs_route(app: FastAPI, auth: PrincipalResolver, jobs: JobStore) -> None:
     """Mount the shared ``GET /jobs/{job_id}`` poll route (tenant-scoped)."""
 
-    async def poll(job_id: str, x_api_key: str | None = Header(default=None)) -> dict[str, object]:
-        tenant_id = _resolve(auth, x_api_key)
+    async def poll(
+        job_id: str,
+        x_api_key: str | None = Header(default=None),
+        session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    ) -> dict[str, object]:
+        tenant_id = await _resolve(auth, x_api_key, session_token)
         try:
             return jobs.get(tenant_id, job_id)
         except JobNotFoundError as exc:
@@ -277,7 +292,7 @@ def _validated_occurred_at(raw: object) -> str:
     return parsed.isoformat()
 
 
-def mount_outcome_alias_route(app: FastAPI, registry: Registry, auth: ApiKeyAuthenticator) -> None:
+def mount_outcome_alias_route(app: FastAPI, registry: Registry, auth: PrincipalResolver) -> None:
     """`POST /outcome` — the one-line outcome call, no SDK required.
 
     `bind_outcome` takes a full `OutcomeEvent`: ids, timestamps, signal class, binding
@@ -297,10 +312,11 @@ def mount_outcome_alias_route(app: FastAPI, registry: Registry, auth: ApiKeyAuth
     async def handler(
         request: Request,
         x_api_key: str | None = Header(default=None),
+        session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE),
         baggage: str | None = Header(default=None),
         strict: bool = False,
     ) -> dict[str, object]:
-        tenant_id = _resolve(auth, x_api_key)
+        tenant_id = await _resolve(auth, x_api_key, session_token)
         payload = await _request_payload(request)
         name = payload.get("name")
         if not isinstance(name, str) or not name:
@@ -419,7 +435,7 @@ def _with_attachment(
     return {**body, "attached": attached, "attachment": attachment, "hint": hint}
 
 
-def mount_entity_alias_route(app: FastAPI, auth: ApiKeyAuthenticator, now: NowFn) -> None:
+def mount_entity_alias_route(app: FastAPI, auth: PrincipalResolver, now: NowFn) -> None:
     """`POST /v1/alias` — two entity keys are the same entity.
 
     The hole this closes: a session that spends real money while anonymous and only
@@ -434,8 +450,9 @@ def mount_entity_alias_route(app: FastAPI, auth: ApiKeyAuthenticator, now: NowFn
     async def handler(
         request: Request,
         x_api_key: str | None = Header(default=None),
+        session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE),
     ) -> dict[str, object]:
-        tenant_id = _resolve(auth, x_api_key)
+        tenant_id = await _resolve(auth, x_api_key, session_token)
         # Resolved per request: the store opens during lifespan, after routes mount.
         aliases = cast("EntityAliasWriter | None", getattr(request.app.state, "aliases", None))
         if aliases is None:
@@ -487,7 +504,7 @@ def mount_capabilities(
     app: FastAPI,
     registry: Registry,
     *,
-    auth: ApiKeyAuthenticator,
+    auth: PrincipalResolver,
     jobs: JobStore,
     webhook_secret: bytes,
 ) -> None:

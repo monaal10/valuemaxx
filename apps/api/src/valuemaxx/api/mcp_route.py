@@ -26,7 +26,7 @@ from valuemaxx.mcp import MCPServer, UnknownToolError
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
-    from valuemaxx.api.auth import ApiKeyAuthenticator
+    from valuemaxx.api.principal import PrincipalResolver
     from valuemaxx.capabilities import Registry
 
 # JSON-RPC 2.0 error codes (subset we emit).
@@ -57,13 +57,14 @@ def _as_dict(value: object) -> dict[str, object]:
     return cast("dict[str, object]", value) if isinstance(value, dict) else {}
 
 
-def mount_mcp_route(app: FastAPI, registry: Registry, auth: ApiKeyAuthenticator) -> None:
+def mount_mcp_route(app: FastAPI, registry: Registry, auth: PrincipalResolver) -> None:
     """Mount ``POST /mcp`` — the MCP JSON-RPC transport for SDK/agent clients.
 
     The :class:`MCPServer` is built once over the registry (the projected tools are
     stable for the app's lifetime). Each request resolves its tenant from the ingest
-    key, decodes the JSON-RPC envelope, and dispatches ``initialize`` / ``tools/list`` /
-    ``tools/call`` (plus the ``notifications/initialized`` no-op). Unknown methods and
+    key — never a browser cookie, since MCP is machine-to-machine — then decodes the
+    JSON-RPC envelope and dispatches ``initialize`` / ``tools/list`` / ``tools/call``
+    (plus the ``notifications/initialized`` no-op). Unknown methods and
     bad tool arguments become JSON-RPC errors on a 200 envelope (the JSON-RPC contract);
     an unknown ingest key is an HTTP 401 (auth precedes the protocol).
     """
@@ -79,7 +80,9 @@ def mount_mcp_route(app: FastAPI, registry: Registry, auth: ApiKeyAuthenticator)
         # still require an explicit tenant_id argument, validated by their input model —
         # but an unknown key never reaches the protocol.)
         try:
-            auth.resolve_tenant(x_valuemaxx_ingest_key or x_api_key)
+            await auth.resolve_tenant(
+                api_key=x_valuemaxx_ingest_key or x_api_key, session_token=None
+            )
         except AuthError as exc:
             raise HTTPException(status_code=401, detail=str(exc)) from exc
 

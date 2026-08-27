@@ -14,15 +14,27 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from fastapi import FastAPI
-from valuemaxx.api.auth import ApiKeyAuthenticator
 from valuemaxx.api.dashboard import mount_dashboard
 from valuemaxx.api.jobs import JobStore
 from valuemaxx.api.mcp_route import mount_mcp_route
+from valuemaxx.api.principal import PrincipalResolver
 from valuemaxx.api.projection import mount_capabilities
 
 if TYPE_CHECKING:
     from starlette.types import Lifespan
+    from valuemaxx.auth.port import SessionVerifier
     from valuemaxx.capabilities import Registry
+
+
+class _NoSessions:
+    """Refuses every session. The default when no identity provider is configured.
+
+    Self-hosted and test deployments run key-only; making the verifier optional
+    rather than required keeps those paths working untouched.
+    """
+
+    async def verify(self, token: str) -> None:
+        return None
 
 
 def build_app(
@@ -31,6 +43,7 @@ def build_app(
     api_keys: dict[str, str],
     webhook_secret: bytes,
     lifespan: Lifespan[FastAPI] | None = None,
+    session_verifier: SessionVerifier | None = None,
 ) -> FastAPI:
     """Build the API app: project every ``Surface.API`` capability onto a route.
 
@@ -39,6 +52,9 @@ def build_app(
             ``valuemaxx.agent_integrability.discovery.build_default_registry``).
         api_keys: the ingest/API key -> tenant map used to resolve the tenant.
         webhook_secret: the HMAC secret for verifying ``webhook_inbound`` bodies.
+        session_verifier: resolves a console session cookie to a principal. When
+            ``None`` the app is key-only, which is what a self-hosted deployment
+            without an identity provider wants.
         lifespan: an optional ASGI lifespan context manager run on startup/shutdown
             (the assembly app uses it to open its store + wire persistence runtimes,
             and dispose the engine on shutdown). When ``None`` there is no
@@ -49,7 +65,10 @@ def build_app(
         description="AI margin intelligence — cost-per-outcome with confidence.",
         lifespan=lifespan,
     )
-    auth = ApiKeyAuthenticator(api_keys)
+    auth = PrincipalResolver(
+        api_keys=api_keys,
+        session_verifier=session_verifier if session_verifier is not None else _NoSessions(),
+    )
     jobs = JobStore()
     mount_capabilities(
         app,
