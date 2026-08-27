@@ -49,10 +49,7 @@ def test_ingest_key_principal_needs_no_email() -> None:
 
 def test_principal_cannot_be_constructed_without_a_tenant() -> None:
     with pytest.raises(ValidationError):
-        Principal(  # type: ignore[call-arg]  # the point of the test
-            subject="usr_abc123",
-            kind=PrincipalKind.SESSION,
-        )
+        Principal.model_validate({"subject": "usr_abc123", "kind": PrincipalKind.SESSION})
 
 
 def test_principal_rejects_a_naive_expiry() -> None:
@@ -74,17 +71,24 @@ def test_principal_rejects_an_empty_subject() -> None:
 def test_principal_is_frozen() -> None:
     principal = Principal(tenant_id=TENANT, subject="usr_abc123", kind=PrincipalKind.INGEST_KEY)
     with pytest.raises(ValidationError):
-        principal.subject = "usr_someone_else"  # type: ignore[misc]  # frozen
+        principal.subject = "usr_someone_else"
 
 
 def test_principal_forbids_unknown_fields() -> None:
-    """A stray field is a typo or an attack. Neither should validate."""
+    """A stray field is a typo or an attack. Neither should validate.
+
+    Built through ``model_validate`` rather than the constructor: the extra field
+    is the point of the test, and a type checker would reject it at the call site
+    before pydantic ever got to refuse it at runtime.
+    """
     with pytest.raises(ValidationError):
-        Principal(  # type: ignore[call-arg]  # the point of the test
-            tenant_id=TENANT,
-            subject="usr_abc123",
-            kind=PrincipalKind.SESSION,
-            is_admin=True,
+        Principal.model_validate(
+            {
+                "tenant_id": TENANT,
+                "subject": "usr_abc123",
+                "kind": PrincipalKind.SESSION,
+                "is_admin": True,
+            }
         )
 
 

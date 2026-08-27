@@ -7,6 +7,7 @@ requires-python = ">=3.11"
 license = "Apache-2.0"
 dependencies = [
     "pydantic>=2.7",
+    "valuemaxx-capabilities",
     "valuemaxx-core",
 ]
 
@@ -19,4 +20,5 @@ only-include = ["src/valuemaxx/auth"]
 sources = ["src"]
 
 [tool.uv.sources]
+valuemaxx-capabilities = { workspace = true }
 valuemaxx-core = { workspace = true }

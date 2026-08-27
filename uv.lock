@@ -1644,12 +1644,14 @@ version = "0.0.0"
 source = { editable = "packages/auth" }
 dependencies = [
     { name = "pydantic" },
+    { name = "valuemaxx-capabilities" },
     { name = "valuemaxx-core" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "pydantic", specifier = ">=2.7" },
+    { name = "valuemaxx-capabilities", editable = "packages/capabilities" },
     { name = "valuemaxx-core", editable = "packages/core" },
 ]
 

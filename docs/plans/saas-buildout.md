@@ -65,7 +65,7 @@ uses sessions, the gateway and SDKs use `x-vmx-key`.
 - [x] `PrincipalResolver` — key first, then session, fails closed
 - [x] Wire the resolver through `projection.py` and `mcp_route.py`
 - [ ] JWKS verifier (stateless; preferred over the session-table read)
-- [ ] Ingest key issuance per tenant (`vmx_...`), stored hashed
+- [x] Ingest key issuance — `issue_ingest_key` capability, key shown once, SHA-256 stored
 
 ### 2. Frontend
 - [x] `web/console` — Vite + React 19 + TS, strict + noUncheckedIndexedAccess + exactOptionalPropertyTypes
@@ -77,7 +77,7 @@ uses sessions, the gateway and SDKs use `x-vmx-key`.
 
 - [x] Outcomes screen wired to `run_metric` / `capture_healthcheck`, with a real empty state
 - [ ] Remaining console screens (Outcome, Workload, Experiments)
-- [ ] **`issue_ingest_key` capability does not exist yet** — onboarding step 2 calls it
+- [x] `issue_ingest_key` exists; still needs a storage adapter wired in the assembly app
 
 ### 3. Backend gaps the console needs
 - [ ] `Dimension.CALL_SITE` in the metrics grammar

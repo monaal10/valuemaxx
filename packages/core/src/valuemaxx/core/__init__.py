@@ -71,6 +71,7 @@ from valuemaxx.core.ids import (
     RunId,
     TenantId,
 )
+from valuemaxx.core.ingest_key import IngestKeyRecord
 from valuemaxx.core.metrics import MetricDefinition
 from valuemaxx.core.optimization import (
     ApplicationMode,
@@ -189,6 +190,7 @@ __all__ = [
     "FrontierEntry",
     "FrontierRepository",
     "HonestyInvariantError",
+    "IngestKeyRecord",
     "LabelSource",
     "LinterFinding",
     "LinterFindingKind",
