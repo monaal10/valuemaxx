@@ -98,7 +98,7 @@ unblocks `fly/gateway`.
 - [x] `headers.py` — intent parsing, `x-vmx-*` stripping, variant assignment
       (**verified byte-identical to the TS assignment** and pinned by a golden)
 - [ ] `config.py` — request body prep, config identity hashing, deployment policy
-- [ ] `report.py` — span and outcome reporting to the backend
+- [x] `report.py` — span and outcome reporting, with the retry policy
 - [ ] `app.py` — the ASGI proxy: stream passthrough, background capture, fail-open
 - [ ] `fly/gateway` config once the above runs
 
