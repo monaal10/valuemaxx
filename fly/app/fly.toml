@@ -1,0 +1,46 @@
+# The backend and console. One machine is enough until it isn't: this app is not
+# on the customer request path — the gateway is — so an outage here costs spans
+# and console access, not anyone's production traffic.
+
+app = "valuemaxx-app"
+primary_region = "iad"   # keep this next to the Neon project's region
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  VALUEMAXX_HOST = "0.0.0.0"
+  VALUEMAXX_PORT = "8080"
+  VALUEMAXX_CONSOLE_DIST = "/home/valuemaxx/console"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Deliberately NOT auto-stopping. A suspended machine adds a cold start to the
+  # first console load, and — more importantly — the optimization scheduler needs
+  # to actually run on its cadence rather than only when someone opens a browser.
+  auto_stop_machines = false
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 200
+    hard_limit = 250
+
+[[http_service.checks]]
+  grace_period = "10s"
+  interval = "30s"
+  method = "GET"
+  timeout = "5s"
+  path = "/capture_healthcheck"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"
+
+# Secrets are set out of band and never live in this file:
+#   fly secrets set -a valuemaxx-app \
+#     VALUEMAXX_DATABASE_URL=... \
+#     NEON_AUTH_BASE_URL=... \
+#     NEON_AUTH_JWKS_URL=...

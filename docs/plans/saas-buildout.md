@@ -88,10 +88,13 @@ uses sessions, the gateway and SDKs use `x-vmx-key`.
 - [ ] Rollback-signal series capability
 
 ### 4. Deploy
-- [ ] `fly/app/fly.toml`, `fly/gateway/fly.toml`, `fly/web/fly.toml`
-- [ ] Dockerfiles for each
+- [x] `fly/app` — backend + console, one origin, one image
+- [x] `fly/landing` — Caddy static, CSP set, suspends when idle
+- [ ] `fly/gateway` — **blocked on the Python port**: the gateway is Worker-shaped
+      (`export default { fetch }`) and cannot run on Fly as-is
+- [x] Dockerfiles for app and landing
 - [ ] Migrations on release, not on every boot
-- [ ] Secrets documented (`NEON_AUTH_BASE_URL`, `DATABASE_URL`, …)
+- [x] Secrets documented in `.env.example` and the fly.toml comments
 
 ### 5. Docs
 - [ ] README rewritten as a hosted product — no Apache-2.0, PyPI, npm, docker run, self-host

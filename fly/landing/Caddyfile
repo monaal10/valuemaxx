@@ -1,0 +1,36 @@
+# The landing page. `web/shared` sits alongside it because the stylesheet imports
+# ../shared/tokens.css — the same files the console uses, so the two surfaces
+# cannot drift apart.
+
+:8080 {
+	root * /srv
+	encode zstd gzip
+
+	# / is the landing page; /shared/* serves the design system it imports.
+	handle /shared/* {
+		file_server
+	}
+
+	handle {
+		rewrite / /landing/index.html
+		rewrite /index.html /landing/index.html
+		root * /srv
+		file_server {
+			precompressed br zstd gzip
+		}
+	}
+
+	header {
+		# A static marketing page needs no ambient authority.
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		# Google Fonts is the only external origin the page touches.
+		Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'"
+		-Server
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

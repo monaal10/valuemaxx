@@ -63,6 +63,13 @@ class ServerSettings(BaseSettings):
             "than silently grading with someone else's credentials."
         ),
     )
+    console_dist: str = Field(
+        default="",
+        description=(
+            "Directory holding the built console SPA. Empty (the default) serves the "
+            "API alone, which is what a local backend or a test run wants."
+        ),
+    )
     host: str = Field(default="127.0.0.1", description="The bind host for the ASGI server.")
     port: int = Field(default=8000, description="The bind port for the ASGI server.")
     capture_content: bool = Field(

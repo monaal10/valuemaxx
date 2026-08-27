@@ -31,6 +31,7 @@ import logging
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from functools import partial
+from pathlib import Path
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
@@ -38,6 +39,7 @@ from anyio import create_task_group, sleep
 from anyio.to_thread import run_sync
 from valuemaxx.agent_integrability.discovery import build_default_registry
 from valuemaxx.api.app import build_app
+from valuemaxx.api.console import mount_console
 from valuemaxx.attribution import AttributionRuntime
 from valuemaxx.attribution import bind_runtime as bind_attribution_runtime
 from valuemaxx.capture import IngestRuntime, bind_ingest_runtime, default_pricebook
@@ -347,6 +349,12 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
     # the store's outcomes) without rebuilding the app. Exposed alongside the store
     # bridge the lifespan already publishes.
     app.state.registry = registry
+
+    # Mounted last on purpose: the SPA fallback must lose to every capability
+    # route and to the auth proxy. A missing build is a no-op, so a backend run
+    # without a compiled console still serves its API.
+    if resolved.console_dist:
+        mount_console(app, dist=Path(resolved.console_dist))
     return app
 
 

@@ -1,0 +1,21 @@
+# The marketing site. Static assets on Fly's edge; cheap enough to run in more
+# than one region if it ever matters.
+
+app = "valuemaxx-web"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Static files, so suspending between visits is free and the cold start is
+  # milliseconds. The opposite call from the app, for the opposite reason.
+  auto_stop_machines = "suspend"
+  auto_start_machines = true
+  min_machines_running = 0
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"
