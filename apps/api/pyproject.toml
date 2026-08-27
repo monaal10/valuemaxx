@@ -6,6 +6,7 @@ description = "AI Margin Intelligence — FastAPI projection of the capability r
 requires-python = ">=3.11"
 license = "Apache-2.0"
 dependencies = [
+    "valuemaxx-auth",
     "valuemaxx-core",
     "valuemaxx-capabilities",
     "valuemaxx-agent-integrability",
@@ -28,6 +29,7 @@ only-include = ["src/valuemaxx/api"]
 sources = ["src"]
 
 [tool.uv.sources]
+valuemaxx-auth = { workspace = true }
 valuemaxx-core = { workspace = true }
 valuemaxx-capabilities = { workspace = true }
 valuemaxx-agent-integrability = { workspace = true }

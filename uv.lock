@@ -1593,6 +1593,7 @@ source = { editable = "apps/api" }
 dependencies = [
     { name = "fastapi" },
     { name = "valuemaxx-agent-integrability" },
+    { name = "valuemaxx-auth" },
     { name = "valuemaxx-capabilities" },
     { name = "valuemaxx-core" },
     { name = "valuemaxx-mcp" },
@@ -1608,6 +1609,7 @@ dev = [
 requires-dist = [
     { name = "fastapi", specifier = ">=0.110" },
     { name = "valuemaxx-agent-integrability", editable = "apps/agent_integrability" },
+    { name = "valuemaxx-auth", editable = "packages/auth" },
     { name = "valuemaxx-capabilities", editable = "packages/capabilities" },
     { name = "valuemaxx-core", editable = "packages/core" },
     { name = "valuemaxx-mcp", editable = "apps/mcp" },

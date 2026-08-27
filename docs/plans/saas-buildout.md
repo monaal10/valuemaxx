@@ -42,9 +42,10 @@ uses sessions, the gateway and SDKs use `x-vmx-key`.
 ## Progress
 
 ### 1. Auth
-- [ ] `packages/auth` — session verifier port, typed models, tests
-- [ ] Neon adapter reading the Better Auth session table
-- [ ] API accepts a session cookie as well as `x-vmx-key`
+- [x] `packages/auth` — session verifier port, typed models, tests
+- [x] Neon adapter reading the Better Auth session table
+- [x] `PrincipalResolver` — key first, then session, fails closed
+- [ ] Wire the resolver into `projection.py` (routes still use `ApiKeyAuthenticator`)
 - [ ] Ingest key issuance per tenant (`vmx_...`), stored hashed
 
 ### 2. Frontend
