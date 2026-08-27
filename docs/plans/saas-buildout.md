@@ -64,7 +64,14 @@ uses sessions, the gateway and SDKs use `x-vmx-key`.
 - [x] Neon adapter reading the Better Auth session table
 - [x] `PrincipalResolver` — key first, then session, fails closed
 - [x] Wire the resolver through `projection.py` and `mcp_route.py`
-- [ ] JWKS verifier (stateless; preferred over the session-table read)
+- [x] Session storage adapter — reads Neon's Better Auth tables (schema read from the
+      live database, not guessed: `neon_auth`, camelCase, `activeOrganizationId` is
+      TEXT while memberships are uuid). Active org re-checked against current
+      membership; a banned user's session dies at once.
+- [x] Auth proxy actually mounted — it existed and was wired nowhere, so sign-in 404'd
+- [x] Ingest key directory — a key minted in onboarding now authenticates the next
+      request. A directory failure refuses rather than falling through to the cookie.
+- [ ] JWKS verifier (stateless; a latency optimization over the table read, not a gap)
 - [x] Ingest key issuance — `issue_ingest_key` capability, key shown once, SHA-256 stored
 
 ### 2. Frontend
@@ -76,8 +83,24 @@ uses sessions, the gateway and SDKs use `x-vmx-key`.
 - [x] Onboarding — workspace → key → snippet → **waits for a real captured call**
 
 - [x] Outcomes screen wired to `run_metric` / `capture_healthcheck`, with a real empty state
+- [x] Settings screen — provider keys (save / list / revoke), on a shared `Shell`
 - [ ] Remaining console screens (Outcome, Workload, Experiments)
-- [x] `issue_ingest_key` exists; still needs a storage adapter wired in the assembly app
+- [x] `issue_ingest_key` wired end to end (store + resolver + assembly)
+
+### 2b. Customer provider keys
+A hosted customer cannot set an env var on our servers, so either we hold their LLM
+provider key or the optimization loop cannot run a candidate model — which is the
+product. Held encrypted; the plaintext crosses the wire once, inbound.
+
+- [x] `SecretBox` — AES-256-GCM, fresh nonce per seal, master key in the env only
+- [x] `valuemaxx_provider_key` table + repo + migration 0007 (one live key per
+      provider per tenant, so "update my key" cannot leave two)
+- [x] `save_provider_key` / `list_provider_keys` / `revoke_provider_key`
+      (save has NO MCP surface — a prompt-injected agent that can store a provider
+      key can redirect a tenant's spend to an attacker's key)
+- [x] Keys are USED: a `vmx://<tenant>/<provider>` secret ref resolves through the
+      store; anything else still reads the env, so self-hosting is unchanged
+- [x] Console UI to paste, label and remove them
 
 ### 3. Backend gaps the console needs
 - [ ] `Dimension.CALL_SITE` in the metrics grammar
@@ -113,6 +136,9 @@ unblocks `fly/gateway`.
       concurrency (a proxied stream holds its connection for the whole generation)
 - [x] Dockerfiles for app and landing
 - [ ] Migrations on release, not on every boot
+- [x] `normalize_database_url` — a pasted Neon URL carries `sslmode`/`channel_binding`,
+      which asyncpg rejects at first connect (= ASGI startup), so the deployment failed
+      to boot on the URL the provider tells you to use
 - [x] Secrets documented in `.env.example` and the fly.toml comments
 
 ### 5. Docs
@@ -136,6 +162,10 @@ Only credentials:
 - a **GitHub OAuth app** (client id + secret) — Neon has no shared GitHub app
 - an **email provider** in Neon, before `require_email_verification` can be turned on
 - **rotate `NEON_API_KEY`** — it was pasted into a chat transcript during setup
+- **set `VALUEMAXX_SECRETS_KEY`** — 32 random bytes, base64url. Without it the
+  provider-key routes are simply absent (better a missing route than encrypting
+  customer credentials with a default). Generate with
+  `python -c "from valuemaxx.auth.secrets import generate_master_key as g; print(g())"`
 - a domain pointed at Fly
 
 Everything else should be committed and runnable before those exist.
