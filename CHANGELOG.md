@@ -6,6 +6,8 @@ always ship the same version (see [RELEASING.md](./RELEASING.md)).
 
 ## Unreleased
 
+## [0.5.2] — 2026-08-27
+
 ### Added
 
 - The local dashboard now includes a guided automatic model optimizer: choose a
