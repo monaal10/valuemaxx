@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from decimal import Decimal
 from typing import TYPE_CHECKING
 from uuid import UUID
@@ -9,10 +10,12 @@ from uuid import UUID
 import pytest
 from typing_extensions import override
 from valuemaxx.core import (
+    BindingTier,
     EvalDataset,
     EvalRecommendation,
     LabelSource,
     ProviderKeyRef,
+    SignalClass,
     TenantId,
 )
 from valuemaxx.core.eval.repositories import (
@@ -134,6 +137,75 @@ def test_estimate_eval_cost_phase1_smoke() -> None:
         output_price_per_1k=Decimal("0.002"),
     )
     assert estimate.estimated_usd >= Decimal("0")
+
+
+def test_replay_uses_only_confirmed_incumbent_calls_from_the_requested_call_site() -> None:
+    """A tenant-wide raw-record bag must not turn into a mixed-workload eval."""
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    raw_repo = Mock()
+    raw_repo.list_recent.return_value = (
+        (
+            "wanted",
+            {
+                "run_id": "run-confirmed",
+                "model": "pro",
+                "call_site_id": "agent.form",
+                "prompt": "wanted prompt",
+                "response": "incumbent",
+            },
+        ),
+        (
+            "wrong-model",
+            {
+                "run_id": "run-confirmed",
+                "model": "flash",
+                "call_site_id": "agent.form",
+                "prompt": "wrong model",
+                "response": "incumbent",
+            },
+        ),
+        (
+            "unconfirmed",
+            {
+                "run_id": "run-provider-200",
+                "model": "pro",
+                "call_site_id": "agent.form",
+                "prompt": "not app confirmed",
+                "response": "incumbent",
+            },
+        ),
+    )
+    outcome_repo = Mock()
+    outcome_repo.list_in_window.return_value = (
+        SimpleNamespace(
+            signal_class=SignalClass.OUTCOME_CONFIRMED,
+            binding=SimpleNamespace(run_id="run-confirmed", tier=BindingTier.EXACT),
+        ),
+    )
+    runner = Mock()
+    runner.complete.return_value = "candidate"
+    factory = Mock()
+    factory.create.return_value = runner
+    svc = replace(
+        _service(),
+        raw_record_repo=raw_repo,
+        outcome_repo=outcome_repo,
+        candidate_runner_factory=factory,
+    )
+
+    result = svc.build_replay_case_set_for(
+        _TENANT,
+        candidate=ProviderKeyRef(provider="deepseek", secret_ref="DEEPSEEK_API_KEY"),
+        incumbent_model="pro",
+        candidate_model="flash",
+        call_site_id="agent.form",
+    )
+
+    assert result.cases == (("wanted", "incumbent", "candidate"),)
+    runner.complete.assert_called_once_with(model="flash", prompt="wanted prompt")
+    assert raw_repo.list_recent.call_args.args[1] >= 1000
 
 
 # ---------------------------------------------------------------- run_eval_funnel

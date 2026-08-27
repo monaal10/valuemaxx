@@ -97,6 +97,14 @@ def test_directional_allowed_off_any_label() -> None:
         assert rec.grade is EvalGrade.DIRECTIONAL
 
 
+def test_unknown_candidate_latency_is_representable() -> None:
+    rec = _recommendation(EvalGrade.DIRECTIONAL, LabelSource.LLM_JUDGE).model_copy(
+        update={"latency_p50_ms": None, "latency_p95_ms": None, "latency_p99_ms": None}
+    )
+    validated = EvalRecommendation.model_validate(rec.model_dump())
+    assert validated.latency_p50_ms is None
+
+
 def test_cost_gate_phase_values() -> None:
     assert {p.value for p in CostGatePhase} == {"smoke", "confirmation"}
 

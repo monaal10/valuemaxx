@@ -43,5 +43,7 @@ sdks/typescript/dist/
 # Local data / scratch
 *.sqlite
 *.db
+*.db-shm
+*.db-wal
 /tmp/
 scratch/

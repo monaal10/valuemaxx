@@ -163,7 +163,10 @@ def test_get_recommendation_handler_reads_back() -> None:
     out = handler(GetRecommendationInput(tenant_id=str(_TENANT), incumbent_model="big-1"))
     dumped = out.model_dump()
     assert dumped["found"] is True
-    assert dumped["recommended_model"] == "cheap-1"
+    # The eval artifact exists, but no pricebook/cost traffic is wired in this
+    # isolated harness, so the tested candidate has not earned a recommendation.
+    assert dumped["recommended_model"] is None
+    assert dumped["candidate_model"] == "cheap-1"
 
 
 def test_run_funnel_handler_is_async_ack() -> None:

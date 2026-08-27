@@ -15,10 +15,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from valuemaxx.core import EvalGrade, LabelSource
+from valuemaxx.core import BindingTier, EvalGrade, LabelSource, SignalClass
 from valuemaxx.eval.cases import CaseSet, build_case_set
 from valuemaxx.eval.costgate import (
     Phase1Approval,
@@ -40,11 +39,11 @@ from valuemaxx.eval.savings import (
     discover_switches,
     estimate_switch,
 )
-from valuemaxx.eval.stats import Percentiles
 from valuemaxx.eval.types import TaskType
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+    from decimal import Decimal
 
     from valuemaxx.core import (
         CostEstimate,
@@ -167,7 +166,9 @@ class EvalService:
         tenant_id: TenantId,
         *,
         candidate: ProviderKeyRef,
+        incumbent_model: str,
         candidate_model: str,
+        call_site_id: str | None = None,
         max_cases: int = DEFAULT_REPLAY_CASES,
     ) -> CaseSet:
         """Replay this tenant's captured prompts against ``candidate_model``.
@@ -191,10 +192,28 @@ class EvalService:
                 has_human_labels=False,
                 reason="no provider-specific candidate runner wired; cannot replay prompts",
             )
-        records = list(self.raw_record_repo.list_recent(tenant_id, max_cases * 3))
+        # Filtering happens after the repository boundary because raw payloads are
+        # intentionally schema-light. Read a bounded but generous window so interleaved
+        # agents/models do not starve the requested workload's sample.
+        records = list(self.raw_record_repo.list_recent(tenant_id, max(max_cases * 100, 1000)))
+        eligible_run_ids: frozenset[str] | None = None
+        if self.outcome_repo is not None:
+            outcomes = self.outcome_repo.list_in_window(tenant_id, _EPOCH, _FOREVER)
+            eligible_run_ids = frozenset(
+                str(outcome.binding.run_id)
+                for outcome in outcomes
+                if outcome.signal_class is SignalClass.OUTCOME_CONFIRMED
+                and outcome.binding.run_id is not None
+                and outcome.binding.tier in {BindingTier.EXACT, BindingTier.DETERMINISTIC}
+            )
         runner = self.candidate_runner_factory.create(candidate)
         return build_replay_case_set(
-            parse_samples(records),
+            parse_samples(
+                records,
+                incumbent_model=incumbent_model,
+                call_site_id=call_site_id,
+                eligible_run_ids=eligible_run_ids,
+            ),
             runner=runner,
             candidate_model=candidate_model,
             max_cases=max_cases,
@@ -207,6 +226,7 @@ class EvalService:
         incumbent_model: str,
         candidate_model: str,
         candidate_provider: str,
+        call_site_id: str | None = None,
     ) -> SwitchEstimateResult:
         """Project the cost of serving this tenant's own traffic on another model.
 
@@ -219,6 +239,8 @@ class EvalService:
                 reason="cost repository or pricebook not wired; cannot estimate a switch",
             )
         events = list(self.cost_repo.list_in_window(tenant_id, _EPOCH, _FOREVER))
+        if call_site_id is not None:
+            events = [event for event in events if event.call_site_id == call_site_id]
         return estimate_switch(
             events,
             incumbent_model=incumbent_model,
@@ -230,7 +252,12 @@ class EvalService:
         )
 
     def discover_switch_candidates(
-        self, tenant_id: TenantId, *, incumbent_model: str, limit: int = 5
+        self,
+        tenant_id: TenantId,
+        *,
+        incumbent_model: str,
+        call_site_id: str | None = None,
+        limit: int = 5,
     ) -> tuple[SwitchEstimate, ...]:
         """Price-rank candidates from the live pricebook against observed traffic.
 
@@ -240,6 +267,8 @@ class EvalService:
         if self.cost_repo is None or self.pricebook is None or self.price is None:
             return ()
         events = list(self.cost_repo.list_in_window(tenant_id, _EPOCH, _FOREVER))
+        if call_site_id is not None:
+            events = [event for event in events if event.call_site_id == call_site_id]
         return discover_switches(
             events,
             incumbent_model=incumbent_model,
@@ -276,6 +305,7 @@ class EvalService:
         label_source: LabelSource,
         cases: Sequence[tuple[str, str, str]] | None = None,
         case_set: CaseSet | None = None,
+        call_site_id: str | None = None,
         criterion: str = "",
         criteria: Sequence[EvalCriterion] = (),
     ) -> EvalRecommendation:
@@ -396,18 +426,24 @@ class EvalService:
             if case_grade is not None:
                 graded.append(case_grade)
 
+        switch = self.estimate_switch_for(
+            tenant_id,
+            incumbent_model=incumbent_model,
+            candidate_model=candidate_model,
+            candidate_provider=candidate.provider,
+            call_site_id=call_site_id,
+        ).estimate
         recommendation = build_recommendation(
             RecommendationInputs(
                 tenant_id=tenant_id,
-                recommended_model=candidate_model,
+                candidate_model=candidate_model,
                 incumbent_model=incumbent_model,
-                label_source=label_source,
                 graded_cases=graded,
-                latency=Percentiles(p50=80.0, p95=180.0, p99=260.0),
-                incumbent_monthly_usd=Decimal("1000.00"),
-                candidate_monthly_usd=Decimal("250.00"),
+                latency=None,
+                incumbent_observed_usd=None if switch is None else switch.incumbent_usd,
+                candidate_repriced_usd=None if switch is None else switch.candidate_usd,
                 pareto=(),
-                human_label_count=60,
+                human_label_count=len(selected) if has_human_labels else 0,
             )
         )
         # The provider key reference never touches the persisted artifact.

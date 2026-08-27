@@ -6,6 +6,29 @@ always ship the same version (see [RELEASING.md](./RELEASING.md)).
 
 ## Unreleased
 
+## [0.4.2] — 2026-08-27
+
+### Added
+
+- Workload-scoped evals via `call_site_id` across replay, cost estimation, and
+  candidate discovery, with the scope retained in captured replay records.
+- Recommendation responses now retain the evaluated candidate even when it loses and
+  expose the parity confidence interval and methodology, including an explicit
+  no-switch reason.
+
+### Fixed
+
+- Eval completion no longer automatically recommends the tested candidate. A switch
+  now requires both parity at or above the declared floor and a cheaper repricing of
+  the incumbent's observed traffic.
+- Recommendation reports no longer invent monthly spend, latency percentiles, human
+  label counts, or a stronger label source than the graded cases actually used.
+- Replay excludes other models, unrelated call sites, and provider-success-only runs;
+  when outcomes are wired, only app-confirmed exact/deterministic runs are eligible.
+- Opt-in gateway replay capture retains the original chat request body, preserving
+  system/developer roles and structured-output constraints instead of flattening the
+  conversation into one user message.
+
 ## [0.4.1] — 2026-08-27
 
 ### Added

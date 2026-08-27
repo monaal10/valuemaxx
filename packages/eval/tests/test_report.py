@@ -43,9 +43,10 @@ def _grade(
 
 def _inputs(
     *,
-    recommended: str | None = "cheap-1",
+    candidate: str = "cheap-1",
     grades: list[CaseGrade] | None = None,
-    label_source: LabelSource = LabelSource.OUTCOME_LABEL,
+    incumbent_usd: Decimal | None = Decimal("1000.00"),
+    candidate_usd: Decimal | None = Decimal("250.00"),
 ) -> RecommendationInputs:
     if grades is None:
         grades = [_grade(f"c{i}", passed=True) for i in range(18)] + [
@@ -53,13 +54,12 @@ def _inputs(
         ]
     return RecommendationInputs(
         tenant_id=_TENANT,
-        recommended_model=recommended,
+        candidate_model=candidate,
         incumbent_model="big-1",
-        label_source=label_source,
         graded_cases=grades,
         latency=Percentiles(p50=80.0, p95=180.0, p99=260.0),
-        incumbent_monthly_usd=Decimal("1000.00"),
-        candidate_monthly_usd=Decimal("250.00"),
+        incumbent_observed_usd=incumbent_usd,
+        candidate_repriced_usd=candidate_usd,
         pareto=(
             ParetoPoint(
                 model="cheap-1", quality=0.9, cost_usd=2.0, latency_ms_p50=80.0, dominated=False
@@ -82,6 +82,7 @@ def test_build_returns_core_recommendation() -> None:
     assert rec.tenant_id == _TENANT
     assert rec.recommended_model == "cheap-1"
     assert rec.incumbent_model == "big-1"
+    assert rec.candidate_model == "cheap-1"
 
 
 def test_parity_carries_95_ci() -> None:
@@ -96,6 +97,9 @@ def test_parity_carries_95_ci() -> None:
 def test_latency_percentiles_monotone() -> None:
     """Latency p50 <= p95 <= p99 on the artifact."""
     rec = build_recommendation(_inputs())
+    assert rec.latency_p50_ms is not None
+    assert rec.latency_p95_ms is not None
+    assert rec.latency_p99_ms is not None
     assert rec.latency_p50_ms <= rec.latency_p95_ms <= rec.latency_p99_ms
 
 
@@ -141,29 +145,63 @@ def test_auto_switch_is_false() -> None:
 def test_grade_reflects_label_source() -> None:
     """A judge-rung recommendation is capped at directional (grade_cap_invariant)."""
     grades = [_grade(f"c{i}", passed=True, label_source=LabelSource.LLM_JUDGE) for i in range(20)]
-    rec = build_recommendation(_inputs(label_source=LabelSource.LLM_JUDGE, grades=grades))
+    rec = build_recommendation(_inputs(grades=grades))
     assert rec.label_source is LabelSource.LLM_JUDGE
     assert rec.grade is EvalGrade.DIRECTIONAL
 
 
 def test_reliable_grade_off_outcome_label() -> None:
     """An outcome-label recommendation may be reliable (the top rung)."""
-    rec = build_recommendation(_inputs(label_source=LabelSource.OUTCOME_LABEL))
+    rec = build_recommendation(_inputs())
     assert rec.grade is EvalGrade.RELIABLE
 
 
 def test_methodology_records_label_source_and_human_count() -> None:
     """The methodology string records the label source and the human-label count (§8.6)."""
-    rec = build_recommendation(_inputs(label_source=LabelSource.HUMAN_LABELED))
+    grades = [_grade("human", passed=True, label_source=LabelSource.HUMAN_LABELED)]
+    rec = build_recommendation(_inputs(grades=grades))
     assert "human_labeled" in rec.methodology
     assert "60" in rec.methodology
 
 
-def test_projected_monthly_delta_present() -> None:
-    """The methodology records the projected $/month delta at real volume (§8.6)."""
+def test_observed_reprice_delta_present_without_claiming_monthly_volume() -> None:
+    """The methodology reports only the measured window; it cannot invent monthly volume."""
     rec = build_recommendation(_inputs())
-    # incumbent 1000 - candidate 250 -> $750/month saving recorded
-    assert "750" in rec.methodology
+    assert "estimated_savings_usd=750.00" in rec.methodology
+    assert "monthly" not in rec.methodology
+
+
+def test_candidate_is_not_recommended_when_parity_is_below_the_floor() -> None:
+    """A tested candidate is not a winner merely because the funnel finished."""
+    grades = [_grade(f"p{i}", passed=True) for i in range(6)] + [
+        _grade(f"f{i}", passed=False) for i in range(4)
+    ]
+    rec = build_recommendation(_inputs(grades=grades))
+    assert rec.recommended_model is None
+    assert rec.candidate_model == "cheap-1"
+    assert "quality_below_floor" in rec.methodology
+
+
+def test_candidate_is_not_recommended_without_proven_savings() -> None:
+    grades = [_grade(f"p{i}", passed=True) for i in range(10)]
+    rec = build_recommendation(
+        _inputs(grades=grades, incumbent_usd=Decimal("1"), candidate_usd=Decimal("1.1"))
+    )
+    assert rec.recommended_model is None
+    assert "not_cheaper" in rec.methodology
+
+
+def test_candidate_is_recommended_only_after_quality_and_cost_both_pass() -> None:
+    grades = [_grade(f"p{i}", passed=True) for i in range(9)] + [_grade("f", passed=False)]
+    rec = build_recommendation(_inputs(grades=grades))
+    assert rec.recommended_model == "cheap-1"
+
+
+def test_actual_grade_source_is_derived_from_cases_not_the_requested_rung() -> None:
+    grades = [_grade("judge", passed=True, label_source=LabelSource.LLM_JUDGE)]
+    rec = build_recommendation(_inputs(grades=grades))
+    assert rec.label_source is LabelSource.LLM_JUDGE
+    assert rec.grade is EvalGrade.DIRECTIONAL
 
 
 # ---------------------------------------------------------------- render_markdown
@@ -185,14 +223,14 @@ def test_markdown_shows_confidence_grade() -> None:
     judge_grades = [
         _grade(f"c{i}", passed=True, label_source=LabelSource.LLM_JUDGE) for i in range(20)
     ]
-    rec = build_recommendation(_inputs(label_source=LabelSource.LLM_JUDGE, grades=judge_grades))
+    rec = build_recommendation(_inputs(grades=judge_grades))
     md = render_markdown(rec)
     assert "directional" in md.lower()
 
 
 def test_markdown_renders_no_switch_when_recommended_none() -> None:
     """When no model wins, the markdown clearly renders 'no switch' (never a fake win, §8.6)."""
-    rec = build_recommendation(_inputs(recommended=None))
+    rec = build_recommendation(_inputs(candidate_usd=None))
     md = render_markdown(rec)
     assert "no switch" in md.lower() or "no recommended" in md.lower()
     assert rec.recommended_model is None

@@ -1417,7 +1417,7 @@ wheels = [
 
 [[package]]
 name = "valuemaxx"
-version = "0.4.0"
+version = "0.4.2"
 source = { editable = "sdks/python" }
 dependencies = [
     { name = "pydantic" },

@@ -75,6 +75,9 @@ class RunEvalFunnelInput(BaseModel):
     candidate_provider: str
     candidate_secret_ref: str
     label_source: str
+    # Stable instrumentation identity for one agent/prompt workload. When present,
+    # replay and cost repricing exclude unrelated calls from the same tenant/model.
+    call_site_id: str | None = None
     # What the USER cares about, in their own words ("warm, under 20 words"). Empty
     # falls back to the generic parity rubric — "do these models agree" — which is a
     # different and usually less useful question.
@@ -190,6 +193,7 @@ class EstimateSwitchInput(BaseModel):
     incumbent_model: str
     candidate_model: str
     candidate_provider: str
+    call_site_id: str | None = None
 
 
 class EstimateSwitchOutput(BaseModel):
@@ -225,6 +229,7 @@ class DiscoverSwitchCandidatesInput(BaseModel):
 
     tenant_id: str
     incumbent_model: str
+    call_site_id: str | None = None
     limit: int = 5
 
 
@@ -254,8 +259,11 @@ class GetRecommendationOutput(BaseModel):
 
     recommended_model: str | None
     incumbent_model: str
+    candidate_model: str | None = None
     grade: str | None
     label_source: str | None
+    parity_ci95: tuple[str, str] | None = None
+    methodology: str | None = None
     found: bool
 
 
@@ -436,6 +444,7 @@ def register(registry: Registry) -> None:
             incumbent_model=request.incumbent_model,
             candidate_model=request.candidate_model,
             candidate_provider=request.candidate_provider,
+            call_site_id=request.call_site_id,
         )
         if result.estimate is None:
             # No number rather than a zero: "we could not price this" and "$0 saved"
@@ -461,6 +470,7 @@ def register(registry: Registry) -> None:
         estimates = holder.require().discover_switch_candidates(
             TenantId(UUID(request.tenant_id)),
             incumbent_model=request.incumbent_model,
+            call_site_id=request.call_site_id,
             limit=request.limit,
         )
         candidates = tuple(
@@ -501,7 +511,11 @@ def register(registry: Registry) -> None:
         # captured (content capture is opt-in), and to the built-in sample when neither
         # exists — each fallback claims strictly less evidence than the one above it.
         case_set = service.build_replay_case_set_for(
-            tenant, candidate=candidate, candidate_model=request.candidate_model
+            tenant,
+            candidate=candidate,
+            incumbent_model=request.incumbent_model,
+            candidate_model=request.candidate_model,
+            call_site_id=request.call_site_id,
         )
         if case_set.is_empty:
             case_set = service.build_case_set_for(tenant)
@@ -513,6 +527,7 @@ def register(registry: Registry) -> None:
             # The wire carries a plain string; the funnel needs the enum.
             label_source=LabelSource(request.label_source),
             case_set=case_set,
+            call_site_id=request.call_site_id,
             criterion=request.criterion,
             criteria=import_promptfoo_tests(request.promptfoo_jsonl.splitlines()).criteria
             if request.promptfoo_jsonl
@@ -541,8 +556,11 @@ def register(registry: Registry) -> None:
         return GetRecommendationOutput(
             recommended_model=rec.recommended_model,
             incumbent_model=rec.incumbent_model,
+            candidate_model=rec.candidate_model,
             grade=rec.grade.value,
             label_source=rec.label_source.value,
+            parity_ci95=(str(rec.parity_ci95[0]), str(rec.parity_ci95[1])),
+            methodology=rec.methodology,
             found=True,
         )
 

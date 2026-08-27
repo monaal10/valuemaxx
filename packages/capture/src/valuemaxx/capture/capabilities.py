@@ -225,13 +225,19 @@ def _record_replay_sample(
     response = _first_text(attributes, _RESPONSE_KEYS)
     if prompt is None or response is None:
         return
+    provider = attributes.get("gen_ai.system")
     model = attributes.get("gen_ai.request.model")
+    call_site_id = attributes.get("ai_margin.call_site_id")
+    agent_name = attributes.get("ai_margin.agent_name")
     repo.put(
         tenant_id,
         f"replay:{run_id}:{attributes.get('ai_margin.attempt_id', '')}",
         {
             "run_id": run_id,
+            "provider": str(provider) if provider is not None else None,
             "model": str(model) if model is not None else None,
+            "call_site_id": str(call_site_id) if call_site_id is not None else None,
+            "agent_name": str(agent_name) if agent_name is not None else None,
             "prompt": prompt,
             "response": response,
         },

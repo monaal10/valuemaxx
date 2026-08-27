@@ -447,24 +447,10 @@ async function readNonStreaming(
 }
 
 function replayPrompt(requestBody: string | undefined): string {
-  if (!requestBody) return "";
-  try {
-    const parsed: unknown = JSON.parse(requestBody);
-    if (!parsed || typeof parsed !== "object") return requestBody;
-    const messages = (parsed as Record<string, unknown>)["messages"];
-    if (!Array.isArray(messages)) return requestBody;
-    return messages
-      .flatMap((message) => {
-        if (!message || typeof message !== "object") return [];
-        const record = message as Record<string, unknown>;
-        const role = typeof record["role"] === "string" ? record["role"] : "message";
-        const content = textContent(record["content"]);
-        return content === undefined ? [] : [`${role}: ${content}`];
-      })
-      .join("\n");
-  } catch {
-    return requestBody;
-  }
+  // Content capture is explicit opt-in. Retain the provider request rather than
+  // flattening every role into one user string: replay needs system/developer roles,
+  // tools and structured-output constraints to test the same workload.
+  return requestBody ?? "";
 }
 
 function assistantText(body: Record<string, unknown>): string | undefined {

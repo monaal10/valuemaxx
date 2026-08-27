@@ -92,6 +92,81 @@ def test_candidate_factory_runs_deepseek_with_its_native_chat_contract(
     }
 
 
+def test_candidate_replay_preserves_the_captured_chat_contract(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """System roles and structured-output constraints survive a model replay."""
+    import json
+
+    from valuemaxx.core import ProviderKeyRef
+
+    monkeypatch.setenv("DEEPSEEK_EVAL_KEY", "deepseek-secret")
+    http = FakePost({"choices": [{"message": {"content": "{}"}}]})
+    runner = ProviderCandidateRunnerFactory(http=http).create(
+        ProviderKeyRef(provider="deepseek", secret_ref="DEEPSEEK_EVAL_KEY")
+    )
+    captured = json.dumps(
+        {
+            "model": "deepseek-v4-pro",
+            "messages": [
+                {"role": "system", "content": "Return a valid form operation."},
+                {"role": "user", "content": "Start the form"},
+            ],
+            "response_format": {"type": "json_object"},
+            "temperature": 0,
+            "stream": True,
+            "stream_options": {"include_usage": True},
+        }
+    )
+
+    runner.complete(model="deepseek-v4-flash", prompt=captured)
+
+    assert http.sent[0] == {
+        "model": "deepseek-v4-flash",
+        "messages": [
+            {"role": "system", "content": "Return a valid form operation."},
+            {"role": "user", "content": "Start the form"},
+        ],
+        "response_format": {"type": "json_object"},
+        "temperature": 0,
+        "stream": False,
+    }
+
+
+def test_anthropic_candidate_replay_preserves_system_and_messages(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import json
+
+    from valuemaxx.core import ProviderKeyRef
+
+    monkeypatch.setenv("ANTHROPIC_EVAL_KEY", "anthropic-secret")
+    http = FakePost({"content": [{"type": "text", "text": "ok"}]})
+    runner = ProviderCandidateRunnerFactory(http=http).create(
+        ProviderKeyRef(provider="anthropic", secret_ref="ANTHROPIC_EVAL_KEY")
+    )
+    captured = json.dumps(
+        {
+            "model": "claude-opus",
+            "system": "Return one valid object.",
+            "messages": [{"role": "user", "content": "Start"}],
+            "max_tokens": 300,
+            "temperature": 0,
+            "stream": True,
+        }
+    )
+
+    assert runner.complete(model="claude-haiku", prompt=captured) == "ok"
+    assert http.sent[0] == {
+        "model": "claude-haiku",
+        "system": "Return one valid object.",
+        "messages": [{"role": "user", "content": "Start"}],
+        "max_tokens": 300,
+        "temperature": 0,
+        "stream": False,
+    }
+
+
 def test_grade_parses_a_bare_score() -> None:
     provider, http = _provider({"content": [{"type": "text", "text": "0.85"}]})
     score = provider.grade(prediction="a", reference="b", rubric="match?")

@@ -69,8 +69,14 @@ class ReplaySample:
     incumbent_output: str
 
 
-def parse_samples(records: Sequence[tuple[str, object]]) -> tuple[ReplaySample, ...]:
-    """Turn stored raw records into replay samples, skipping any without both fields.
+def parse_samples(
+    records: Sequence[tuple[str, object]],
+    *,
+    incumbent_model: str | None = None,
+    call_site_id: str | None = None,
+    eligible_run_ids: frozenset[str] | None = None,
+) -> tuple[ReplaySample, ...]:
+    """Turn scoped raw records into replay samples, skipping incomplete/mismatched rows.
 
     A record missing prompt or response is not an error — it is the content-capture-off
     default — so it is skipped silently rather than failing the run.
@@ -80,6 +86,14 @@ def parse_samples(records: Sequence[tuple[str, object]]) -> tuple[ReplaySample, 
         if not isinstance(payload, dict):
             continue
         typed = cast("dict[str, object]", payload)
+        if incumbent_model is not None and typed.get("model") != incumbent_model:
+            continue
+        if call_site_id is not None and typed.get("call_site_id") != call_site_id:
+            continue
+        if eligible_run_ids is not None:
+            run_id = typed.get("run_id")
+            if not isinstance(run_id, str) or run_id not in eligible_run_ids:
+                continue
         prompt = typed.get("prompt")
         response = typed.get("response")
         if not isinstance(prompt, str) or not isinstance(response, str):

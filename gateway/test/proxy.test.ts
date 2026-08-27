@@ -157,7 +157,13 @@ describe("proxy fail-open body handling", () => {
     await Promise.all(pending);
 
     expect(reported.attributes).toMatchObject({
-      "ai.prompt": "system: You validate forms.\nuser: hello",
+      "ai.prompt": JSON.stringify({
+        model: "deepseek-chat",
+        messages: [
+          { role: "system", content: "You validate forms." },
+          { role: "user", content: "hello" },
+        ],
+      }),
       "ai.response.text": "validated reply",
     });
   });

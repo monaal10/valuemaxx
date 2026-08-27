@@ -131,3 +131,53 @@ def test_incomplete_records_are_skipped_silently(payload: object) -> None:
 def test_parses_a_complete_record() -> None:
     samples = parse_samples([("replay:r1", {"prompt": "p", "response": "r"})])
     assert samples == (ReplaySample(record_id="replay:r1", prompt="p", incumbent_output="r"),)
+
+
+def test_replay_corpus_is_scoped_to_incumbent_model_and_call_site() -> None:
+    records = [
+        (
+            "wanted",
+            {
+                "run_id": "run-1",
+                "model": "pro",
+                "call_site_id": "agent.form",
+                "prompt": "p1",
+                "response": "r1",
+            },
+        ),
+        (
+            "wrong-model",
+            {
+                "run_id": "run-2",
+                "model": "flash",
+                "call_site_id": "agent.form",
+                "prompt": "p2",
+                "response": "r2",
+            },
+        ),
+        (
+            "wrong-agent",
+            {
+                "run_id": "run-3",
+                "model": "pro",
+                "call_site_id": "agent.support",
+                "prompt": "p3",
+                "response": "r3",
+            },
+        ),
+    ]
+
+    samples = parse_samples(records, incumbent_model="pro", call_site_id="agent.form")
+
+    assert [sample.record_id for sample in samples] == ["wanted"]
+
+
+def test_replay_corpus_can_require_an_app_confirmed_run() -> None:
+    records = [
+        ("confirmed", {"run_id": "run-ok", "prompt": "p", "response": "r"}),
+        ("provider-200-only", {"run_id": "run-no", "prompt": "p", "response": "r"}),
+    ]
+
+    samples = parse_samples(records, eligible_run_ids=frozenset({"run-ok"}))
+
+    assert [sample.record_id for sample in samples] == ["confirmed"]

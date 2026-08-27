@@ -140,6 +140,8 @@ Conformance rules we maintain (extend this list every time a new class of issue 
 - **Gateway telemetry is provider-total and acceptance-aware** — standard `gen_ai.usage.input_tokens` is total input including cache; producers must use the shared `totalInput` helper and send cache as a subset. Every telemetry/outcome POST treats non-2xx as failure and retries only transient transport/408/425/429/5xx failures with a bounded policy. A provider 200 never proves a business outcome; applications emit confirmed outcomes only after their own validation and durable transition.
 - **Metric arithmetic preserves precision** — ratios and cost-per-outcome remain exact `Decimal` values in logic/storage. Rounding belongs only to a presentation contract; never `quantize` inside metric business arithmetic.
 - **Candidate replay is independent from the judge** — an Anthropic-backed judge does not make the candidate Anthropic. Resolve the per-run `ProviderKeyRef` through a provider-specific candidate-runner factory; never cast/reuse the judge/tokenizer as the replay runner. The secret reference is resolved only for the run and is never persisted or logged.
+- **Eval recommendations require observed evidence** — completing a funnel never makes its candidate the winner. A recommendation requires measured case parity above the declared floor and a cheaper repricing of the same observed workload; unknown cost, weak quality, and a non-cheaper candidate all persist explicit no-switch decisions. Latency and volume are absent unless measured, never filled with plausible constants.
+- **Replay is workload-scoped and request-faithful** — select only the requested incumbent model and call site, and when outcomes are wired require an app-confirmed exact/deterministic run. Opt-in capture retains the original request body so system/developer roles, tools, and structured-output constraints survive replay; never flatten a chat into one user message.
 
 ### Onboarding scanner: language + ignore-list (ratchet, caught on real vibechk)
 
@@ -180,6 +182,19 @@ ephemeral `ProviderKeyRef` through `ProviderCandidateRunnerFactory` and uses the
 candidate's native wire contract. Never reuse/cast the judge as `CandidateRunner`—that
 silently bound every eval to the judge's provider. Guardrail:
 `candidate_replay_not_judge_coupled` and the DeepSeek provider-contract test.
+
+### Eval evidence is scoped, measured, and allowed to say no (ratchet, 2026-08-27)
+
+The candidate tested by a funnel is not automatically the recommended model. The
+report recommends only when observed parity clears its floor and repricing the same
+workload is cheaper. Unknown latency stays null, cost uses captured traffic rather
+than invented monthly volume, and the methodology records the actual weakest label
+source and a machine-readable no-switch reason. Replay filters raw records by
+incumbent model and call site and, when outcomes are available, admits only
+app-confirmed exact/deterministic runs. Opt-in request capture preserves the original
+chat body instead of flattening roles and structured-output constraints. Guardrails:
+`eval_recommendation_requires_evidence`, `replay_workload_scoped`, and the report,
+service, provider, and gateway regression tests.
 
 ### Test layout rule (multi-package collision avoidance — ratchet, 2026-06-27)
 

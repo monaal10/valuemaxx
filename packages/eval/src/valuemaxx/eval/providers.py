@@ -120,11 +120,7 @@ class _DirectCandidateRunner:
                     "anthropic-version": "2023-06-01",
                     "content-type": "application/json",
                 },
-                {
-                    "model": model,
-                    "max_tokens": _SAMPLE_MAX_TOKENS,
-                    "messages": [{"role": "user", "content": prompt}],
-                },
+                _anthropic_replay_body(model=model, captured=prompt),
             )
             return _text_from_anthropic(payload)
         if self.provider in {"deepseek", "openai"}:
@@ -139,14 +135,61 @@ class _DirectCandidateRunner:
                     "authorization": f"Bearer {self.api_key}",
                     "content-type": "application/json",
                 },
-                {
-                    "model": model,
-                    "max_tokens": _SAMPLE_MAX_TOKENS,
-                    "messages": [{"role": "user", "content": prompt}],
-                },
+                _openai_replay_body(model=model, captured=prompt),
             )
             return _text_from_chat_completions(payload, self.provider)
         raise ProviderCallError(f"candidate provider {self.provider!r} is not supported for replay")
+
+
+def _openai_replay_body(*, model: str, captured: str) -> dict[str, object]:
+    """Restore an opt-in captured OpenAI-compatible request for candidate replay.
+
+    The gateway stores the body only when content capture is explicitly enabled.
+    Reusing it preserves system/developer roles, tools and structured-output settings;
+    only the candidate identity and streaming mode change. Older/plain-text records
+    remain replayable through the single-user-message fallback.
+    """
+    try:
+        decoded: object = json.loads(captured)
+    except json.JSONDecodeError:
+        decoded = None
+    decoded_body = cast("dict[str, object]", decoded) if isinstance(decoded, dict) else {}
+    if isinstance(decoded_body.get("messages"), list):
+        body = dict(decoded_body)
+        body["model"] = model
+        # Eval needs one complete JSON response, not a stream. The captured stream
+        # options are meaningless (and rejected by some providers) once stream=false.
+        body["stream"] = False
+        body.pop("stream_options", None)
+        return body
+    return {
+        "model": model,
+        "max_tokens": _SAMPLE_MAX_TOKENS,
+        "messages": [{"role": "user", "content": captured}],
+    }
+
+
+def _anthropic_replay_body(*, model: str, captured: str) -> dict[str, object]:
+    """Restore a captured Anthropic request without collapsing its system prompt."""
+    try:
+        decoded: object = json.loads(captured)
+    except json.JSONDecodeError:
+        decoded = None
+    decoded_body = cast("dict[str, object]", decoded) if isinstance(decoded, dict) else {}
+    if isinstance(decoded_body.get("messages"), list):
+        body = dict(decoded_body)
+        body["model"] = model
+        body["stream"] = False
+        body.pop("stream_options", None)
+        if "max_tokens" not in body:
+            alternate = body.pop("max_completion_tokens", None)
+            body["max_tokens"] = alternate if isinstance(alternate, int) else _SAMPLE_MAX_TOKENS
+        return body
+    return {
+        "model": model,
+        "max_tokens": _SAMPLE_MAX_TOKENS,
+        "messages": [{"role": "user", "content": captured}],
+    }
 
 
 @dataclass(frozen=True, slots=True)

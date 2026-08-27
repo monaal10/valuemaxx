@@ -80,12 +80,15 @@ class EvalRecommendation(TenantScopedModel):
 
     recommended_model: str | None
     incumbent_model: str
+    # The candidate that was actually evaluated remains visible even when it did
+    # not earn a recommendation. Optional only for backward-reading pre-0.4.2 rows.
+    candidate_model: str | None = None
     grade: EvalGrade
     label_source: LabelSource
     parity_ci95: tuple[Decimal, Decimal]
-    latency_p50_ms: float
-    latency_p95_ms: float
-    latency_p99_ms: float
+    latency_p50_ms: float | None
+    latency_p95_ms: float | None
+    latency_p99_ms: float | None
     sample_disagreements: tuple[Mapping[str, object], ...]
     gap_distribution: Mapping[str, int]
     pareto_frontier: tuple[Mapping[str, object], ...]

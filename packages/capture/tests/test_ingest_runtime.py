@@ -19,6 +19,7 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
+from typing_extensions import override
 from valuemaxx.capabilities import Registry
 from valuemaxx.capture.capabilities import (
     IngestNotWiredError,
@@ -30,6 +31,7 @@ from valuemaxx.capture.capabilities import (
 )
 from valuemaxx.capture.otlp import semconv
 from valuemaxx.core.ids import TenantId
+from valuemaxx.core.repositories import RawRecordRepository
 
 from ._fakes import RecordingCostRepo
 
@@ -40,6 +42,32 @@ _AT = datetime(2026, 6, 27, tzinfo=UTC)
 class _FixedClock:
     def now(self) -> datetime:
         return _AT
+
+
+class _RecordingRawRepo(RawRecordRepository):
+    def __init__(self) -> None:
+        self.records: dict[str, object] = {}
+
+    @override
+    def put(
+        self,
+        tenant_id: TenantId,
+        record_id: str,
+        payload: object,
+        entity_keys: frozenset[tuple[str, str]],
+    ) -> None:
+        del tenant_id, entity_keys
+        self.records[record_id] = payload
+
+    @override
+    def get(self, tenant_id: TenantId, record_id: str) -> object | None:
+        del tenant_id
+        return self.records.get(record_id)
+
+    @override
+    def erase_by_entity(self, tenant_id: TenantId, entity_key: tuple[str, str]) -> int:
+        del tenant_id, entity_key
+        return 0
 
 
 def _span_attrs() -> dict[str, object]:
@@ -81,6 +109,42 @@ def test_bound_runtime_persists_a_cost_event() -> None:
     assert event.tenant_id == _TENANT
     assert event.provider == "anthropic"
     assert str(event.cost_usd) == "0.0030"
+
+
+def test_replay_record_retains_general_workload_scope() -> None:
+    """Replay must retain enough scope to avoid mixing models and unrelated agents."""
+    registry = Registry()
+    register(registry)
+    cost_repo = RecordingCostRepo()
+    raw_repo = _RecordingRawRepo()
+    bind_ingest_runtime(
+        registry,
+        IngestRuntime(
+            repo=cost_repo,
+            pricebook=None,
+            clock=_FixedClock(),
+            raw_record_repo=raw_repo,
+        ),
+    )
+    attributes = {
+        **_span_attrs(),
+        "ai.prompt": "system: help\nuser: hello",
+        "ai.response.text": "hi",
+        semconv.AI_MARGIN_CALL_SITE_ID: "agent.form.turn",
+        "ai_margin.agent_name": "form-agent",
+    }
+
+    _ingest_handler(registry)(IngestOtlpSpanInput(tenant_id=str(_TENANT), attributes=attributes))
+
+    assert raw_repo.records["replay:run-x:att-x"] == {
+        "run_id": "run-x",
+        "provider": "anthropic",
+        "model": "claude-opus-4-8",
+        "call_site_id": "agent.form.turn",
+        "agent_name": "form-agent",
+        "prompt": "system: help\nuser: hello",
+        "response": "hi",
+    }
 
 
 def test_double_delivery_is_idempotent_on_the_dedup_key() -> None:
