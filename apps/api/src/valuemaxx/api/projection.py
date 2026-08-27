@@ -159,11 +159,18 @@ def _mount_request_response(app: FastAPI, cap: AnyCapability, auth: PrincipalRes
         # tenant out-of-band instead. Without this the metrics runtime fell back to a
         # tenant chosen at startup and served it to every caller.
         scope = _tenant_scope(tenant_id)
-        if scope is None:
-            result = cap.handler(validated)
-        else:
-            with scope:
+        try:
+            if scope is None:
                 result = cap.handler(validated)
+            else:
+                with scope:
+                    result = cap.handler(validated)
+        except ValueError as exc:
+            # A handler rejecting its input is the CALLER being wrong, not us. These
+            # surfaced as unhandled exceptions — a 500 — which reads as "valuemaxx is
+            # broken" for what is usually one bad field, and buries the message that
+            # says which one.
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         return result.model_dump(mode="json")
 
     app.post(f"/{cap.name}", name=cap.name)(handler)

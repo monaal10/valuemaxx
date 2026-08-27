@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from datetime import datetime
 from decimal import Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 from weakref import WeakKeyDictionary
 
 from pydantic import BaseModel, Field
@@ -23,6 +23,8 @@ from valuemaxx.optimization.linter import PromptBlock, TrafficCall
 from valuemaxx.optimization.search import SearchCandidate
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from valuemaxx.capabilities import Registry
     from valuemaxx.core.optimization import OptimizationDeployment
     from valuemaxx.optimization.service import OptimizationService
@@ -149,9 +151,59 @@ class ActivateKillSwitchOutput(BaseModel):
     activated: bool
 
 
+STORED_SECRET_REF: Final = "vmx:stored"
+"""Ask for the key this workspace saved, without naming a tenant.
+
+A hosted customer cannot set an environment variable on our servers, so their
+provider key lives encrypted in the store. The ref that reaches it carries a tenant
+— and a tenant in a ref is authority to spend that customer's money, so it is
+derived from the credential that authenticated the request and never read from the
+body. This sentinel is how a caller asks for its own without being able to name
+anyone else's.
+"""
+
+_STORED_SCHEME: Final = "vmx://"
+
+
 class ProviderSecretRefInput(BaseModel):
     provider: str = Field(min_length=1)
     secret_ref: str = Field(min_length=1)
+
+
+def expand_secret_refs(
+    tenant: TenantId, refs: Iterable[tuple[str, str]]
+) -> tuple[tuple[str, str], ...]:
+    """Resolve each (provider, secret_ref) pair against the CALLING tenant.
+
+    Three cases:
+
+    * :data:`STORED_SECRET_REF` expands to this tenant's stored key.
+    * An environment variable name passes through untouched — the self-hosted path,
+      where the operator and the key's owner are the same person, must not start
+      requiring the store.
+    * An already-expanded ``vmx://`` ref is REFUSED, even when it names the caller's
+      own tenant. Accepting one would mean tenancy came from the request body, and a
+      caller who could write ``vmx://<someone-else>/openai`` into a policy could bill
+      another customer's provider account for their own experiments. Refusing the
+      honest spelling too removes the judgement call entirely.
+
+    Raises:
+        ValueError: a ref names a tenant explicitly.
+    """
+    expanded: list[tuple[str, str]] = []
+    for provider, secret_ref in refs:
+        if secret_ref == STORED_SECRET_REF:
+            expanded.append((provider, f"{_STORED_SCHEME}{tenant}/{provider}"))
+        elif secret_ref.startswith(_STORED_SCHEME):
+            msg = (
+                f"a stored-key reference is never taken from the request: use "
+                f"{STORED_SECRET_REF!r} and the tenant is resolved from your "
+                f"credential (got {secret_ref!r})"
+            )
+            raise ValueError(msg)
+        else:
+            expanded.append((provider, secret_ref))
+    return tuple(expanded)
 
 
 class ConfigureContinuousOptimizationInput(BaseModel):
@@ -345,8 +397,11 @@ def register(registry: Registry) -> None:
             enabled=request.enabled,
             mode=request.mode,
             provider_key_refs=tuple(
-                ProviderKeyRef(provider=item.provider, secret_ref=item.secret_ref)
-                for item in request.provider_key_refs
+                ProviderKeyRef(provider=provider, secret_ref=secret_ref)
+                for provider, secret_ref in expand_secret_refs(
+                    tenant,
+                    ((item.provider, item.secret_ref) for item in request.provider_key_refs),
+                )
             ),
             minimum_new_calls=request.minimum_new_calls,
             cooldown_hours=request.cooldown_hours,
