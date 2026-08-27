@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from "react";
 import { type Session, getSession, signOut } from "./lib/auth";
 import { useRoute } from "./lib/router";
 import { Onboarding } from "./routes/Onboarding";
+import { Outcome } from "./routes/Outcome";
 import { Outcomes } from "./routes/Outcomes";
 import { Settings } from "./routes/Settings";
 import { Workloads } from "./routes/Workloads";
@@ -86,6 +87,18 @@ export function App(): React.ReactElement {
 
   if (path === "/workloads") {
     return <Workloads navigate={navigate} onSignOut={onSignOut} />;
+  }
+
+  // /outcome/<name>. The name is a customer's own string, so it is encoded on the
+  // way in and decoded here rather than being pattern-matched.
+  if (path.startsWith("/outcome/")) {
+    return (
+      <Outcome
+        name={decodeURIComponent(path.slice("/outcome/".length))}
+        navigate={navigate}
+        onSignOut={onSignOut}
+      />
+    );
   }
 
   return <Outcomes navigate={navigate} onSignOut={onSignOut} />;

@@ -609,3 +609,53 @@
 .form .btn:disabled:hover {
   color: var(--vmx-ink);
 }
+
+/* ---- the outcome trend --------------------------------------------------- */
+
+/* Bars, not a line. There are usually a handful of points; a line through five
+ * implies a continuity the data does not have, and bars read correctly when a day
+ * is missing instead of interpolating across the gap. */
+.trend {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 180px;
+  padding-top: 8px;
+}
+
+.trend-col {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  min-width: 0;
+}
+
+.trend-bar {
+  width: 100%;
+  max-width: 44px;
+  background: var(--vmx-ink);
+  /* Square top, rounded base — the mark is anchored to the axis, so a rounded
+   * top would read as a value that is not quite where it is. */
+  border-radius: 3px 3px 0 0;
+  transition: opacity var(--vmx-dur-fast) ease;
+}
+
+.trend-bar:hover {
+  opacity: 0.72;
+}
+
+.trend-label {
+  font-size: 10.5px;
+  color: var(--vmx-faint);
+  white-space: nowrap;
+}
+
+.back {
+  align-self: flex-start;
+  margin-bottom: 2px;
+  font-size: 12.5px;
+}

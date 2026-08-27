@@ -176,8 +176,15 @@ export function Outcomes(props: {
                     const spent = Number(cell.numerator_value ?? 0);
                     const insufficient = cell.value === null && spent > 0;
                     return (
-                      <div className="tr rowx" key={groupName(cell)}>
-                        <span className="m">{groupName(cell)}</span>
+                      <button
+                        type="button"
+                        className="tr rowx row-button"
+                        key={groupName(cell)}
+                        onClick={() =>
+                          navigate(`/outcome/${encodeURIComponent(groupName(cell))}`)
+                        }
+                      >
+                        <span className="m left">{groupName(cell)}</span>
                         <span className="right m num">
                           {insufficient ? (
                             <span className="tag tag-advisory">insufficient</span>
@@ -205,7 +212,7 @@ export function Outcomes(props: {
                             {evidence}
                           </span>
                         </span>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>

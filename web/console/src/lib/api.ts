@@ -222,3 +222,55 @@ export interface ActiveDeployment {
 export function activeDeployment(callSiteId: string): Promise<ActiveDeployment> {
   return capability("get_active_optimization_deployment", { call_site_id: callSiteId });
 }
+
+/* ---- one outcome ------------------------------------------------------------
+ *
+ * The drill-down from a row on Outcomes. An outcome is usually produced by
+ * several LLM calls across several call sites, and the thing being optimized is
+ * the outcome as a whole — so this is "where did this outcome's money go" and
+ * "is it getting cheaper", never a per-call view. */
+
+export interface TrendPoint {
+  readonly bucket: string;
+  readonly costEach: string | null;
+  readonly spend: string | null;
+  readonly outcomes: number | null;
+}
+
+export async function outcomeTrend(
+  outcomeName: string,
+  bucket: "day" | "week" = "day",
+): Promise<readonly TrendPoint[]> {
+  const result = await capability<MetricResult>("run_metric", {
+    name: "outcome_trend",
+    numerator: "total_cost_usd",
+    denominator: "verified_outcome_count",
+    filters: { outcome_name: outcomeName },
+    group_by: [bucket],
+  });
+  return result.cells
+    .map((cell) => ({
+      bucket: Object.fromEntries(cell.group_key)[bucket] ?? "",
+      costEach: cell.value,
+      spend: cell.numerator_value,
+      outcomes: cell.denominator_value === null ? null : Number(cell.denominator_value),
+    }))
+    .sort((a, b) => a.bucket.localeCompare(b.bucket));
+}
+
+export async function outcomeByCallSite(outcomeName: string): Promise<readonly CallSiteRow[]> {
+  const result = await capability<MetricResult>("run_metric", {
+    name: "outcome_by_call_site",
+    numerator: "total_cost_usd",
+    denominator: "verified_outcome_count",
+    filters: { outcome_name: outcomeName },
+    group_by: ["call_site_id"],
+  });
+  return result.cells.map((cell) => ({
+    callSiteId: Object.fromEntries(cell.group_key)["call_site_id"] ?? "unassigned",
+    costEach: cell.value,
+    spend: cell.numerator_value,
+    outcomes: cell.denominator_value === null ? null : Number(cell.denominator_value),
+    minimumTier: cell.confidence?.minimum_tier ?? null,
+  }));
+}
