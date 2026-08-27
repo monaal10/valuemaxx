@@ -23,11 +23,16 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol, cast
 from uuid import UUID, uuid4
 
-from fastapi import Cookie, Header, HTTPException, Request
+from fastapi import Cookie, Depends, Header, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ValidationError
 from valuemaxx.api.errors import AuthError, JobNotFoundError, WebhookSignatureError
-from valuemaxx.api.principal import SESSION_COOKIE, PrincipalResolver
+from valuemaxx.api.principal import (
+    SESSION_COOKIE,
+    SESSION_COOKIE_INSECURE,
+    PrincipalResolver,
+    session_token_from_cookie,
+)
 from valuemaxx.api.webhooks import verify_signature
 from valuemaxx.attribution.capabilities import attribution_request_scope
 from valuemaxx.capabilities import Mode, Surface
@@ -126,11 +131,25 @@ def _tenant_scope(tenant_id: str) -> AbstractContextManager[None] | None:
         return None
 
 
+def read_session_token(
+    secure: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    plain: str | None = Cookie(default=None, alias=SESSION_COOKIE_INSECURE),
+) -> str | None:
+    """The console's session token, whichever spelling the cookie arrived under.
+
+    Better Auth adds the ``__Secure-`` prefix on HTTPS and drops it otherwise, so
+    the name differs between local development and production. One dependency owns
+    that knowledge instead of eight route signatures repeating it — and the
+    signature suffix is stripped here too, so no route can forget to.
+    """
+    return session_token_from_cookie(secure or plain)
+
+
 def _mount_request_response(app: FastAPI, cap: AnyCapability, auth: PrincipalResolver) -> None:
     async def handler(
         request: Request,
         x_api_key: str | None = Header(default=None),
-        session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        session_token: str | None = Depends(read_session_token),
     ) -> dict[str, object]:
         tenant_id = await _resolve(auth, x_api_key, session_token)
         scoped = _scope(await _request_payload(request), tenant_id, cap)
@@ -156,7 +175,7 @@ def _mount_async_job(
     async def submit(
         request: Request,
         x_api_key: str | None = Header(default=None),
-        session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        session_token: str | None = Depends(read_session_token),
     ) -> dict[str, str]:
         tenant_id = await _resolve(auth, x_api_key, session_token)
         scoped = _scope(await _request_payload(request), tenant_id, cap)
@@ -176,7 +195,7 @@ def _mount_webhook(
     async def receiver(
         request: Request,
         x_api_key: str | None = Header(default=None),
-        session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        session_token: str | None = Depends(read_session_token),
         x_signature: str | None = Header(default=None),
     ) -> dict[str, object]:
         tenant_id = await _resolve(auth, x_api_key, session_token)
@@ -197,7 +216,7 @@ def _mount_streaming(app: FastAPI, cap: AnyCapability, auth: PrincipalResolver) 
     async def stream(
         request: Request,
         x_api_key: str | None = Header(default=None),
-        session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        session_token: str | None = Depends(read_session_token),
     ) -> StreamingResponse:
         tenant_id = await _resolve(auth, x_api_key, session_token)
         scoped = _scope(await _request_payload(request), tenant_id, cap)
@@ -228,7 +247,7 @@ def mount_otlp_collector_route(app: FastAPI, registry: Registry, auth: Principal
         request: Request,
         x_valuemaxx_ingest_key: str | None = Header(default=None),
         x_api_key: str | None = Header(default=None),
-        session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        session_token: str | None = Depends(read_session_token),
     ) -> dict[str, object]:
         tenant_id = await _resolve(auth, x_valuemaxx_ingest_key or x_api_key, session_token)
         body = _parse_raw(await request.body())
@@ -251,7 +270,7 @@ def mount_jobs_route(app: FastAPI, auth: PrincipalResolver, jobs: JobStore) -> N
     async def poll(
         job_id: str,
         x_api_key: str | None = Header(default=None),
-        session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        session_token: str | None = Depends(read_session_token),
     ) -> dict[str, object]:
         tenant_id = await _resolve(auth, x_api_key, session_token)
         try:
@@ -312,7 +331,7 @@ def mount_outcome_alias_route(app: FastAPI, registry: Registry, auth: PrincipalR
     async def handler(
         request: Request,
         x_api_key: str | None = Header(default=None),
-        session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        session_token: str | None = Depends(read_session_token),
         baggage: str | None = Header(default=None),
         strict: bool = False,
     ) -> dict[str, object]:
@@ -450,7 +469,7 @@ def mount_entity_alias_route(app: FastAPI, auth: PrincipalResolver, now: NowFn) 
     async def handler(
         request: Request,
         x_api_key: str | None = Header(default=None),
-        session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        session_token: str | None = Depends(read_session_token),
     ) -> dict[str, object]:
         tenant_id = await _resolve(auth, x_api_key, session_token)
         # Resolved per request: the store opens during lifespan, after routes mount.

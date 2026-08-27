@@ -120,13 +120,22 @@ export async function setActiveOrganization(organizationId: string): Promise<voi
   await call("/organization/set-active", { organizationId });
 }
 
+/* The slug namespace is GLOBAL across every tenant, and a collision is a 400.
+ *
+ * Deriving it from the name alone meant the second team anywhere called "Acme"
+ * could not create a workspace — and the error said their name was taken, when
+ * what was actually taken was a slug in a namespace they cannot see and did not
+ * choose. Name roulette is a miserable first thirty seconds of a product.
+ *
+ * So the suffix is unconditional rather than a retry-on-conflict: it removes the
+ * collision instead of handling it, and nothing in the console ever shows a slug,
+ * so there is no nice-URL case to preserve. */
 function slugify(name: string): string {
   const base = name
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
-    .slice(0, 40);
-  // A slug must exist and must be unique; an empty one (a name of only symbols)
-  // would 400 on create with a message the user cannot act on.
-  return base || `org-${Math.random().toString(36).slice(2, 8)}`;
+    .slice(0, 32);
+  const suffix = crypto.randomUUID().replace(/-/g, "").slice(0, 8);
+  return base ? `${base}-${suffix}` : `org-${suffix}`;
 }

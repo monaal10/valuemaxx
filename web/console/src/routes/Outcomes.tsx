@@ -35,6 +35,22 @@ function tierClass(tier: string): string {
   return tier === "candidate" || tier === "likely" ? "tag-advisory" : "tag-pass";
 }
 
+/* The API returns exact decimal strings — 0.0081000000, not 0.0081 — because the
+ * backend must not round money on the way out. Rounding is a rendering decision,
+ * so it happens here.
+ *
+ * Four significant figures below a dollar and two above: a per-outcome cost is
+ * routinely fractions of a cent, and $0.01 would collapse a tenfold difference
+ * between two models into the same number. The full precision stays in the title
+ * attribute for anyone reconciling against an invoice. */
+function money(raw: string | null): string {
+  if (raw === null) return "—";
+  const value = Number(raw);
+  if (!Number.isFinite(value)) return "—";
+  if (value === 0) return "0";
+  return value >= 1 ? `$${value.toFixed(2)}` : `$${value.toPrecision(4).replace(/0+$/, "")}`;
+}
+
 function groupName(cell: MetricCell): string {
   return cell.group_key.map(([, v]) => v).join(" / ") || "(all)";
 }
@@ -166,10 +182,12 @@ export function Outcomes(props: {
                           {insufficient ? (
                             <span className="tag tag-advisory">insufficient</span>
                           ) : (
-                            (cell.value ?? "—")
+                            <span title={cell.value ?? undefined}>{money(cell.value)}</span>
                           )}
                         </span>
-                        <span className="right m num">{cell.numerator_value ?? "—"}</span>
+                        <span className="right m num" title={cell.numerator_value ?? undefined}>
+                          {money(cell.numerator_value)}
+                        </span>
                         <span className="right m num">{cell.denominator_value ?? "—"}</span>
                         <span>
                           <span

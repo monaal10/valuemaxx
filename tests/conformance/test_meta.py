@@ -25,8 +25,9 @@ _IDS = [r.name for r in _RULES]
 def test_rules_were_discovered() -> None:
     """Collection is non-empty — the harness is wired, not silently empty."""
     assert _RULES, "no conformance rules discovered"
-    # the full §3 rule list plus continuous-optimization application safety.
-    assert len(_RULES) == 39, f"expected 39 rules, found {len(_RULES)}: {_IDS}"
+    # the full §3 rule list, plus continuous-optimization application safety and
+    # the portal-affinity rule the ingest-key directory earned (AGENTS.md §5a).
+    assert len(_RULES) == 40, f"expected 40 rules, found {len(_RULES)}: {_IDS}"
 
 
 @pytest.mark.conformance
@@ -121,6 +122,7 @@ def test_full_rule_list_present() -> None:
         "latency_constrained_recommendation",
         "automatic_candidate_search_evidence",
         "experiment_cost_provider_usage",
+        "portal_bound_repository_access",
         # behavioral
         "no_secret_logging",
         "sdk_fails_open",

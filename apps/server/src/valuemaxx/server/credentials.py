@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 from functools import partial
 from typing import TYPE_CHECKING
 
+from anyio.to_thread import run_sync
 from valuemaxx.auth.capabilities import (
     build_issue_ingest_key,
     build_list_provider_keys,
@@ -75,12 +76,21 @@ class CredentialRuntime:
     async def tenant_for(self, key: str, /) -> TenantId | None:
         """The :class:`~valuemaxx.auth.port.IngestKeyDirectory` implementation.
 
-        Async and NOT routed through the portal: this runs on the request loop for
-        every captured span, and bouncing it through the portal would serialise all
-        ingest behind whatever else the portal is doing.
+        Routed through the portal like everything else here, and this was got wrong
+        once: an earlier version awaited the repository directly on the request
+        loop, reasoning that the portal would serialise ingest. asyncpg connections
+        are bound to the loop that created them, so every call failed with
+        ``cannot perform operation: another operation is in progress`` — and only
+        against Postgres. The unit suite runs on SQLite, where it worked fine.
+
+        ``run_sync`` keeps the blocking portal call off the request loop, so the
+        server still handles other requests while this one waits.
         """
         bridge = self._require()
-        return await bridge.ingest_keys.tenant_for_hash(hash_ingest_key(key))
+        key_hash = hash_ingest_key(key)
+        return await run_sync(
+            lambda: bridge.portal.call(bridge.ingest_keys.tenant_for_hash, key_hash)
+        )
 
     # -- guards ----------------------------------------------------------------------
 

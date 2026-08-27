@@ -7,11 +7,17 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PACKAGES_DIR = REPO_ROOT / "packages"
+APPS_DIR = REPO_ROOT / "apps"
 
 
-def package_src(pkg: str) -> Path:
-    """The src namespace dir for a logic package, e.g. valuemaxx/core."""
-    return PACKAGES_DIR / pkg / "src" / "valuemaxx" / pkg
+def package_src(pkg: str, *, app: bool = False) -> Path:
+    """The src namespace dir for a package, e.g. valuemaxx/core.
+
+    ``app=True`` looks under ``apps/`` instead of ``packages/`` — the surfaces and
+    the runnable assembly live there and are equally subject to conformance rules.
+    """
+    root = APPS_DIR if app else PACKAGES_DIR
+    return root / pkg / "src" / "valuemaxx" / pkg
 
 
 def imported_roots(source: str) -> set[str]:

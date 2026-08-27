@@ -104,3 +104,35 @@ def test_mounting_without_a_build_is_a_no_op(tmp_path: Path) -> None:
 
     assert client.post("/run_metric", json={}).status_code == 200
     assert client.get("/").status_code == 404
+
+
+# ---- the legacy dashboard must not shadow the console -------------------------------
+
+
+def test_the_local_dashboard_is_not_mounted_when_a_console_is_served() -> None:
+    """`mount_dashboard` claims GET /, and the console is a 404 handler, so it never
+    gets a turn. A signed-in user landed on the self-hosted dashboard — a different
+    product, reading a different credential — instead of the console.
+
+    Found by walking the flow in a browser, not by reading the code: both mounts
+    are individually correct and the collision is only visible at the route table.
+    """
+    from fastapi.testclient import TestClient
+    from valuemaxx.api.app import build_app
+    from valuemaxx.capabilities import Registry
+
+    app = build_app(Registry(), api_keys={}, webhook_secret=b"s", dashboard=False)
+    client = cast("_Client", TestClient(app))
+
+    assert client.get("/").status_code == 404
+
+
+def test_the_local_dashboard_is_still_served_by_default() -> None:
+    """A self-hosted backend with no console still gets `valuemaxx view`."""
+    from fastapi.testclient import TestClient
+    from valuemaxx.api.app import build_app
+    from valuemaxx.capabilities import Registry
+
+    client = cast("_Client", TestClient(build_app(Registry(), api_keys={}, webhook_secret=b"s")))
+
+    assert client.get("/").status_code == 200

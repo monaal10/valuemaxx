@@ -45,6 +45,7 @@ def build_app(
     lifespan: Lifespan[FastAPI] | None = None,
     session_verifier: SessionVerifier | None = None,
     directory: IngestKeyDirectory | None = None,
+    dashboard: bool = True,
 ) -> FastAPI:
     """Build the API app: project every ``Surface.API`` capability onto a route.
 
@@ -56,6 +57,11 @@ def build_app(
         session_verifier: resolves a console session cookie to a principal. When
             ``None`` the app is key-only, which is what a self-hosted deployment
             without an identity provider wants.
+        dashboard: whether to serve the local dashboard at ``GET /``. Turn it OFF
+            when a console SPA is served from the same origin: the dashboard claims
+            ``/`` outright, and the console is a 404 fallback, so leaving both on
+            means a signed-in user lands on the self-hosted dashboard — a different
+            product, reading a different credential — and never sees the console.
         directory: resolves an ingest key MINTED in the console, after the
             configured ``api_keys`` map has missed. ``None`` means configured keys
             are the only kind, which is again the self-hosted case.
@@ -86,8 +92,10 @@ def build_app(
     # `valuemaxx up` serves an MCP URL alongside the API routes.
     mount_mcp_route(app, registry, auth)
     # The local dashboard at GET / — `valuemaxx view`'s destination. Mounted last so a
-    # capability named `/` could never be shadowed by it.
-    mount_dashboard(app)
+    # capability named `/` could never be shadowed by it, and skipped entirely when a
+    # console is served from this origin (see `dashboard`).
+    if dashboard:
+        mount_dashboard(app)
     return app
 
 

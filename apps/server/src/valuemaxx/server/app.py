@@ -391,6 +391,9 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
         # resolve from the map above with no round trip.
         directory=credentials,
         session_verifier=_session_verifier(resolved),
+        # With a console on this origin, the console IS the dashboard. Serving both
+        # means `/` resolves to the self-hosted one and the console is unreachable.
+        dashboard=not resolved.console_dist,
     )
     # The assembled registry is the composition root's affordance: it is the SAME
     # ``Registry`` the surfaces project from and the runtimes bind against, so an

@@ -26,10 +26,32 @@ from valuemaxx.core.ids import TenantId
 if TYPE_CHECKING:
     from valuemaxx.auth.port import IngestKeyDirectory, SessionVerifier
 
-SESSION_COOKIE = "better-auth.session_token"
-"""The cookie Better Auth sets. Named here rather than inline so the console, the
-API and any future adapter agree on one string — a mismatch would look exactly like
-"every session is invalid", which is a miserable thing to debug."""
+SESSION_COOKIE = "__Secure-neon-auth.session_token"
+"""The cookie Neon's Better Auth sets over HTTPS.
+
+Read off a real sign-up response, not from documentation. Better Auth prefixes the
+cookie with the project name and adds ``__Secure-`` when the response is HTTPS, so
+this is the production spelling."""
+
+SESSION_COOKIE_INSECURE = "neon-auth.session_token"
+"""The same cookie without the ``__Secure-`` prefix, which Better Auth drops off
+HTTPS. Both must be accepted or authentication works in exactly one of local
+development and production, and the failure looks identical either way: every
+signed-in request 401s and nothing says why."""
+
+
+def session_token_from_cookie(value: str | None) -> str | None:
+    """Extract the session token from a cookie value.
+
+    The cookie is ``<token>.<signature>``; the ``session`` table stores only the
+    token, so passing the whole value looks up a row that cannot exist. An unsigned
+    value (Better Auth omits the signature when no secret is set) is the token
+    itself and is returned unchanged.
+    """
+    if value is None:
+        return None
+    token = value.strip().split(".", 1)[0]
+    return token or None
 
 
 class PrincipalResolver:
@@ -162,4 +184,9 @@ def _key_subject(api_key: str) -> str:
     return f"key_{api_key[-4:]}" if len(api_key) >= 4 else "key_????"
 
 
-__all__ = ["SESSION_COOKIE", "PrincipalResolver"]
+__all__ = [
+    "SESSION_COOKIE",
+    "SESSION_COOKIE_INSECURE",
+    "PrincipalResolver",
+    "session_token_from_cookie",
+]

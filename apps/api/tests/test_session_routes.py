@@ -44,7 +44,11 @@ class _HttpClient(Protocol):
 
 
 SESSION_TENANT = UUID("00000000-0000-4000-8000-00000000beef")
-COOKIE = "better-auth.session_token"
+# The name Neon's Better Auth actually sets, read off a real sign-up response.
+# The value is `<token>.<signature>`; only the token reaches the session table, so
+# the fixture signs it here to keep that stripping under test at the route level.
+COOKIE = "__Secure-neon-auth.session_token"
+SIGNATURE = ".0bkxBptVFfxnn8%2BiWWjZQcOLUgqXc%2FuE0X30SPWdYZI%3D"
 NOW = datetime(2026, 8, 27, 12, 0, tzinfo=UTC)
 
 
@@ -85,7 +89,9 @@ def _client(session: str | None = None, **kw: object) -> _HttpClient:
         webhook_secret=b"unused",
         session_verifier=_StubVerifier(),
     )
-    return cast("_HttpClient", TestClient(app, cookies={COOKIE: session} if session else None))
+    return cast(
+        "_HttpClient", TestClient(app, cookies={COOKIE: session + SIGNATURE} if session else None)
+    )
 
 
 def test_session_cookie_alone_authenticates_a_route() -> None:
