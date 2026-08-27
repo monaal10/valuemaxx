@@ -41,18 +41,39 @@ uses sessions, the gateway and SDKs use `x-vmx-key`.
 
 ## Progress
 
+### 0. Neon — done
+- [x] Project `valuemaxx` (`delicate-paper-61563052`), org `Valuemaxx`, `aws-us-east-2`, PG 18.6
+- [x] Org-scoped API key in `.env`; global CLI profile untouched
+- [x] Postgres reachable from Python (pooled + direct URLs captured)
+- [x] Neon Auth already enabled — Better Auth, with a **JWKS endpoint**
+- [x] Organization plugin on (10 orgs, 100 members, creator = owner) — this is our tenancy
+- [x] Email + password on (OTP verification available)
+- [x] Google OAuth on, via Neon's shared app
+- [ ] GitHub OAuth — **needs our own client id/secret**, Neon has no shared GitHub app
+
+**Two things learned that the code must handle:**
+
+1. Neon's URLs carry `sslmode` and `channel_binding`; asyncpg rejects both and wants
+   `ssl=`. Strip them and pass `connect_args={"ssl": "require"}`.
+2. Neon Auth issues **JWTs** with a JWKS endpoint, not just opaque sessions. Verifying
+   a JWT is stateless — no query on the request path — so that should become the
+   primary path, with the session-table read kept as the fallback for opaque tokens.
+
 ### 1. Auth
 - [x] `packages/auth` — session verifier port, typed models, tests
 - [x] Neon adapter reading the Better Auth session table
 - [x] `PrincipalResolver` — key first, then session, fails closed
 - [x] Wire the resolver through `projection.py` and `mcp_route.py`
+- [ ] JWKS verifier (stateless; preferred over the session-table read)
 - [ ] Ingest key issuance per tenant (`vmx_...`), stored hashed
 
 ### 2. Frontend
 - [ ] `apps/web` scaffold — Vite + React + TS, strict tsconfig
 - [ ] Design tokens extracted from the canvas artboards
 - [ ] Landing page (no open-source references, CTA → app.valuemaxx.com)
-- [ ] Sign in / sign up against Neon Auth
+- [ ] Sign in / sign up against Neon Auth — **Google, GitHub and email**
+  - the three providers are configured on the Neon side; the console renders the buttons
+  - email is the fallback that must always work, since a customer's org may block OAuth
 - [ ] Onboarding: create org → key → base URL → live "waiting for first call" → first outcome
 - [ ] Console screens 1–4 wired to capabilities
 
@@ -73,12 +94,24 @@ uses sessions, the gateway and SDKs use `x-vmx-key`.
 ### 5. Docs
 - [ ] README rewritten as a hosted product — no Apache-2.0, PyPI, npm, docker run, self-host
 
+## Frontend layout
+
+Two deployables, under `web/` rather than `apps/` — `apps/*` is a uv workspace
+member glob, and a directory there without a `pyproject.toml` breaks every uv command.
+
+- `web/landing` — static HTML/CSS/JS. No framework: it is a marketing page with one
+  canvas figure and some CSS motion, and shipping React to render that would be silly.
+- `web/console` — Vite + React 19 + TS strict. The SPA behind sign-in.
+
 ## Left for the human
 
 Only credentials:
 
-- ~~a Fly account~~ — `flyctl` v0.4.83 is installed and authenticated locally
-- a Neon project + `DATABASE_URL` + `NEON_AUTH_BASE_URL`
+- ~~a Fly account~~ — `flyctl` v0.4.83 installed and authenticated
+- ~~a Neon project~~ — wired, verified, key scoped to the right org
+- a **GitHub OAuth app** (client id + secret) — Neon has no shared GitHub app
+- an **email provider** in Neon, before `require_email_verification` can be turned on
+- **rotate `NEON_API_KEY`** — it was pasted into a chat transcript during setup
 - a domain pointed at Fly
 
 Everything else should be committed and runnable before those exist.
