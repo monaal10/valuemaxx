@@ -6,7 +6,14 @@
  * which URL they asked for. */
 
 import { useCallback, useEffect, useState } from "react";
-import { type Session, getSession, signOut } from "./lib/auth";
+import {
+  type Organization,
+  type Session,
+  getSession,
+  listOrganizations,
+  setActiveOrganization,
+  signOut,
+} from "./lib/auth";
 import { useRoute } from "./lib/router";
 import { Onboarding } from "./routes/Onboarding";
 import { Attribution } from "./routes/Attribution";
@@ -16,6 +23,7 @@ import { Outcomes } from "./routes/Outcomes";
 import { Settings } from "./routes/Settings";
 import { Workloads } from "./routes/Workloads";
 import { SignIn } from "./routes/SignIn";
+import { WorkspacePicker } from "./routes/WorkspacePicker";
 
 type Status = "loading" | "anonymous" | "signed-in";
 
@@ -23,13 +31,38 @@ export function App(): React.ReactElement {
   const [path, navigate] = useRoute();
   const [status, setStatus] = useState<Status>("loading");
   const [session, setSession] = useState<Session | null>(null);
+  const [organizations, setOrganizations] = useState<readonly Organization[]>([]);
 
   const refresh = useCallback(async (): Promise<Session | null> => {
     try {
       const next = await getSession();
-      setSession(next);
-      setStatus(next ? "signed-in" : "anonymous");
-      return next;
+      if (next === null) {
+        setSession(null);
+        setStatus("anonymous");
+        return null;
+      }
+
+      /* Better Auth hangs `activeOrganizationId` off the SESSION, not the user, so
+       * every fresh sign-in starts with none — and a returning user was sent
+       * straight back to onboarding to create a SECOND workspace, with their real
+       * data invisible behind the first. Day-two retention was zero.
+       *
+       * So resolve it here. One membership is activated silently; several means we
+       * must ask, because picking for them chooses whose data they see. Zero is a
+       * genuinely new account and onboarding is right. */
+      let resolved: Session | null = next;
+      if (next.activeOrganizationId === null) {
+        const owned = await listOrganizations().catch((): readonly Organization[] => []);
+        setOrganizations(owned);
+        const only = owned.length === 1 ? owned[0] : undefined;
+        if (only !== undefined) {
+          await setActiveOrganization(only.id);
+          resolved = await getSession();
+        }
+      }
+      setSession(resolved);
+      setStatus(resolved ? "signed-in" : "anonymous");
+      return resolved;
     } catch {
       setStatus("anonymous");
       return null;
@@ -58,6 +91,19 @@ export function App(): React.ReactElement {
       <SignIn
         initialMode={path === "/sign-up" ? "sign-up" : "sign-in"}
         onSignedIn={() => void afterSignIn()}
+      />
+    );
+  }
+
+  // Signed in, a member of several workspaces, and none of them active. Choosing
+  // one for them would choose whose data they see, so ask.
+  if (!session?.activeOrganizationId && organizations.length > 1) {
+    return (
+      <WorkspacePicker
+        organizations={organizations}
+        onChoose={(id) => {
+          void setActiveOrganization(id).then(() => refresh());
+        }}
       />
     );
   }

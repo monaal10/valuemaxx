@@ -667,3 +667,31 @@
   margin-bottom: 2px;
   font-size: 12.5px;
 }
+
+/* ---- the workspace picker ------------------------------------------------ */
+
+.picker {
+  display: grid;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.picker-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 15px;
+  border: var(--vmx-border) solid var(--vmx-rule);
+  border-radius: var(--vmx-radius);
+  background: var(--vmx-surface);
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--vmx-dur-fast) ease;
+}
+
+.picker-row:hover {
+  border-color: var(--vmx-ink);
+}
