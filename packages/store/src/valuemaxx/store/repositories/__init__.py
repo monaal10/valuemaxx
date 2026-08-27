@@ -25,6 +25,7 @@ from valuemaxx.store.repositories.optimization import (
     PgOptimizationPolicyRepository,
 )
 from valuemaxx.store.repositories.outcome_event import PgOutcomeEventRepository
+from valuemaxx.store.repositories.provider_key import PgProviderKeyRepository
 from valuemaxx.store.repositories.raw_record import PgRawRecordRepository
 from valuemaxx.store.repositories.reconciliation import PgReconciliationRepository
 from valuemaxx.store.repositories.review_queue import PgReviewQueue
@@ -46,6 +47,7 @@ __all__ = [
     "PgOptimizationCycleRepository",
     "PgOptimizationPolicyRepository",
     "PgOutcomeEventRepository",
+    "PgProviderKeyRepository",
     "PgRawRecordRepository",
     "PgReconciliationRepository",
     "PgReviewQueue",

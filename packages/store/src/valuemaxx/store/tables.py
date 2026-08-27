@@ -122,6 +122,28 @@ ingest_key = Table(
 )
 
 
+provider_key = Table(
+    "valuemaxx_provider_key",
+    metadata,
+    Column("id", String(), primary_key=True),
+    _tenant_id_column(),
+    Column("provider", String(32), nullable=False),
+    # The sealed key. The master key is in the environment, never here, so a dump of
+    # this table on its own decrypts nothing.
+    Column("ciphertext", String(), nullable=False),
+    Column("nonce", String(), nullable=False),
+    Column("last_four", String(4), nullable=False),
+    Column("label", String(), nullable=False, server_default=""),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("revoked_at", DateTime(timezone=True), nullable=True),
+    # One live key per provider per tenant. Saving a new one replaces the old, which
+    # is what "update my OpenAI key" means; history is kept by revoking, not by
+    # accumulating rows that a resolver would then have to choose between.
+    UniqueConstraint("tenant_id", "provider", name="uq_valuemaxx_provider_key_tenant_provider"),
+    Index("ix_valuemaxx_provider_key_tenant", "tenant_id"),
+)
+
+
 cost_event = Table(
     "valuemaxx_cost_event",
     metadata,

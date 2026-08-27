@@ -70,6 +70,27 @@ class ServerSettings(BaseSettings):
             "API alone, which is what a local backend or a test run wants."
         ),
     )
+    secrets_key: str = Field(
+        default="",
+        description=(
+            "Base64url of 32 bytes, used to encrypt customers' stored LLM provider keys. "
+            "Lives here and never in the database, so a database dump alone decrypts "
+            "nothing. Empty disables provider-key storage rather than encrypting with a "
+            "default — a hardcoded key is the same as no key at all."
+        ),
+    )
+    gateway_url: str = Field(
+        default="https://gw.valuemaxx.com",
+        description="The gateway base URL handed to a user with a newly issued ingest key.",
+    )
+    neon_auth_base_url: str = Field(
+        default="",
+        description=(
+            "Upstream for the /api/auth/* proxy. Proxied rather than called directly from "
+            "the browser so the session cookie is first-party — a third-party cookie is "
+            "blocked outright by Safari and by every browser's strict mode."
+        ),
+    )
     host: str = Field(default="127.0.0.1", description="The bind host for the ASGI server.")
     port: int = Field(default=8000, description="The bind port for the ASGI server.")
     capture_content: bool = Field(

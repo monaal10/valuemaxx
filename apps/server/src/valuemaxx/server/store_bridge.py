@@ -53,9 +53,11 @@ from valuemaxx.store.repositories import (
     PgExperimentRepository,
     PgFindingRepository,
     PgFrontierRepository,
+    PgIngestKeyRepository,
     PgOptimizationCycleRepository,
     PgOptimizationPolicyRepository,
     PgOutcomeEventRepository,
+    PgProviderKeyRepository,
     PgRawRecordRepository,
     PgReviewQueue,
     PgRunRepository,
@@ -110,6 +112,8 @@ class StoreBridge:
         self._outcome_events = PgOutcomeEventRepository(sessions)
         self._runs = PgRunRepository(sessions)
         self._aliases = PgEntityAliasRepository(sessions)
+        self._ingest_keys = PgIngestKeyRepository(sessions)
+        self._provider_keys = PgProviderKeyRepository(sessions)
         self._review_queue = PgReviewQueue(sessions)
         self._raw_records = PgRawRecordRepository(sessions)
         self._eval_datasets = PgEvalDatasetRepository(sessions)
@@ -141,6 +145,26 @@ class StoreBridge:
             raise
         sessions = create_sessionmaker(engine)
         return cls(portal_cm, portal, engine, sessions)
+
+    @property
+    def portal(self) -> BlockingPortal:
+        """The portal every async repository call is forwarded through.
+
+        Exposed so a sync capability handler can reach a repository the bridge does
+        not wrap in a Sync* facade — the credential repositories, whose call shapes
+        are one-offs rather than the CRUD the facades cover.
+        """
+        return self._portal
+
+    @property
+    def ingest_keys(self) -> PgIngestKeyRepository:
+        """Issued ingest keys. Async: the resolver calls it from the request loop."""
+        return self._ingest_keys
+
+    @property
+    def provider_keys(self) -> PgProviderKeyRepository:
+        """A tenant's stored provider credentials, still sealed."""
+        return self._provider_keys
 
     @property
     def cost_events(self) -> SyncCostEventRepository:

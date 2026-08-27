@@ -108,6 +108,11 @@ def post_json(client: TestClient, *, path: str, api_key: str, body: object) -> h
     return cast("_HttpClient", client).post(path, json=body, headers={"X-API-Key": api_key})
 
 
+def post_json_anonymous(client: TestClient, *, path: str, body: object) -> httpx.Response:
+    """POST with NO credential at all — for asserting a route refuses anonymity."""
+    return cast("_HttpClient", client).post(path, json=body)
+
+
 def route_paths(app: object) -> set[str]:
     """The set of mounted route paths on a FastAPI app (typed access to opaque routes)."""
     routes = cast("list[object]", getattr(app, "routes", []))

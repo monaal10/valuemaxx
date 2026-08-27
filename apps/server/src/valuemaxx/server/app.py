@@ -39,9 +39,12 @@ from anyio import create_task_group, sleep
 from anyio.to_thread import run_sync
 from valuemaxx.agent_integrability.discovery import build_default_registry
 from valuemaxx.api.app import build_app
+from valuemaxx.api.auth_proxy import mount_auth_proxy
 from valuemaxx.api.console import mount_console
 from valuemaxx.attribution import AttributionRuntime
 from valuemaxx.attribution import bind_runtime as bind_attribution_runtime
+from valuemaxx.auth.neon import NeonAuthSessionVerifier
+from valuemaxx.auth.secrets import SecretBox
 from valuemaxx.capture import IngestRuntime, bind_ingest_runtime, default_pricebook
 from valuemaxx.capture.pricing import compute_cost_usd
 from valuemaxx.core import EvalRecommendation, LabelSource, PriceBook
@@ -60,6 +63,10 @@ from valuemaxx.metrics import bind_runtime as bind_metrics_runtime
 from valuemaxx.optimization import OptimizationService
 from valuemaxx.optimization import bind_runtime as bind_optimization_runtime
 from valuemaxx.optimization.control import observe_cost_events
+from valuemaxx.server.auth_bridge import make_session_fetcher, neon_auth_engine, utc_now
+from valuemaxx.server.auth_sender import httpx_auth_sender
+from valuemaxx.server.credentials import CredentialRuntime, register_credential_capabilities
+from valuemaxx.server.provider_keys import StoredKeyResolver
 from valuemaxx.server.settings import DEV_TENANT_ID, ServerSettings
 from valuemaxx.server.store_bridge import StoreBridge
 
@@ -95,6 +102,23 @@ _ENTITY_BINDING_WINDOW = timedelta(hours=24)
 # single-tenant self-host). Every HTTP request overrides it via `metric_tenant_scope`.
 _FALLBACK_TENANT = TenantId(UUID(DEV_TENANT_ID))
 _LOG = logging.getLogger(__name__)
+
+
+def _session_verifier(settings: ServerSettings) -> NeonAuthSessionVerifier | None:
+    """Build the console session verifier, or ``None`` for a key-only deployment.
+
+    ``None`` is the right answer for a self-hosted backend with no identity
+    provider: it authenticates with ingest keys alone and has no console sessions to
+    verify. Returning a verifier that refuses everything would be the same thing
+    with more moving parts.
+    """
+    if not settings.neon_auth_base_url:
+        return None
+    engine = neon_auth_engine(settings.database_url)
+    return NeonAuthSessionVerifier(
+        fetch_session=make_session_fetcher(engine),
+        now=utc_now,
+    )
 
 
 def _wire_runtimes(
@@ -308,11 +332,32 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
     resolved = settings if settings is not None else ServerSettings()
     registry = build_default_registry()
 
+    # Credential capabilities are registered here rather than discovered, because
+    # they need storage injected. The storage itself arrives at startup — importing
+    # this module must not open a database — so they are bound to a holder the
+    # lifespan fills in, the same shape the capture and metrics runtimes use.
+    credentials = CredentialRuntime()
+    register_credential_capabilities(
+        registry,
+        credentials,
+        gateway_url=resolved.gateway_url,
+        secrets_key=resolved.secrets_key,
+    )
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         bridge = StoreBridge.open(resolved.database_url)
         app.state.store_bridge = bridge
         app.state.aliases = bridge.aliases
+        credentials.bind(bridge)
+        if resolved.secrets_key:
+            # Exposed on app.state so the optimization loop can resolve a tenant's
+            # own provider key for a candidate run. Without this, a hosted customer
+            # could save a key that nothing would ever read.
+            app.state.provider_key_resolver = StoredKeyResolver(
+                box=SecretBox(resolved.secrets_key),
+                active_for=credentials.active_provider_key,
+            )
         optimization_service = _wire_runtimes(registry, bridge, resolved)
         tenant_ids = tuple(
             dict.fromkeys(
@@ -342,6 +387,10 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
         api_keys=resolved.resolved_ingest_keys(),
         webhook_secret=resolved.webhook_secret_bytes(),
         lifespan=lifespan,
+        # Keys minted in the console resolve through the store; configured keys still
+        # resolve from the map above with no round trip.
+        directory=credentials,
+        session_verifier=_session_verifier(resolved),
     )
     # The assembled registry is the composition root's affordance: it is the SAME
     # ``Registry`` the surfaces project from and the runtimes bind against, so an
@@ -349,6 +398,18 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
     # the store's outcomes) without rebuilding the app. Exposed alongside the store
     # bridge the lifespan already publishes.
     app.state.registry = registry
+
+    # Sign-in and sign-up. Proxied through our own origin rather than called from
+    # the browser directly, so the session cookie is FIRST-party: a cookie set by
+    # Neon's origin on app.valuemaxx.com is third-party, which Safari blocks
+    # outright and every other browser blocks in strict mode. Without this, sign-in
+    # appears to succeed and every subsequent request is anonymous.
+    if resolved.neon_auth_base_url:
+        mount_auth_proxy(
+            app,
+            upstream_base=resolved.neon_auth_base_url,
+            send=httpx_auth_sender(),
+        )
 
     # Mounted last on purpose: the SPA fallback must lose to every capability
     # route and to the auth proxy. A missing build is a no-op, so a backend run

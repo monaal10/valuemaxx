@@ -22,7 +22,7 @@ from valuemaxx.api.projection import mount_capabilities
 
 if TYPE_CHECKING:
     from starlette.types import Lifespan
-    from valuemaxx.auth.port import SessionVerifier
+    from valuemaxx.auth.port import IngestKeyDirectory, SessionVerifier
     from valuemaxx.capabilities import Registry
 
 
@@ -44,6 +44,7 @@ def build_app(
     webhook_secret: bytes,
     lifespan: Lifespan[FastAPI] | None = None,
     session_verifier: SessionVerifier | None = None,
+    directory: IngestKeyDirectory | None = None,
 ) -> FastAPI:
     """Build the API app: project every ``Surface.API`` capability onto a route.
 
@@ -55,6 +56,9 @@ def build_app(
         session_verifier: resolves a console session cookie to a principal. When
             ``None`` the app is key-only, which is what a self-hosted deployment
             without an identity provider wants.
+        directory: resolves an ingest key MINTED in the console, after the
+            configured ``api_keys`` map has missed. ``None`` means configured keys
+            are the only kind, which is again the self-hosted case.
         lifespan: an optional ASGI lifespan context manager run on startup/shutdown
             (the assembly app uses it to open its store + wire persistence runtimes,
             and dispose the engine on shutdown). When ``None`` there is no
@@ -68,6 +72,7 @@ def build_app(
     auth = PrincipalResolver(
         api_keys=api_keys,
         session_verifier=session_verifier if session_verifier is not None else _NoSessions(),
+        directory=directory,
     )
     jobs = JobStore()
     mount_capabilities(

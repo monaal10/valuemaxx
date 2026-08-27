@@ -32,7 +32,9 @@ from valuemaxx.eval.replay import CandidateCompletion
 from valuemaxx.eval.types import TaskType, is_reconstructible_task
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
+
+    KeyResolver = Callable[[ProviderKeyRef], str]
 
 _LOG = logging.getLogger(__name__)
 
@@ -279,15 +281,21 @@ class ProviderCandidateRunnerFactory:
     """Resolve a BYO secret reference and create a native provider replay runner."""
 
     http: HttpPost
+    resolve: KeyResolver | None = None
+    """How a secret reference becomes a key. ``None`` reads the environment, which
+    is what a self-hosted deployment wants. A hosted deployment injects a resolver
+    that also reads the tenant's stored keys — the customer cannot set an
+    environment variable on our servers, so without one their own key is unusable."""
 
     def create(self, candidate: ProviderKeyRef) -> _DirectCandidateRunner:
-        """Resolve the referenced env secret only for the lifetime of this run."""
+        """Resolve the referenced secret only for the lifetime of this run."""
         from valuemaxx.eval.costgate import resolve_provider_key
 
+        resolver = self.resolve if self.resolve is not None else resolve_provider_key
         return _DirectCandidateRunner(
             http=self.http,
             provider=candidate.provider,
-            api_key=resolve_provider_key(candidate),
+            api_key=resolver(candidate),
         )
 
 

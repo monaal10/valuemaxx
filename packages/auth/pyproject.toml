@@ -6,6 +6,7 @@ description = "AI Margin Intelligence — resolving an authenticated principal f
 requires-python = ">=3.11"
 license = "Apache-2.0"
 dependencies = [
+    "cryptography>=43",
     "pydantic>=2.7",
     "valuemaxx-capabilities",
     "valuemaxx-core",
