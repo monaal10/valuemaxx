@@ -6,6 +6,8 @@ always ship the same version (see [RELEASING.md](./RELEASING.md)).
 
 ## Unreleased
 
+## [0.5.0] — 2026-08-27
+
 ### Added
 
 - Measured candidate and matched-incumbent p50/p95/p99 latency on every eval artifact,
