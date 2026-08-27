@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import TYPE_CHECKING
@@ -166,15 +168,24 @@ class OptimizationService:
         if same_configuration and existing is not None:
             # Idempotent onboarding/dashboard submissions are not policy changes. Also
             # repair a legacy/future client timestamp without creating a fresh trigger.
+            latest = (
+                self.cycles.get_latest(tenant_id, policy.call_site_id)
+                if self.cycles is not None
+                else None
+            )
             repaired_at = existing.updated_at
             if repaired_at > now:
-                latest = (
-                    self.cycles.get_latest(tenant_id, policy.call_site_id)
-                    if self.cycles is not None
-                    else None
-                )
                 repaired_at = latest.checked_at if latest is not None else now
             stored = existing.model_copy(update={"updated_at": repaired_at})
+            if (
+                latest is not None
+                and self.cycles is not None
+                and latest.policy_revision == "unknown"
+            ):
+                self.cycles.upsert(
+                    tenant_id,
+                    latest.model_copy(update={"policy_revision": _policy_revision(stored)}),
+                )
         else:
             stored = policy.model_copy(update={"updated_at": now})
         self.policies.upsert(tenant_id, stored)
@@ -229,6 +240,7 @@ class OptimizationService:
 
         now = self.clock()
         observation = self.observe(tenant_id, policy, now)
+        policy_revision = _policy_revision(policy)
         history = self.cycles.list_for_call_site(tenant_id, call_site_id)
         previous = next((item for item in reversed(history) if item.trigger is not None), None)
         prior_count = previous.observed_event_count if previous is not None else 0
@@ -245,7 +257,7 @@ class OptimizationService:
                 trigger = OptimizationTrigger.INITIAL_EVIDENCE
             else:
                 reason = "insufficient_new_evidence"
-        elif policy.updated_at > previous.checked_at:
+        elif previous.policy_revision != policy_revision:
             trigger = OptimizationTrigger.POLICY_CHANGED
         elif (
             previous.baseline_config_identity is not None
@@ -299,6 +311,7 @@ class OptimizationService:
                 tenant_id=tenant_id,
                 id=current_cycle_id,
                 policy_id=policy.id,
+                policy_revision=policy_revision,
                 call_site_id=call_site_id,
                 state=OptimizationCycleState.NO_ACTION,
                 observed_event_count=observation.event_count,
@@ -318,6 +331,7 @@ class OptimizationService:
             tenant_id=tenant_id,
             id=current_cycle_id,
             policy_id=policy.id,
+            policy_revision=policy_revision,
             call_site_id=call_site_id,
             state=OptimizationCycleState.RUNNING,
             trigger=trigger,
@@ -405,6 +419,16 @@ def _performance_regressed(
         new_per_call = current.total_cost_usd / current.event_count
         return new_per_call > old_per_call * factor
     return False
+
+
+def _policy_revision(policy: OptimizationControlPolicy) -> str:
+    """Hash semantic policy settings; operational timestamps are not configuration."""
+    material = json.dumps(
+        policy.model_dump(mode="json", exclude={"updated_at"}),
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(material.encode()).hexdigest()
 
 
 __all__ = ["OptimizationService"]

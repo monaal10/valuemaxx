@@ -217,6 +217,23 @@ def test_idempotent_policy_save_repairs_future_timestamp_without_triggering_chan
     assert cycle.decision_reason == "insufficient_new_evidence"
 
 
+def test_semantic_policy_revision_triggers_when_guardrails_change() -> None:
+    def run(_policy: OptimizationControlPolicy) -> EvalRecommendation:
+        return _recommendation()
+
+    service, _, _ = _service(count=20, runner=run)
+    first = service.tick(tenant_id=TENANT, call_site_id="agent.form", force=True)
+    service.clock = lambda: NOW + timedelta(hours=1)
+    service.cycle_id = lambda: "cycle-2"
+    changed = _policy().model_copy(update={"max_latency_factor": Decimal("1.01")})
+    service.save_control_policy(tenant_id=TENANT, policy=changed)
+
+    cycle = service.tick(tenant_id=TENANT, call_site_id="agent.form")
+
+    assert first.policy_revision != cycle.policy_revision
+    assert cycle.trigger is OptimizationTrigger.POLICY_CHANGED
+
+
 def test_forced_tick_runs_eval_and_retains_complete_report() -> None:
     def run(_policy: OptimizationControlPolicy) -> EvalRecommendation:
         return _recommendation()

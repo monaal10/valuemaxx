@@ -318,6 +318,7 @@ class OptimizationCycle(TenantScopedModel):
 
     id: str = Field(min_length=1)
     policy_id: str = Field(min_length=1)
+    policy_revision: str = Field(default="unknown", min_length=1)
     call_site_id: str = Field(min_length=1)
     state: OptimizationCycleState
     trigger: OptimizationTrigger | None = None

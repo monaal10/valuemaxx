@@ -6,6 +6,15 @@ always ship the same version (see [RELEASING.md](./RELEASING.md)).
 
 ## Unreleased
 
+## [0.6.3] — 2026-08-27
+
+### Fixed
+
+- Policy-change triggers now compare a deterministic hash of semantic guardrails and
+  provider references instead of timestamps. Unchanged legacy cycles are backfilled
+  on save, so the scheduler neither misses a real policy change nor pays to retest an
+  unchanged one.
+
 ## [0.6.2] — 2026-08-27
 
 ### Fixed
