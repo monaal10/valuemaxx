@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy — valuemaxx</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Newsreader:ital,opsz,wght@0,6..72,300..600;1,6..72,300..500&display=swap" />
+<link rel="stylesheet" href="./_page.css" />
+</head>
+<body>
+<main class="doc">
+  <a class="doc-back" href="/">← valuemaxx</a>
+  <h1>Privacy</h1>
+  <p class="updated">What we hold, and for how long</p>
+
+  <div class="review">
+    <strong>Not yet reviewed by counsel</strong>
+    The technical statements here are accurate — they describe what the code does.
+    The commitments a privacy policy has to make (retention periods, lawful basis,
+    subprocessor list, data-subject rights, transfer mechanism) need a lawyer before
+    this page goes live.
+  </div>
+
+  <h2>What we collect</h2>
+  <ul>
+    <li><strong>Account.</strong> Your email and name, from the identity provider you
+      sign in with, and which workspace you belong to.</li>
+    <li><strong>Usage metadata.</strong> For each captured call: the model, provider,
+      token counts, latency, timing, and the identifiers you choose to send — a run
+      id, an agent name, entity keys, a call site.</li>
+    <li><strong>Outcomes.</strong> The business events you report, and the identifiers
+      you attach to them.</li>
+  </ul>
+
+  <h2>What we do not collect by default</h2>
+  <p>
+    Prompt and response content. It is off unless you turn it on per request, and it
+    exists only to make replay and evaluation possible.
+  </p>
+  <p>
+    The identifiers you send are yours and we do not interpret them. If you send a
+    customer id as an entity key, we hold that customer id — so send an id you are
+    comfortable holding here, not an email address or a name.
+  </p>
+
+  <h2>Credentials</h2>
+  <p>
+    Provider keys you send on a proxied request are never stored. Keys you save in
+    Settings are encrypted at rest and never returned by any read. Ingest keys are
+    stored only as a hash. See <a href="/security">Security</a> for the detail.
+  </p>
+
+  <h2>Where it lives</h2>
+  <p>
+    Postgres, hosted by Neon in <code>aws-us-east-2</code>. Authentication is Neon's
+    managed service; the session and user records sit in the same database as
+    everything else.
+  </p>
+
+  <h2>Deletion</h2>
+  <p>
+    Ask and we remove your workspace and everything in it. Captured content, if you
+    enabled it, also expires on the TTL you configure without you asking.
+  </p>
+
+  <h2>Contact</h2>
+  <p>
+    <a href="mailto:security@valuemaxx.com">security@valuemaxx.com</a>.
+  </p>
+</main>
+</body>
+</html>

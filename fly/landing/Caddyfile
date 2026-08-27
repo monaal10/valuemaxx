@@ -10,6 +10,11 @@
 	root * /srv
 	encode zstd gzip
 
+	# Extensionless URLs for the document pages: /privacy serves privacy.html.
+	# Without this the footer links 404, which on a page carrying a Privacy and a
+	# Terms link is not merely a broken link.
+	try_files {path} {path}.html
+
 	file_server {
 		precompressed br zstd gzip
 	}

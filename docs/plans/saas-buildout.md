@@ -211,6 +211,22 @@ Plus, on the landing image: it shipped unstyled (a Caddy rewrite broke relative
 paths), its hero canvas never ran (CSP blocked the inline module), and the canvas
 was stretched (fixed height, fluid width).
 
+## Legal pages
+
+`/privacy`, `/terms` and `/security` were linked from the footer and all three
+404'd — on a page carrying a Privacy and a Terms link that is more than a broken
+link.
+
+- **Security** is complete and factual: it describes what the code does today.
+- **Privacy** is factually accurate about what is collected and where it lives, and
+  carries a visible banner saying counsel has not reviewed the commitments a
+  privacy policy has to make (retention, lawful basis, subprocessors, rights,
+  transfer mechanism).
+- **Terms** is deliberately NOT drafted. It is a contract, and its substance —
+  pricing, service levels, liability, termination, governing law — is a set of
+  commercial decisions nobody has made. The page says so plainly and points at
+  sales rather than inventing terms someone might ship.
+
 ## Left for the human
 
 Only credentials:
@@ -227,5 +243,8 @@ Only credentials:
   customer credentials with a default). Generate with
   `python -c "from valuemaxx.auth.secrets import generate_master_key as g; print(g())"`
 - a domain pointed at Fly
+- **counsel review of `/privacy`, and a real `/terms`** — the page is honest about
+  being a placeholder, but it cannot stay one past launch
+- `https://docs.valuemaxx.com` is linked from the landing nav and does not exist yet
 
 Everything else should be committed and runnable before those exist.

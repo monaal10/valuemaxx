@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Security — valuemaxx</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Newsreader:ital,opsz,wght@0,6..72,300..600;1,6..72,300..500&display=swap" />
+<link rel="stylesheet" href="./_page.css" />
+</head>
+<body>
+<main class="doc">
+  <a class="doc-back" href="/">← valuemaxx</a>
+  <h1>Security</h1>
+  <p class="updated">How the system actually handles your data</p>
+
+  <p>
+    Everything below describes what the code does today, not what we intend. Where a
+    protection is partial, it says so.
+  </p>
+
+  <h2>Your provider keys</h2>
+  <p>
+    Keys you send on a proxied request are <strong>never stored</strong>. They pass
+    through the gateway to your provider untouched, in the same request you wrote.
+  </p>
+  <p>
+    Keys you save in Settings — used only to run candidate models on your behalf —
+    are encrypted with AES-256-GCM under a master key held outside the database, so
+    a database dump on its own decrypts nothing. A fresh nonce per key means two
+    customers storing the same key do not produce matching rows. No read API returns
+    key material; the console shows a last-four. You can remove one at any time.
+  </p>
+
+  <h2>Ingest keys</h2>
+  <p>
+    Stored as a SHA-256 hash. The key is shown once, at the moment it is issued, and
+    cannot be recovered afterwards — losing it means issuing a new one. Revocation
+    takes effect on the next request; there is no grace period.
+  </p>
+
+  <h2>Prompt and response content</h2>
+  <p>
+    Off by default. Nothing you send or receive is retained unless you set
+    <code>x-vmx-capture-content: true</code> on the traffic you want available for
+    replay and evaluation, and it is retained with a configurable TTL and an erasure
+    path. Cost and token counts do not require content.
+  </p>
+
+  <h2>Tenant isolation</h2>
+  <p>
+    Every stored row carries a tenant id, and every query is scoped through a single
+    chokepoint that appends the tenant predicate — a static check proves no read or
+    write path omits it. The tenant is resolved from the credential on the request
+    and overrides anything the request body claims, so a caller can only ever act on
+    its own account.
+  </p>
+
+  <h2>The gateway</h2>
+  <p>
+    Observe-only by default. It never changes the request your application wrote:
+    every <code>x-vmx-*</code> header is stripped before forwarding, and the provider
+    sees exactly what you sent. A failure in our own capture logic falls back to a
+    plain proxy — losing telemetry, never your request. Configuration changes are
+    applied only where you have explicitly authorised a deployment for a specific
+    call site, on a fixed 1% → 5% → 25% → 100% ramp with an immediate escape hatch.
+  </p>
+
+  <h2>Reporting something</h2>
+  <p>
+    Email <a href="mailto:security@valuemaxx.com">security@valuemaxx.com</a>. Please
+    do not open a public issue. If you believe you have found a way to read another
+    customer's data or spend their provider credit, say so in the subject line and we
+    will treat it accordingly.
+  </p>
+</main>
+</body>
+</html>
