@@ -59,7 +59,6 @@ def test_continuous_optimization_policy_tick_and_full_status_round_trip(
             "call_site_id": "agent.form",
             "incumbent_model": "deepseek-v4-pro",
             "provider_key_refs": [{"provider": "deepseek", "secret_ref": "DEEPSEEK_API_KEY"}],
-            "updated_at": "2026-08-27T00:00:00Z",
             "minimum_new_calls": 20,
             "cooldown_hours": 168,
             "max_latency_factor": "1.05",

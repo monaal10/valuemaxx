@@ -993,7 +993,6 @@ document.getElementById("auto-run").addEventListener("click", async () => {
     call_site_id: callSite,
     incumbent_model: incumbent,
     provider_key_refs: providerKeyRefs,
-    updated_at: new Date().toISOString(),
     enabled: true,
     mode: "approve",
     minimum_new_calls: minimumNewCalls,

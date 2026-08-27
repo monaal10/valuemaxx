@@ -6,6 +6,16 @@ always ship the same version (see [RELEASING.md](./RELEASING.md)).
 
 ## Unreleased
 
+## [0.6.1] — 2026-08-27
+
+### Fixed
+
+- Continuous policy timestamps are now assigned by the injected server clock rather
+  than accepted from a client. A future client timestamp could otherwise make every
+  scheduled check look like a fresh policy change and bypass the experiment cooldown.
+- Scheduled maintenance waits for its configured interval after process startup,
+  avoiding a burst of paid provider calls during routine restarts or rolling deploys.
+
 ## [0.6.0] — 2026-08-27
 
 ### Added

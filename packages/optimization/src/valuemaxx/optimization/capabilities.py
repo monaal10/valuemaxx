@@ -159,7 +159,6 @@ class ConfigureContinuousOptimizationInput(BaseModel):
     call_site_id: str = Field(min_length=1)
     incumbent_model: str = Field(min_length=1)
     provider_key_refs: tuple[ProviderSecretRefInput, ...]
-    updated_at: datetime
     enabled: bool = True
     mode: ApplicationMode = ApplicationMode.APPROVE
     minimum_new_calls: int = Field(default=20, gt=0)
@@ -337,6 +336,7 @@ def register(registry: Registry) -> None:
         request: ConfigureContinuousOptimizationInput,
     ) -> ConfigureContinuousOptimizationOutput:
         tenant = _tenant(request.tenant_id)
+        service = holder.require()
         policy = OptimizationControlPolicy(
             tenant_id=tenant,
             id=f"continuous:{request.call_site_id}",
@@ -354,9 +354,9 @@ def register(registry: Registry) -> None:
             max_candidates=request.max_candidates,
             performance_regression_factor=request.performance_regression_factor,
             criterion=request.criterion,
-            updated_at=request.updated_at,
+            updated_at=service.control_time(),
         )
-        holder.require().save_control_policy(tenant_id=tenant, policy=policy)
+        service.save_control_policy(tenant_id=tenant, policy=policy)
         return ConfigureContinuousOptimizationOutput(policy=policy)
 
     def run_continuous_handler(
@@ -534,7 +534,6 @@ def register(registry: Registry) -> None:
                     provider_key_refs=(
                         ProviderSecretRefInput(provider="deepseek", secret_ref="DEEPSEEK_API_KEY"),
                     ),
-                    updated_at=datetime(2026, 8, 27),
                 ),
             ),
         )

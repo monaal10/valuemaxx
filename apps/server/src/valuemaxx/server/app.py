@@ -255,6 +255,10 @@ async def _continuous_optimization_loop(
 ) -> None:
     """Continuously check policies; the coordinator itself decides whether to spend."""
     while True:
+        # Do not stampede paid provider calls on every process restart. A configured
+        # policy gets an explicit first run from onboarding; scheduled maintenance
+        # begins after the normal check interval.
+        await sleep(interval_seconds)
         for tenant_id in tenant_ids:
             try:
                 policies = await run_sync(
@@ -271,7 +275,6 @@ async def _continuous_optimization_loop(
                         )
             except Exception:  # the next tenant/check must survive one broken policy/store
                 _LOG.exception("continuous optimization check failed for tenant %s", tenant_id)
-        await sleep(interval_seconds)
 
 
 def _pricebook_revisions(pricebook: PriceBook) -> tuple[str, str]:

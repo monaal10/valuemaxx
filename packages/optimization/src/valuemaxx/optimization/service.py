@@ -161,6 +161,12 @@ class OptimizationService:
         self.policies.upsert(tenant_id, policy)
         return policy
 
+    def control_time(self) -> datetime:
+        """Return the injected control-plane clock for server-owned policy timestamps."""
+        if self.clock is None:
+            raise RuntimeError("continuous optimization clock is not configured")
+        return self.clock()
+
     def get_control_policy(
         self, *, tenant_id: TenantId, call_site_id: str
     ) -> OptimizationControlPolicy | None:

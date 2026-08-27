@@ -29,6 +29,7 @@ from valuemaxx.optimization.capabilities import (
     AuthorizeDeploymentInput,
     AuthorizeDeploymentOutput,
     ConfigureContinuousOptimizationInput,
+    ConfigureContinuousOptimizationOutput,
     GetActiveDeploymentInput,
     GetActiveDeploymentOutput,
     GetContinuousOptimizationStatusInput,
@@ -205,17 +206,20 @@ def test_continuous_capabilities_configure_tick_and_return_complete_status() -> 
     configure = next(
         spec.handler for spec in registry.all() if spec.name == "configure_continuous_optimization"
     )
-    configure(
-        ConfigureContinuousOptimizationInput(
-            tenant_id=str(TENANT),
-            call_site_id="agent.form",
-            incumbent_model="deepseek-v4-pro",
-            provider_key_refs=(
-                ProviderSecretRefInput(provider="deepseek", secret_ref="DEEPSEEK_API_KEY"),
-            ),
-            updated_at=datetime(2026, 8, 27, tzinfo=UTC),
-        )
+    configured = cast(
+        "ConfigureContinuousOptimizationOutput",
+        configure(
+            ConfigureContinuousOptimizationInput(
+                tenant_id=str(TENANT),
+                call_site_id="agent.form",
+                incumbent_model="deepseek-v4-pro",
+                provider_key_refs=(
+                    ProviderSecretRefInput(provider="deepseek", secret_ref="DEEPSEEK_API_KEY"),
+                ),
+            )
+        ),
     )
+    assert configured.policy.updated_at == datetime(2026, 8, 27, tzinfo=UTC)
     run = next(
         spec.handler for spec in registry.all() if spec.name == "run_continuous_optimization"
     )
