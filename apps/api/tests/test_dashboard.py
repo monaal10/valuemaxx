@@ -107,11 +107,68 @@ def test_dashboard_offers_an_eval_model_picker() -> None:
     assert 'id="ev-candidate"' in body
 
 
-def test_eval_key_field_is_a_password_input_and_never_echoed() -> None:
-    """The candidate key is a secret: masked on entry, never rendered back."""
+def test_dashboard_offers_automatic_optimization_with_a_percent_latency_budget() -> None:
+    """The primary UI should search candidates and translate 5% into 1.05.
+
+    The capability speaks in factors because that keeps the comparison exact. People
+    speak in percentages, so the dashboard owns the presentation conversion and must
+    send the factor to the same public automatic-eval capability.
+    """
     body = get(_client(), "/").text
-    assert 'id="ev-key" type="password"' in body
-    # The page must not contain any pre-filled key value.
+
+    assert "run_automatic_eval_funnel" in body
+    assert 'id="auto-latency-budget"' in body
+    assert 'value="5"' in body
+    assert "1 + latencyBudgetPct / 100" in body
+    assert "max_latency_factor" in body
+
+
+def test_dashboard_automatic_eval_accepts_each_supported_provider_reference() -> None:
+    """Onboarding exposes env refs, not plaintext provider keys."""
+    body = get(_client(), "/").text
+
+    assert 'data-provider="anthropic"' in body
+    assert 'data-provider="openai"' in body
+    assert 'data-provider="deepseek"' in body
+    assert "provider_secret_refs" in body
+    assert "environment variable" in body.lower()
+
+
+def test_dashboard_polls_the_eval_job_and_renders_decision_evidence() -> None:
+    """A queued job is not a result; the page must bring the decision back."""
+    body = get(_client(), "/").text
+
+    assert "/jobs/" in body
+    assert "get_recommendation" in body
+    assert 'id="auto-result"' in body
+    for field in (
+        "candidate_model",
+        "parity_ci95",
+        "latency_constraint_met",
+        "experiment_cost_usd",
+        "experiment_cost_breakdown",
+    ):
+        assert field in body
+
+
+def test_dashboard_names_p50_as_median_without_weakening_the_p95_gate() -> None:
+    """Users get the familiar median plus the tail statistic that gates a switch."""
+    body = get(_client(), "/").text
+
+    assert "Median (p50)" in body
+    assert "Tail (p95)" in body
+    assert "candidate_latency_p50_ms" in body
+    assert "incumbent_latency_p50_ms" in body
+    assert "candidate_latency_p95_ms" in body
+    assert "incumbent_latency_p95_ms" in body
+
+
+def test_eval_form_accepts_a_secret_reference_not_a_plaintext_key() -> None:
+    """The server resolves an env var name; the browser must not ask for a secret."""
+    body = get(_client(), "/").text
+
+    assert "key environment variable" in body
+    assert 'id="ev-key" type="text"' in body
     assert "sk-ant-" not in body
 
 

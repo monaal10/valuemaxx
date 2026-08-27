@@ -155,6 +155,71 @@ _PAGE = """<!doctype html>
     cursor: pointer;
   }
   .picker button:disabled { opacity: 0.5; cursor: default; }
+  .optimizer {
+    border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
+    background:
+      radial-gradient(circle at 92% 0%, color-mix(in srgb, var(--accent) 10%, transparent),
+        transparent 38%), var(--card);
+  }
+  .optimizer h2 { color: var(--accent); }
+  .optimizer-intro { max-width: 720px; margin: 0 0 18px; }
+  .steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .step {
+    padding: 14px; border: 1px solid var(--line); border-radius: 9px;
+    background: color-mix(in srgb, var(--bg) 86%, transparent);
+  }
+  .step-title { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .step-number {
+    width: 22px; height: 22px; display: inline-grid; place-items: center;
+    border-radius: 50%; color: var(--accent); border: 1px solid currentColor;
+    font: 600 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .step-title b { font-size: 13px; }
+  .field { display: flex; flex-direction: column; gap: 5px; color: var(--muted);
+    font-size: 12px; }
+  .field input, .field select {
+    width: 100%; padding: 8px 9px; border: 1px solid var(--line); border-radius: 7px;
+    background: var(--bg); color: var(--fg); font: inherit; font-size: 13px;
+  }
+  .inline-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .provider-list { display: grid; gap: 7px; }
+  .provider-card {
+    display: grid; grid-template-columns: auto 88px 1fr; align-items: center; gap: 8px;
+    color: var(--muted); font-size: 12px;
+  }
+  .provider-card b { color: var(--fg); font-size: 12px; }
+  .provider-card input[type="text"] {
+    min-width: 0; padding: 6px 7px; border: 1px solid var(--line); border-radius: 6px;
+    background: var(--bg); color: var(--fg); font: 12px ui-monospace, SFMono-Regular,
+      Menlo, monospace;
+  }
+  .run-row { display: flex; justify-content: space-between; gap: 14px;
+    align-items: center; margin-top: 14px; }
+  .primary {
+    padding: 9px 16px; border: 1px solid var(--accent); border-radius: 7px;
+    background: var(--accent); color: var(--bg); font: 600 13px/1.2 inherit;
+    cursor: pointer; white-space: nowrap;
+  }
+  .primary:disabled { opacity: .55; cursor: default; }
+  .result-card { margin-top: 14px; border: 1px solid var(--line); border-radius: 9px;
+    overflow: hidden; }
+  .result-head { display: flex; justify-content: space-between; gap: 12px;
+    align-items: start; padding: 14px; border-bottom: 1px solid var(--line); }
+  .result-head h3 { margin: 0 0 3px; font-size: 15px; }
+  .result-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .result-metric { padding: 12px 14px; border-right: 1px solid var(--line); }
+  .result-metric:last-child { border-right: 0; }
+  .result-metric span { display: block; color: var(--muted); font-size: 11px; }
+  .result-metric b { display: block; margin-top: 3px; font-size: 14px;
+    font-variant-numeric: tabular-nums; }
+  .comparison { padding: 12px 14px; border-top: 1px solid var(--line); }
+  .comparison table th, .comparison table td { padding-left: 0; padding-right: 12px; }
+  @media (max-width: 720px) {
+    .steps, .result-grid { grid-template-columns: 1fr; }
+    .result-metric { border-right: 0; border-bottom: 1px solid var(--line); }
+    .provider-card { grid-template-columns: auto 72px 1fr; }
+    .run-row { align-items: stretch; flex-direction: column; }
+  }
 </style>
 </head>
 <body>
@@ -214,14 +279,87 @@ _PAGE = """<!doctype html>
   </section>
   <section><h2>SPEND BY MODEL</h2><div id="by-model">loading&hellip;</div></section>
   <section><h2>SPEND BY AGENT</h2><div id="by-agent">loading&hellip;</div></section>
+  <section class="optimizer">
+    <h2>AUTOMATIC MODEL OPTIMIZER</h2>
+    <div class="body">
+      <p class="sub optimizer-intro">
+        Valuemaxx finds models cheaper than the one you run, replays your real workload,
+        and recommends only a candidate that holds quality while staying inside your
+        speed budget. It never changes production for you.
+      </p>
+      <div class="steps">
+        <div class="step">
+          <div class="step-title"><span class="step-number">1</span><b>Choose the workload</b></div>
+          <label class="field">current model <select id="auto-incumbent"></select></label>
+          <label class="field" style="margin-top:8px">call site (optional)
+            <input id="auto-call-site" type="text" placeholder="e.g. agent.form" />
+          </label>
+        </div>
+        <div class="step">
+          <div class="step-title"><span class="step-number">2</span><b>Set your guardrails</b></div>
+          <div class="inline-fields">
+            <label class="field">maximum p95 slowdown (%)
+              <input id="auto-latency-budget" type="number" min="0" step="1" value="5" />
+            </label>
+            <label class="field">models to test
+              <select id="auto-max-candidates">
+                <option value="1">1 model</option>
+                <option value="2">2 models</option>
+                <option value="3" selected>3 models</option>
+              </select>
+            </label>
+          </div>
+          <p class="sub" style="margin:9px 0 0">
+            We show median latency too, but enforce this limit at p95 so rare slow calls
+            cannot hide behind a fast average.
+          </p>
+        </div>
+        <div class="step">
+          <div class="step-title"><span class="step-number">3</span>
+            <b>Enable model providers</b></div>
+          <p class="sub" style="margin:0 0 9px">
+            Select keys already available to the Valuemaxx server. Enter an environment
+            variable name, never the secret itself.
+          </p>
+          <div class="provider-list">
+            <label class="provider-card"><input class="provider-toggle" data-provider="deepseek"
+              type="checkbox" /><b>DeepSeek</b><input class="provider-ref" type="text"
+              value="DEEPSEEK_API_KEY" aria-label="DeepSeek environment variable" /></label>
+            <label class="provider-card"><input class="provider-toggle" data-provider="openai"
+              type="checkbox" /><b>OpenAI</b><input class="provider-ref" type="text"
+              value="OPENAI_API_KEY" aria-label="OpenAI environment variable" /></label>
+            <label class="provider-card"><input class="provider-toggle" data-provider="anthropic"
+              type="checkbox" /><b>Anthropic</b><input class="provider-ref" type="text"
+              value="ANTHROPIC_API_KEY" aria-label="Anthropic environment variable" /></label>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-title"><span class="step-number">4</span><b>Define “good”</b></div>
+          <label class="field">success criterion
+            <input id="auto-criterion" type="text"
+              placeholder="e.g. fills the form correctly without inventing fields" />
+          </label>
+          <p class="sub" style="margin:9px 0 0">
+            Leave blank to test generic parity. A workload-specific criterion makes the
+            recommendation much more useful.
+          </p>
+        </div>
+      </div>
+      <div class="run-row">
+        <div id="auto-status" class="sub">Select at least one configured provider.</div>
+        <button id="auto-run" class="primary" type="button">Find a better model</button>
+      </div>
+      <div id="auto-result"></div>
+    </div>
+  </section>
   <section>
-    <h2>TRY A CHEAPER MODEL</h2>
+    <h2>ADVANCED: TEST ONE MODEL MANUALLY</h2>
     <div class="body">
       <p class="sub" style="margin:0 0 10px">
         Replays your real captured prompts against the candidate and grades the result.
         Say what matters to you and it is graded on that; leave it blank and the run
-        asks the generic question, "does the candidate match the incumbent". Your key is
-        used for the run and never stored with the recommendation.
+        asks the generic question, "does the candidate match the incumbent". Supply the
+        name of a server environment variable; its secret is resolved only for the run.
       </p>
       <div class="picker">
         <label>incumbent <select id="ev-incumbent"></select></label>
@@ -238,7 +376,8 @@ _PAGE = """<!doctype html>
             <option value="openai">openai</option>
           </select>
         </label>
-        <label>your API key <input id="ev-key" type="password" placeholder="sk-..." /></label>
+        <label>key environment variable
+          <input id="ev-key" type="text" placeholder="e.g. ANTHROPIC_API_KEY" /></label>
         <label style="flex:1 1 100%">what matters to you (optional)
           <input id="ev-criterion" type="text"
             placeholder="e.g. the bio should be warm and under 20 words" />
@@ -300,6 +439,19 @@ async function call(name, body) {
   } catch (err) {
     return { __error: String(err) };
   }
+}
+
+async function pollJob(jobId) {
+  for (let attempt = 0; attempt < 300; attempt += 1) {
+    const res = await fetch("/jobs/" + encodeURIComponent(jobId), {
+      headers: { "x-api-key": KEY },
+    });
+    if (!res.ok) return { __error: "HTTP " + res.status };
+    const job = await res.json();
+    if (job.status === "succeeded" || job.status === "failed") return job;
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  return { __error: "Timed out waiting for the experiment" };
 }
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) =>
@@ -469,9 +621,11 @@ async function load() {
   // Populate the incumbent picker from the models actually observed — offering a
   // model the user does not run would be a meaningless comparison.
   const incumbentSel = document.getElementById("ev-incumbent");
-  incumbentSel.innerHTML = models.map((m) =>
+  const modelOptions = models.map((m) =>
     '<option value="' + esc(m) + '">' + esc(m) + "</option>").join("") ||
     '<option value="">(no models observed yet)</option>';
+  incumbentSel.innerHTML = modelOptions;
+  document.getElementById("auto-incumbent").innerHTML = modelOptions;
 
   const el = document.getElementById("evals");
   if (models.length === 0) {
@@ -499,8 +653,8 @@ async function load() {
 }
 
 // --- eval run ---------------------------------------------------------------
-// The key is read from the field and sent with THIS request only; it is never
-// persisted with the recommendation and never rendered back into the page.
+// The browser sends only an environment-variable NAME. The server resolves that
+// secret for the run; neither the secret nor its value is persisted or rendered.
 // --- competing attributions --------------------------------------------------
 // `list_review_queue` is keyed by ONE outcome (no list-wrapping model may exist
 // outside core), so this is a lookup rather than a queue listing. The route
@@ -601,6 +755,172 @@ document.getElementById("att-run").addEventListener("click", async () => {
     "</tbody></table>";
 });
 
+// --- automatic optimizer ---------------------------------------------------
+// p50 IS the median. We label it in the UI instead of creating a duplicate metric,
+// while keeping the user's hard slowdown guardrail on p95 (tail latency).
+function latencyText(value) {
+  if (value === null || value === undefined) return "not measured";
+  const ms = Number(value);
+  return ms >= 1000 ? (ms / 1000).toFixed(2) + "s" : ms.toFixed(0) + "ms";
+}
+
+function latencyChange(candidate, incumbent) {
+  if (candidate === null || candidate === undefined ||
+      incumbent === null || incumbent === undefined || Number(incumbent) === 0) return "";
+  const pct = ((Number(candidate) / Number(incumbent)) - 1) * 100;
+  return " (" + Math.abs(pct).toFixed(1) + "% " + (pct <= 0 ? "faster" : "slower") + ")";
+}
+
+function decisionReason(methodology) {
+  const match = String(methodology || "").match(/(?:^|; )decision=([^;]+)/);
+  return match ? match[1] : "unknown";
+}
+
+function decisionCopy(reason) {
+  const messages = {
+    latency_above_limit: "Tail latency exceeded your limit",
+    latency_unknown: "Latency could not be measured",
+    quality_below_floor: "Quality did not clear the required floor",
+    cost_unknown: "Candidate cost could not be priced",
+    not_cheaper: "The tested candidate was not cheaper",
+  };
+  return messages[reason] || "No candidate cleared every guardrail";
+}
+
+function renderAutomaticResult(rec, discovered) {
+  const el = document.getElementById("auto-result");
+  if (!rec || rec.__error || rec.found !== true) {
+    el.innerHTML = '<div class="result-card"><p class="empty">The experiment completed, ' +
+      "but no recommendation artifact was returned.</p></div>";
+    return;
+  }
+  const candidate = rec.candidate_model || rec.recommended_model || "candidate";
+  const passed = rec.recommended_model !== null && rec.recommended_model !== undefined;
+  const reason = decisionReason(rec.methodology);
+  const estimate = (discovered || []).find((item) => item.model === candidate);
+  const quality = rec.parity_ci95
+    ? (Number(rec.parity_ci95[0]) * 100).toFixed(1) + "%\\u2013" +
+      (Number(rec.parity_ci95[1]) * 100).toFixed(1) + "%"
+    : "not measured";
+  const projected = estimate
+    ? "$" + Number(estimate.candidate_usd).toFixed(4) + " (" +
+      Math.abs(Number(estimate.pct_change)).toFixed(1) + "% " +
+      (Number(estimate.pct_change) <= 0 ? "less" : "more") + ")"
+    : "not available";
+  const budgetPct = rec.max_latency_factor === null || rec.max_latency_factor === undefined
+    ? null : (Number(rec.max_latency_factor) - 1) * 100;
+  const latencyVerdict = rec.latency_constraint_met === true
+    ? '<span class="tag exact">within limit</span>'
+    : rec.latency_constraint_met === false
+      ? '<span class="tag warn">over limit</span>'
+      : '<span class="tag warn">not measurable</span>';
+  const breakdown = Object.entries(rec.experiment_cost_breakdown || {}).map(([model, cost]) =>
+    "<tr><td><code>" + esc(model) + "</code></td><td class='num'>$" + esc(cost) +
+    "</td></tr>").join("");
+
+  el.innerHTML =
+    '<div class="result-card"><div class="result-head"><div><h3>' +
+    (passed ? "Recommend " : "Do not switch to ") + "<code>" + esc(candidate) +
+    "</code></h3><div class='sub'>" +
+    (passed ? "Cleared cost, quality, and speed guardrails." : decisionCopy(reason) + ".") +
+    "</div></div>" + (passed
+      ? '<span class="tag exact">recommend</span>'
+      : '<span class="tag warn">no switch</span>') +
+    '</div><div class="result-grid">' +
+      '<div class="result-metric"><span>Projected traffic cost</span><b>' +
+        esc(projected) + "</b></div>" +
+      '<div class="result-metric"><span>Quality parity, 95% CI</span><b>' +
+        esc(quality) + "</b></div>" +
+      '<div class="result-metric"><span>p95 speed guardrail</span><b>' + latencyVerdict +
+        (budgetPct === null ? "" : " <span>max " + esc(budgetPct.toFixed(1)) +
+          "% slower</span>") + "</b></div>" +
+      '<div class="result-metric"><span>Full candidate replay cost</span><b>' +
+        (rec.experiment_cost_usd === null || rec.experiment_cost_usd === undefined
+          ? "not measured" : "$" + esc(rec.experiment_cost_usd)) + "</b></div>" +
+    '</div><div class="comparison"><table><thead><tr><th>Latency</th><th>Current · ' +
+      esc(rec.incumbent_model) + "</th><th>Candidate · " + esc(candidate) +
+      "</th></tr></thead><tbody>" +
+      "<tr><td><b>Median (p50)</b></td><td>" + latencyText(rec.incumbent_latency_p50_ms) +
+        "</td><td>" + latencyText(rec.candidate_latency_p50_ms) +
+        esc(latencyChange(rec.candidate_latency_p50_ms, rec.incumbent_latency_p50_ms)) +
+        "</td></tr>" +
+      "<tr><td><b>Tail (p95)</b></td><td>" + latencyText(rec.incumbent_latency_p95_ms) +
+        "</td><td>" + latencyText(rec.candidate_latency_p95_ms) +
+        esc(latencyChange(rec.candidate_latency_p95_ms, rec.incumbent_latency_p95_ms)) +
+        "</td></tr>" +
+      "<tr><td><b>Extreme tail (p99)</b></td><td>" +
+        latencyText(rec.incumbent_latency_p99_ms) + "</td><td>" +
+        latencyText(rec.candidate_latency_p99_ms) +
+        esc(latencyChange(rec.candidate_latency_p99_ms, rec.incumbent_latency_p99_ms)) +
+        "</td></tr></tbody></table></div>" +
+    (breakdown ? '<div class="comparison"><span class="sub">Experiment spend by model</span>' +
+      "<table><tbody>" + breakdown + "</tbody></table></div>" : "") +
+    '<div class="note">Confidence: ' + esc(rec.grade) + " from " +
+      esc(rec.label_source) + ". " + esc(rec.experiment_cost_note || "") +
+      " Recommendations are evidence; Valuemaxx never changes production " +
+      "automatically.</div></div>";
+}
+
+document.getElementById("auto-run").addEventListener("click", async () => {
+  const btn = document.getElementById("auto-run");
+  const status = document.getElementById("auto-status");
+  const incumbent = document.getElementById("auto-incumbent").value;
+  const latencyBudgetPct = Number(document.getElementById("auto-latency-budget").value);
+  const maxCandidates = Number(document.getElementById("auto-max-candidates").value);
+  const providerSecretRefs = {};
+  document.querySelectorAll(".provider-toggle:checked").forEach((toggle) => {
+    const ref = toggle.closest(".provider-card").querySelector(".provider-ref").value.trim();
+    if (ref) providerSecretRefs[toggle.dataset.provider] = ref;
+  });
+
+  if (!incumbent) { status.textContent = "Capture traffic before starting an experiment."; return; }
+  if (!Number.isFinite(latencyBudgetPct) || latencyBudgetPct < 0) {
+    status.textContent = "Enter a non-negative latency budget."; return;
+  }
+  if (Object.keys(providerSecretRefs).length === 0) {
+    status.textContent = "Select at least one configured provider."; return;
+  }
+
+  btn.disabled = true;
+  document.getElementById("auto-result").innerHTML = "";
+  status.textContent = "Finding cheaper candidates on your observed token mix…";
+  const callSite = document.getElementById("auto-call-site").value.trim();
+  const discovered = await call("discover_switch_candidates", {
+    incumbent_model: incumbent,
+    call_site_id: callSite || null,
+    limit: Math.max(maxCandidates * 4, maxCandidates),
+  });
+  status.textContent = "Replaying your workload and measuring quality, cost, and latency…";
+  const submitted = await call("run_automatic_eval_funnel", {
+    incumbent_model: incumbent,
+    provider_secret_refs: providerSecretRefs,
+    label_source: "outcome_label",
+    call_site_id: callSite || null,
+    criterion: document.getElementById("auto-criterion").value.trim(),
+    max_latency_factor: 1 + latencyBudgetPct / 100,
+    max_candidates: maxCandidates,
+  });
+  if (submitted.__error || !submitted.job_id) {
+    status.innerHTML = '<span class="bad">Could not start the experiment: ' +
+      esc(submitted.__error || "no job id") + "</span>";
+    btn.disabled = false;
+    return;
+  }
+
+  status.textContent = "Experiment running — this can take a few minutes…";
+  const job = await pollJob(submitted.job_id);
+  if (job.__error || job.status === "failed") {
+    status.innerHTML = '<span class="bad">Experiment failed: ' +
+      esc(job.__error || job.error || "unknown error") + "</span>";
+    btn.disabled = false;
+    return;
+  }
+  const rec = await call("get_recommendation", { incumbent_model: incumbent });
+  renderAutomaticResult(rec, discovered.candidates || []);
+  status.innerHTML = '<span class="ok">Experiment complete</span> — result shown below.';
+  btn.disabled = false;
+});
+
 document.getElementById("ev-run").addEventListener("click", async () => {
   const btn = document.getElementById("ev-run");
   const status = document.getElementById("ev-status");
@@ -611,7 +931,7 @@ document.getElementById("ev-run").addEventListener("click", async () => {
   const criterion = document.getElementById("ev-criterion").value;
 
   if (!incumbent) { status.textContent = "No incumbent model observed yet."; return; }
-  if (!key) { status.textContent = "Enter your API key for the candidate provider."; return; }
+  if (!key) { status.textContent = "Enter the provider key's environment variable."; return; }
 
   btn.disabled = true;
   status.textContent = "Submitting eval run…";

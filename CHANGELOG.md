@@ -6,6 +6,18 @@ always ship the same version (see [RELEASING.md](./RELEASING.md)).
 
 ## Unreleased
 
+### Added
+
+- The local dashboard now includes a guided automatic model optimizer: choose a
+  workload, express the p95 slowdown budget as a percentage, enable provider secret
+  references, and receive a polled pass/no-switch result with projected cost, quality
+  CI, experiment spend, and incumbent-versus-candidate median/p95/p99 latency.
+
+### Fixed
+
+- Dashboard eval forms now request environment-variable references instead of
+  misleading users into pasting plaintext provider keys.
+
 ## [0.5.1] — 2026-08-27
 
 ### Fixed
