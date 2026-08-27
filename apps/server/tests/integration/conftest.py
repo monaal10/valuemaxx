@@ -58,13 +58,16 @@ def _start_postgres():  # noqa: ANN202 — a testcontainers container, untyped u
     )
 
     last: Exception | None = None
-    for attempt in range(3):
+    # Five attempts with a widening gap. Three was enough for an idle daemon and not
+    # for a busy one — running the suite straight after a few image builds still
+    # lost the race, which is precisely what CI does.
+    for attempt in range(5):
         container = PostgresContainer("postgres:16", driver="asyncpg")
         try:
             container.start()
         except Exception as exc:
             last = exc
-            time.sleep(1.5 * (attempt + 1))
+            time.sleep(2.0 * (attempt + 1))
             continue
         return container
     assert last is not None
