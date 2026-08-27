@@ -1092,3 +1092,229 @@ def test_another_tenants_runs_are_never_reachable_through_an_entity() -> None:
     )
 
     assert result.cells[0].numerator_value == Decimal("2.00")
+
+
+# ---- call_site -----------------------------------------------------------------------
+#
+# The dimension the optimization loop is organised around. A call site is one stable
+# agent-and-prompt workload, and it is the unit a policy configures, an experiment
+# ramps and a deployment is authorised for — so "what does this call site cost per
+# outcome" is the question the workload screen exists to answer.
+
+
+def _cost_at_site(run: str, *, usd: str, call_site_id: str | None) -> CostEvent:
+    return _cost(run, usd=usd).model_copy(update={"call_site_id": call_site_id})
+
+
+def _plan_by_call_site():  # noqa: ANN202 — QueryPlan, inferred
+    from valuemaxx.core import MetricDefinition
+
+    return compile_plan(
+        MetricDefinition(
+            name="cost_by_call_site",
+            numerator="total_cost_usd",
+            denominator="verified_outcome_count",
+            filters={},
+            group_by=("call_site_id",),
+        )
+    )
+
+
+def test_group_by_call_site_splits_cost_per_workload() -> None:
+    executor, costs, _outcomes, _runs = _executor()
+    costs.upsert(_TENANT, _cost_at_site("run-1", usd="6.00", call_site_id="cs_triage"))
+    costs.upsert(_TENANT, _cost_at_site("run-2", usd="4.00", call_site_id="cs_reply"))
+
+    result = executor.run(_TENANT, _plan_by_call_site(), _WINDOW, ())
+
+    by_site = {dict(cell.group_key)["call_site_id"]: cell for cell in result.cells}
+    assert set(by_site) == {"cs_triage", "cs_reply"}
+    assert by_site["cs_triage"].numerator_value == Decimal("6.00")
+    assert by_site["cs_reply"].numerator_value == Decimal("4.00")
+
+
+def test_spend_with_no_call_site_is_surfaced_rather_than_dropped() -> None:
+    """Most traffic carries no call site until someone declares one, and that spend
+    is exactly what a workload screen is for: it is the pool of work not yet under
+    optimization. Dropping it would make the page look complete while hiding the
+    part with the most left to win."""
+    executor, costs, _outcomes, _runs = _executor()
+    costs.upsert(_TENANT, _cost_at_site("run-1", usd="6.00", call_site_id="cs_triage"))
+    costs.upsert(_TENANT, _cost_at_site("run-2", usd="4.00", call_site_id=None))
+
+    result = executor.run(_TENANT, _plan_by_call_site(), _WINDOW, ())
+
+    by_site = {dict(cell.group_key)["call_site_id"]: cell for cell in result.cells}
+    assert by_site["unassigned"].numerator_value == Decimal("4.00")
+
+
+def test_call_site_is_a_grammar_dimension() -> None:
+    from valuemaxx.metrics.grammar import ALLOWED_DIMENSIONS
+
+    assert "call_site_id" in ALLOWED_DIMENSIONS
+
+
+# ---- time buckets --------------------------------------------------------------------
+#
+# Every trend line depends on these, and there is one trap that makes a naive
+# implementation quietly wrong.
+#
+# Cost-per-outcome is a UNIT cost: the spend on the runs that succeeded, over the
+# number that succeeded. An outcome routinely lands days after the run that earned
+# it — that lag is the reason this product exists. So if cost buckets by the cost
+# event's own time and outcomes bucket by theirs, a run on Monday whose deal closes
+# on Thursday produces two wrong cells: Monday with spend and no outcome (an
+# infinite unit cost, or a null), and Thursday with an outcome and no spend (a free
+# one). Both are worse than not drawing the line.
+#
+# So an outcome is bucketed by the time of the RUN it bound to. The unit cost then
+# lands in the period the work happened, which is the period a reader is deciding
+# about.
+
+from datetime import timedelta  # noqa: E402
+
+
+def _cost_at(run: str, *, usd: str, when: datetime) -> CostEvent:
+    return _cost(run, usd=usd).model_copy(update={"occurred_at": when})
+
+
+def _confirmed_outcome(run: str, *, when: datetime) -> OutcomeEvent:
+    return _outcome(
+        signal_class=SignalClass.OUTCOME_CONFIRMED, tier=BindingTier.EXACT, run=run
+    ).model_copy(update={"occurred_at": when})
+
+
+def _plan_by_day():  # noqa: ANN202 — QueryPlan, inferred
+    from valuemaxx.core import MetricDefinition
+
+    return compile_plan(
+        MetricDefinition(
+            name="cost_per_outcome_by_day",
+            numerator="total_cost_usd",
+            denominator="verified_outcome_count",
+            filters={},
+            group_by=("day",),
+        )
+    )
+
+
+_MONDAY = datetime(2026, 6, 1, 9, 30, tzinfo=UTC)
+
+
+def test_cost_buckets_into_the_day_it_was_spent() -> None:
+    executor, costs, _outcomes, _runs = _executor()
+    costs.upsert(_TENANT, _cost_at("run-1", usd="6.00", when=_MONDAY))
+    costs.upsert(_TENANT, _cost_at("run-2", usd="4.00", when=_MONDAY + timedelta(days=1)))
+
+    result = executor.run(_TENANT, _plan_by_day(), _WINDOW, ())
+
+    by_day = {dict(cell.group_key)["day"]: cell for cell in result.cells}
+    assert set(by_day) == {"2026-06-01", "2026-06-02"}
+    assert by_day["2026-06-01"].numerator_value == Decimal("6.00")
+
+
+def test_a_late_outcome_is_counted_in_the_day_its_work_happened() -> None:
+    """The trap. A run on Monday whose outcome lands on Thursday must produce ONE
+    cell — Monday, with both the spend and the outcome. Bucketing the outcome by
+    its own timestamp would give Monday an infinite unit cost and Thursday a free
+    one, and both numbers would be believed."""
+    executor, costs, _outcomes, _runs = _executor()
+    costs.upsert(_TENANT, _cost_at("run-1", usd="6.00", when=_MONDAY))
+    late = _confirmed_outcome("run-1", when=_MONDAY + timedelta(days=3))
+
+    result = executor.run(_TENANT, _plan_by_day(), _WINDOW, [late])
+
+    by_day = {dict(cell.group_key)["day"]: cell for cell in result.cells}
+    assert set(by_day) == {"2026-06-01"}
+    assert by_day["2026-06-01"].denominator_value == 1
+    assert by_day["2026-06-01"].value == Decimal("6.00")
+
+
+def test_an_outcome_whose_run_is_outside_the_window_uses_its_own_day() -> None:
+    """The honest degrade. With no cost event to anchor it, the outcome's own time
+    is the only thing we know — better a cell in roughly the right place than the
+    event vanishing from every bucket."""
+    executor, _costs, _outcomes, _runs = _executor()
+    orphan = _confirmed_outcome("run-elsewhere", when=_MONDAY)
+
+    result = executor.run(_TENANT, _plan_by_day(), _WINDOW, [orphan])
+
+    assert {dict(cell.group_key)["day"] for cell in result.cells} == {"2026-06-01"}
+
+
+def test_weeks_start_on_monday() -> None:
+    """ISO weeks. A week that starts on Sunday shifts every point by a day against
+    every other tool the reader has open."""
+    executor, costs, _outcomes, _runs = _executor()
+    from valuemaxx.core import MetricDefinition
+
+    # Monday 1 June 2026 and the Sunday after it are the same ISO week.
+    costs.upsert(_TENANT, _cost_at("run-1", usd="6.00", when=_MONDAY))
+    costs.upsert(_TENANT, _cost_at("run-2", usd="4.00", when=_MONDAY + timedelta(days=6)))
+    plan = compile_plan(
+        MetricDefinition(
+            name="cost_by_week",
+            numerator="total_cost_usd",
+            denominator="verified_outcome_count",
+            filters={},
+            group_by=("week",),
+        )
+    )
+
+    result = executor.run(_TENANT, plan, _WINDOW, ())
+
+    by_week = {dict(cell.group_key)["week"]: cell for cell in result.cells}
+    assert set(by_week) == {"2026-W23"}
+    assert by_week["2026-W23"].numerator_value == Decimal("10.00")
+
+
+def test_months_bucket_by_calendar_month() -> None:
+    executor, costs, _outcomes, _runs = _executor()
+    from valuemaxx.core import MetricDefinition
+
+    costs.upsert(_TENANT, _cost_at("run-1", usd="6.00", when=_MONDAY))
+    costs.upsert(_TENANT, _cost_at("run-2", usd="4.00", when=_MONDAY + timedelta(days=40)))
+    wide = MetricWindow(
+        start=datetime(2026, 6, 1, tzinfo=UTC), end=datetime(2026, 8, 1, tzinfo=UTC)
+    )
+    plan = compile_plan(
+        MetricDefinition(
+            name="cost_by_month",
+            numerator="total_cost_usd",
+            denominator="verified_outcome_count",
+            filters={},
+            group_by=("month",),
+        )
+    )
+
+    result = executor.run(_TENANT, plan, wide, ())
+
+    assert {dict(c.group_key)["month"] for c in result.cells} == {"2026-06", "2026-07"}
+
+
+def test_a_bucket_composes_with_another_dimension() -> None:
+    """A trend line per model is the actual shape of the question."""
+    executor, costs, _outcomes, _runs = _executor()
+    from valuemaxx.core import MetricDefinition
+
+    costs.upsert(
+        _TENANT, _cost_at("run-1", usd="6.00", when=_MONDAY).model_copy(update={"model": "opus"})
+    )
+    costs.upsert(
+        _TENANT, _cost_at("run-2", usd="1.00", when=_MONDAY).model_copy(update={"model": "haiku"})
+    )
+    plan = compile_plan(
+        MetricDefinition(
+            name="cost_by_day_and_model",
+            numerator="total_cost_usd",
+            denominator="verified_outcome_count",
+            filters={},
+            group_by=("day", "model"),
+        )
+    )
+
+    result = executor.run(_TENANT, plan, _WINDOW, ())
+
+    keyed = {(dict(c.group_key)["day"], dict(c.group_key)["model"]): c for c in result.cells}
+    assert keyed[("2026-06-01", "opus")].numerator_value == Decimal("6.00")
+    assert keyed[("2026-06-01", "haiku")].numerator_value == Decimal("1.00")

@@ -28,6 +28,7 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass
 from decimal import Decimal
+from types import MappingProxyType
 from typing import TYPE_CHECKING
 
 from valuemaxx.core import BindingTier, RollupConfidence, SignalClass
@@ -66,9 +67,53 @@ _UNKNOWN_AGENT = "unknown"
 # parity guard test asserts no dimension the DSL accepts is silently dropped by the
 # executor (ratchet §5a).
 _COST_DIMENSIONS: frozenset[Dimension] = frozenset(
-    {Dimension.PROVIDER, Dimension.MODEL, Dimension.AGENT_NAME, Dimension.TENANT}
+    {
+        Dimension.PROVIDER,
+        Dimension.MODEL,
+        Dimension.AGENT_NAME,
+        Dimension.CALL_SITE_ID,
+        Dimension.TENANT,
+    }
 )
 _OUTCOME_DIMENSIONS: frozenset[Dimension] = frozenset({Dimension.OUTCOME_NAME})
+
+_UNASSIGNED_CALL_SITE = "unassigned"
+"""The bucket for spend that names no call site — visible, never dropped."""
+
+_TIME_DIMENSIONS: frozenset[Dimension] = frozenset({Dimension.DAY, Dimension.WEEK, Dimension.MONTH})
+"""Buckets that apply to BOTH sides of the join.
+
+They are the one kind of dimension a cost event and an outcome must agree on, and
+the value they agree on is the time of the RUN — see :func:`_bucket_of` and
+:func:`_run_buckets`."""
+
+
+def _bucket_label(dimension: Dimension, moment: datetime) -> str:
+    """The bucket a moment falls in, as a sortable label.
+
+    ISO week, so a week starts on Monday. A week that started on Sunday would shift
+    every point by a day against every other tool the reader has open.
+    """
+    if dimension is Dimension.DAY:
+        return moment.strftime("%Y-%m-%d")
+    if dimension is Dimension.WEEK:
+        year, week, _weekday = moment.isocalendar()
+        return f"{year}-W{week:02d}"
+    return moment.strftime("%Y-%m")
+
+
+def _run_buckets(events: Sequence[CostEvent]) -> dict[RunId, datetime]:
+    """When each run's work happened — its EARLIEST cost event.
+
+    Earliest rather than latest so a run whose attempts straddle midnight lands in
+    the bucket it started in, which is the one a reader would say it belongs to.
+    """
+    starts: dict[RunId, datetime] = {}
+    for event in events:
+        current = starts.get(event.run_id)
+        if current is None or event.occurred_at < current:
+            starts[event.run_id] = event.occurred_at
+    return starts
 
 
 def handled_dimensions() -> frozenset[Dimension]:
@@ -80,7 +125,7 @@ def handled_dimensions() -> frozenset[Dimension]:
     grouped into an ungrouped total) by the executor (ratchet §5a). The conformance
     guard ``test_every_grammar_dimension_is_handled_by_the_executor`` asserts it.
     """
-    return _COST_DIMENSIONS | _OUTCOME_DIMENSIONS
+    return _COST_DIMENSIONS | _OUTCOME_DIMENSIONS | _TIME_DIMENSIONS
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,19 +169,46 @@ def _cost_group_key(
             parts.append((dimension, event.model))
         elif dimension == Dimension.AGENT_NAME:
             parts.append((dimension, agent_by_run.get(event.run_id, _UNKNOWN_AGENT)))
+        elif dimension == Dimension.CALL_SITE_ID:
+            # Most traffic carries no call site until someone declares one, and that
+            # spend is precisely what a workload view is for: the pool of work not
+            # yet under optimization. Bucketing it as `unassigned` keeps it visible;
+            # dropping it would make the page look complete while hiding the part
+            # with the most still to win.
+            parts.append((dimension, event.call_site_id or _UNASSIGNED_CALL_SITE))
         elif dimension == Dimension.TENANT:
             parts.append((dimension, tenant_value))
+        elif dimension in _TIME_DIMENSIONS:
+            parts.append((dimension, _bucket_label(Dimension(dimension), event.occurred_at)))
     return tuple(parts)
 
 
 def _outcome_group_key(
-    outcome: OutcomeEvent, group_by: tuple[str, ...]
+    outcome: OutcomeEvent,
+    group_by: tuple[str, ...],
+    run_starts: Mapping[RunId, datetime] = MappingProxyType({}),
 ) -> tuple[tuple[str, str], ...]:
-    """The group key for an outcome over the plan's outcome-keyed dimensions."""
+    """The group key for an outcome over the plan's outcome-keyed dimensions.
+
+    Time buckets use the time of the RUN this outcome bound to, never the outcome's
+    own timestamp. Cost-per-outcome is a unit cost — the spend on the runs that
+    succeeded, over the number that succeeded — and an outcome routinely lands days
+    after the run that earned it. Bucketing by its own time would split that unit
+    across two periods: one with spend and no outcome, one with an outcome and no
+    spend. Both numbers are wrong and both look plausible.
+
+    An outcome whose run has no cost event in the window falls back to its own time.
+    That is the honest degrade: with nothing to anchor it, its own timestamp is all
+    we know, and a cell in roughly the right place beats vanishing from every bucket.
+    """
     parts: list[tuple[str, str]] = []
     for dimension in group_by:
         if dimension == Dimension.OUTCOME_NAME:
             parts.append((dimension, outcome.name))
+        elif dimension in _TIME_DIMENSIONS:
+            run_id = outcome.binding.run_id
+            anchor = run_starts.get(run_id, outcome.occurred_at) if run_id else outcome.occurred_at
+            parts.append((dimension, _bucket_label(Dimension(dimension), anchor)))
     return tuple(parts)
 
 
@@ -187,7 +259,12 @@ class MetricExecutor:
         ]
         agent_by_run = self._resolve_agents(tenant_id, plan, events)
         tenant_value = str(tenant_id)
-        group_keys = self._group_keys(plan, events, outcomes, agent_by_run, tenant_value)
+        # Derived from the events already in hand — no extra reads — so an outcome
+        # can be bucketed by the time of the run that earned it.
+        run_starts = _run_buckets(events)
+        group_keys = self._group_keys(
+            plan, events, outcomes, agent_by_run, tenant_value, run_starts
+        )
 
         share_by_run = _attribution_shares(plan, outcomes, self._run_repo, tenant_id, aliases)
         overlapping = _outcomes_per_run(plan, outcomes, self._run_repo, tenant_id, aliases)
@@ -206,6 +283,7 @@ class MetricExecutor:
                 aliases,
                 share_by_run,
                 overlapping,
+                run_starts,
             )
             if cell.retracted_excluded_count > 0:
                 requires_reemit = True
@@ -248,6 +326,7 @@ class MetricExecutor:
         outcomes: Sequence[OutcomeEvent],
         agent_by_run: Mapping[RunId, str],
         tenant_value: str,
+        run_starts: Mapping[RunId, datetime],
     ) -> list[tuple[tuple[str, str], ...]]:
         """The ordered, de-duplicated set of group keys present (empty key if ungrouped)."""
         if not plan.group_by:
@@ -260,7 +339,7 @@ class MetricExecutor:
                 seen.add(key)
                 keys.append(key)
         for outcome in outcomes:
-            key = _outcome_group_key(outcome, plan.group_by)
+            key = _outcome_group_key(outcome, plan.group_by, run_starts)
             if key and key not in seen:
                 seen.add(key)
                 keys.append(key)
@@ -278,6 +357,7 @@ class MetricExecutor:
         aliases: Sequence[EntityAlias],
         share_by_run: Mapping[RunId, Decimal],
         overlapping: Mapping[RunId, int],
+        run_starts: Mapping[RunId, datetime],
     ) -> MetricCell:
         cell_events = [
             e
@@ -285,7 +365,9 @@ class MetricExecutor:
             if _matches_key(_cost_group_key(e, plan.group_by, agent_by_run, tenant_value), key)
         ]
         cell_outcomes = [
-            o for o in outcomes if _matches_key(_outcome_group_key(o, plan.group_by), key)
+            o
+            for o in outcomes
+            if _matches_key(_outcome_group_key(o, plan.group_by, run_starts), key)
         ]
         numerator_events = _numerator_events(
             plan, cell_events, cell_outcomes, self._run_repo, tenant_id, aliases

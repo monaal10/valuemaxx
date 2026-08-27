@@ -42,7 +42,23 @@ class Dimension(StrEnum):
     PROVIDER = "provider"
     MODEL = "model"
     AGENT_NAME = "agent_name"
+    CALL_SITE_ID = "call_site_id"
+    """One stable agent-and-prompt workload — the unit the optimization loop is
+    organised around: a policy configures one, an experiment ramps one, a deployment
+    is authorised for one. "What does this call site cost per outcome" is therefore
+    the question a workload view has to be able to ask."""
+
     OUTCOME_NAME = "outcome_name"
+    DAY = "day"
+    WEEK = "week"
+    MONTH = "month"
+    """Time buckets, so a metric can be a trend line rather than one number.
+
+    Separate members rather than one dimension plus a granularity argument: the
+    grammar is a closed allowlist and a membership check, and adding a parameter to
+    it would mean adding an interpreter. Three buckets cover what a cost trend is
+    read at; an hourly one is a member away if capture debugging ever wants it."""
+
     TENANT = "tenant"
 
 
