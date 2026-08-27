@@ -17,11 +17,14 @@ import {
   type CallSiteRow,
   type FrontierEntry,
   type OptimizationStatus,
+  type Recommendation,
   activateKillSwitch,
   activeDeployment,
   costByCallSite,
   optimizationFrontier,
   optimizationStatus,
+  recommendationFor,
+  runOptimizationCheck,
 } from "../lib/api";
 import { Shell } from "../lib/Shell";
 import { StartOptimizing } from "./StartOptimizing";
@@ -75,6 +78,9 @@ export function Workloads(props: {
   const [failed, setFailed] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [stopped, setStopped] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [checkError, setCheckError] = useState<string | null>(null);
+  const [recommendation, setRecommendation] = useState<Recommendation | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -104,9 +110,16 @@ export function Workloads(props: {
       optimizationFrontier(callSiteId),
       activeDeployment(callSiteId),
     ]);
-    setStatus(s.status === "fulfilled" ? s.value : null);
+    const resolved = s.status === "fulfilled" ? s.value : null;
+    setStatus(resolved);
     setFrontier(f.status === "fulfilled" ? f.value.entries : null);
     setDeployment(d.status === "fulfilled" ? d.value : null);
+
+    // A verdict only exists once there is an incumbent to have beaten.
+    const incumbent = resolved?.policy?.incumbent_model;
+    setRecommendation(
+      incumbent ? await recommendationFor(incumbent).catch(() => null) : null,
+    );
   }, []);
 
   useEffect(() => {
@@ -114,6 +127,24 @@ export function Workloads(props: {
     setStopped(false);
     void load(selected);
   }, [selected, load]);
+
+  const check = useCallback(
+    async (callSiteId: string) => {
+      setChecking(true);
+      setCheckError(null);
+      try {
+        await runOptimizationCheck(callSiteId);
+        await load(callSiteId);
+      } catch {
+        // Worth showing, unlike the stop button: a check that failed leaves the
+        // policy exactly as it was, and silence would read as "nothing to change".
+        setCheckError("The check did not finish. Nothing was changed.");
+      } finally {
+        setChecking(false);
+      }
+    },
+    [load],
+  );
 
   const stop = useCallback(
     async (callSiteId: string) => {
@@ -264,6 +295,23 @@ export function Workloads(props: {
               </div>
             )}
 
+            {policy !== null && (
+              <div className="check-row">
+                <button
+                  className="btn"
+                  type="button"
+                  disabled={checking}
+                  onClick={() => void check(selected)}
+                >
+                  {checking ? "Checking…" : "Check now"}
+                </button>
+                <span className="lab">
+                  honours your cooldown · may spend if a test is warranted
+                </span>
+              </div>
+            )}
+
+            {checkError !== null && <div className="banner banner-bad">{checkError}</div>}
           </div>
 
           {policy === null && (
@@ -278,6 +326,69 @@ export function Workloads(props: {
               />
             </>
           )}
+        </section>
+      )}
+
+      {recommendation?.found === true && (
+        <section className="panel">
+          <div className="panel-head">
+            <span className="panel-title">Recommendation</span>
+            <span className="lab">nothing is applied without you</span>
+          </div>
+          <div className="panel-body">
+            <p className="empty-body">
+              <span className="m">{recommendation.candidate_model}</span> instead of{" "}
+              <span className="m">{recommendation.incumbent_model}</span>
+              {recommendation.recommended_model === null && " — not recommended"}.
+            </p>
+            <div className="tiles tiles-tight">
+              <div className="tile">
+                <span
+                  className="lab tip"
+                  data-tip="How the candidate scored against the incumbent on your own captured requests."
+                >
+                  Quality
+                </span>
+                <span className="tile-figure m">{recommendation.grade ?? "—"}</span>
+              </div>
+              <div className="tile">
+                <span
+                  className="lab tip"
+                  data-tip="A confidence interval that crosses the parity floor is not a pass, however good the point estimate looks."
+                >
+                  Parity 95% CI
+                </span>
+                <span className="tile-figure m">
+                  {recommendation.parity_ci95 ? recommendation.parity_ci95.join(" – ") : "—"}
+                </span>
+              </div>
+              <div className="tile">
+                <span className="lab">p95 latency</span>
+                <span
+                  className={`tile-figure m${recommendation.latency_constraint_met === false ? " warn" : ""}`}
+                >
+                  {recommendation.candidate_latency_p95_ms === null
+                    ? "—"
+                    : `${recommendation.candidate_latency_p95_ms}ms`}
+                </span>
+              </div>
+              <div className="tile">
+                <span
+                  className="lab tip"
+                  data-tip="What testing this cost on your own provider account."
+                >
+                  Test spend
+                </span>
+                <span className="tile-figure m num">
+                  {money(recommendation.experiment_cost_usd)}
+                  {recommendation.experiment_cost_complete === false && " +"}
+                </span>
+              </div>
+            </div>
+            {recommendation.methodology !== null && (
+              <p className="empty-note">{recommendation.methodology}</p>
+            )}
+          </div>
         </section>
       )}
 

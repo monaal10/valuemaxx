@@ -423,3 +423,59 @@ export function activateKillSwitch(
 ): Promise<{ readonly deployment_id: string; readonly activated: boolean }> {
   return capability("activate_optimization_kill_switch", { call_site_id: callSiteId });
 }
+
+/** Run the optimization check for one call site now.
+ *
+ * `force` is deliberately not exposed. The policy's cooldown and evidence
+ * threshold exist to stop unnecessary paid experiments, and a button that
+ * bypassed them would spend the customer's provider budget on a whim. Without
+ * force the check honours both and will often conclude "not enough new evidence"
+ * — which is a result, and the one the Checks table is there to show. */
+export async function runOptimizationCheck(callSiteId: string): Promise<void> {
+  const { job_id } = await capability<{ job_id: string }>("run_continuous_optimization", {
+    call_site_id: callSiteId,
+    force: false,
+  });
+  await awaitJob(job_id);
+}
+
+/** Wait for a background job to finish.
+ *
+ * `run_continuous_optimization` is projected as an async job: it answers 202 with a
+ * job id, not a result. Treating that 202 as "done" made the button report success
+ * the instant it was pressed and show nothing, because the work had not started —
+ * the check appeared to do nothing at all. */
+async function awaitJob(jobId: string, timeoutMs = 120_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const response = await fetch(`/jobs/${encodeURIComponent(jobId)}`, {
+      credentials: "include",
+    });
+    if (!response.ok) throw new ApiError(`job ${jobId} failed (${response.status})`, response.status);
+    const job = (await response.json()) as { status?: string; error?: string };
+    if (job.status === "succeeded") return;
+    if (job.status === "failed") throw new ApiError(job.error ?? "the check failed", 500);
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+  }
+  throw new ApiError("the check is taking longer than expected", 504);
+}
+
+export interface Recommendation {
+  readonly found: boolean;
+  readonly recommended_model: string | null;
+  readonly incumbent_model: string | null;
+  readonly candidate_model: string | null;
+  readonly grade: string | null;
+  readonly label_source: string | null;
+  readonly parity_ci95: readonly string[] | null;
+  readonly candidate_latency_p95_ms: number | null;
+  readonly incumbent_latency_p95_ms: number | null;
+  readonly latency_constraint_met: boolean | null;
+  readonly experiment_cost_usd: string | null;
+  readonly experiment_cost_complete: boolean | null;
+  readonly methodology: string | null;
+}
+
+export function recommendationFor(incumbentModel: string): Promise<Recommendation> {
+  return capability("get_recommendation", { incumbent_model: incumbentModel });
+}

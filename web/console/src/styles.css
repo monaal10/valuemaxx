@@ -737,3 +737,12 @@ fieldset.field {
   flex: none;
   padding: 7px 14px;
 }
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.check-row .btn { padding: 7px 14px; }
