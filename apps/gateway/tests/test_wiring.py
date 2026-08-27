@@ -201,3 +201,49 @@ async def test_the_gateway_proxies_and_reports_over_real_http() -> None:
     finally:
         server.should_exit = True
         await serving
+
+
+# ---- pointing a route somewhere else -------------------------------------------------
+#
+# The upstream for each provider was a constant, which made two things impossible:
+# fronting a compatible endpoint (Azure OpenAI, LiteLLM, a self-hosted vLLM, an
+# on-prem egress proxy), and testing the streaming capture path against anything
+# but the real provider.
+
+
+def test_an_upstream_can_be_overridden() -> None:
+    from valuemaxx.gateway.wiring import provider_routes
+
+    routes = provider_routes({"openai": "https://litellm.internal"})
+
+    by_prefix = {route.prefix: route.upstream for route in routes}
+    assert by_prefix["/openai"] == "https://litellm.internal"
+    # Everything else is untouched.
+    assert by_prefix["/anthropic"] == "https://api.anthropic.com"
+
+
+def test_a_trailing_slash_is_trimmed() -> None:
+    """`https://host/` plus `/v1/chat` is `https://host//v1/chat`, which some
+    gateways route differently and some reject outright."""
+    from valuemaxx.gateway.wiring import provider_routes
+
+    routes = provider_routes({"openai": "https://litellm.internal/"})
+
+    assert next(r for r in routes if r.prefix == "/openai").upstream == "https://litellm.internal"
+
+
+def test_an_unknown_provider_is_refused_rather_than_ignored() -> None:
+    """A typo would leave traffic going to the real provider while the operator
+    believes it is being routed somewhere else — the kind of thing discovered from
+    an invoice."""
+    from valuemaxx.gateway.wiring import provider_routes
+
+    with pytest.raises(ValueError, match="opemai"):
+        provider_routes({"opemai": "https://litellm.internal"})
+
+
+def test_no_overrides_leaves_the_defaults_alone() -> None:
+    from valuemaxx.gateway.app import ROUTES
+    from valuemaxx.gateway.wiring import provider_routes
+
+    assert provider_routes({}) == ROUTES

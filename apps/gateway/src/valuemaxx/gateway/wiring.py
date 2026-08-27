@@ -67,10 +67,36 @@ def httpx_reporter(client: httpx.AsyncClient) -> Send:
     return send
 
 
+def provider_routes(upstreams: Mapping[str, str]) -> tuple[ProviderRoute, ...]:
+    """The provider routes, with any configured upstreams substituted.
+
+    An unknown provider name is an error, not a no-op: a typo would leave traffic
+    going to the real provider while the operator believes it is being routed
+    somewhere else, and that is the kind of thing discovered from an invoice.
+
+    Raises:
+        ValueError: an override names a provider the gateway does not route.
+    """
+    known = {route.provider for route in ROUTES}
+    unknown = sorted(set(upstreams) - known)
+    if unknown:
+        msg = (
+            f"unknown provider(s) in upstream overrides: {', '.join(unknown)}. "
+            f"Known: {', '.join(sorted(known))}"
+        )
+        raise ValueError(msg)
+    return tuple(
+        route._replace(upstream=upstreams[route.provider].rstrip("/"))
+        if route.provider in upstreams
+        else route
+        for route in ROUTES
+    )
+
+
 def create_app(
     settings: GatewaySettings | None = None,
     *,
-    routes: tuple[ProviderRoute, ...] = ROUTES,
+    routes: tuple[ProviderRoute, ...] | None = None,
 ) -> Starlette:
     """Build the runnable gateway.
 
@@ -79,6 +105,7 @@ def create_app(
     not hold a connection open behind a response the caller already has.
     """
     config = settings or GatewaySettings()
+    resolved_routes = routes if routes is not None else provider_routes(config.upstreams)
 
     upstream_client = httpx.AsyncClient(
         timeout=httpx.Timeout(
@@ -104,7 +131,7 @@ def create_app(
         send_upstream=httpx_upstream(upstream_client),
         send_report=httpx_reporter(report_client),
         lifespan=lifespan,
-        routes=routes,
+        routes=resolved_routes,
     )
 
 

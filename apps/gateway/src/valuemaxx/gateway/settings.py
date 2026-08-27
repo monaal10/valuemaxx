@@ -29,6 +29,15 @@ class GatewaySettings(BaseSettings):
         default="",
         description="Base URL of the valuemaxx backend that receives spans and outcomes.",
     )
+    upstreams: dict[str, str] = Field(
+        default_factory=dict,
+        description=(
+            'Provider -> base URL overrides, as JSON: {"openai": "https://litellm.internal"}. '
+            "For fronting a compatible endpoint — Azure OpenAI, LiteLLM, a self-hosted "
+            "vLLM, an on-prem egress proxy — without changing what a caller sends. "
+            "An unknown provider name is refused rather than ignored."
+        ),
+    )
     host: str = Field(default="127.0.0.1", description="The bind host for the ASGI server.")
     port: int = Field(default=8787, description="The bind port for the ASGI server.")
     connect_timeout_seconds: float = Field(default=10.0, gt=0)
