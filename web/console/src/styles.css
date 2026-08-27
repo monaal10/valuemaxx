@@ -695,3 +695,30 @@
 .picker-row:hover {
   border-color: var(--vmx-ink);
 }
+
+/* ---- inline forms in a panel --------------------------------------------- */
+
+.panel-head-inner {
+  border-top: var(--vmx-border) solid var(--vmx-rule);
+}
+
+.checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  padding-top: 2px;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+fieldset.field {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}

@@ -364,3 +364,49 @@ export function pendingReviews(): Promise<{
 }> {
   return capability("list_pending_reviews", {});
 }
+
+/* ---- configuring optimization -----------------------------------------------
+ *
+ * A policy needs a provider key to run: testing a cheaper model means calling it.
+ * The key is named by a sentinel rather than by us — the server expands it against
+ * the tenant that authenticated the request, so the console never handles, and
+ * cannot misaddress, whose credential gets spent. */
+
+export const STORED_SECRET_REF = "vmx:stored";
+
+/** The models this call site actually ran, costliest first — for the incumbent. */
+export async function modelsForCallSite(callSiteId: string): Promise<readonly SpendRow[]> {
+  const result = await capability<MetricResult>("run_metric", {
+    name: "models_for_call_site",
+    numerator: "total_cost_usd",
+    denominator: "verified_outcome_count",
+    filters: { call_site_id: callSiteId },
+    group_by: ["model"],
+  });
+  return result.cells
+    .map((cell) => ({
+      key: Object.fromEntries(cell.group_key)["model"] ?? "—",
+      spend: cell.numerator_value,
+      outcomes: cell.denominator_value === null ? null : Number(cell.denominator_value),
+    }))
+    .sort((a, b) => Number(b.spend ?? 0) - Number(a.spend ?? 0));
+}
+
+export function configureOptimization(input: {
+  readonly callSiteId: string;
+  readonly incumbentModel: string;
+  readonly providers: readonly string[];
+  readonly maxLatencyFactor: string;
+  readonly mode: string;
+}): Promise<unknown> {
+  return capability("configure_continuous_optimization", {
+    call_site_id: input.callSiteId,
+    incumbent_model: input.incumbentModel,
+    provider_key_refs: input.providers.map((provider) => ({
+      provider,
+      secret_ref: STORED_SECRET_REF,
+    })),
+    max_latency_factor: input.maxLatencyFactor,
+    mode: input.mode,
+  });
+}

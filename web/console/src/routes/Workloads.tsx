@@ -23,6 +23,7 @@ import {
   optimizationStatus,
 } from "../lib/api";
 import { Shell } from "../lib/Shell";
+import { StartOptimizing } from "./StartOptimizing";
 
 const EVIDENCE_TIP: Record<string, string> = {
   static: "Priced against this workload's observed token mix. No model was called.",
@@ -220,13 +221,20 @@ export function Workloads(props: {
               </div>
             )}
 
-            {policy === null && (
-              <p className="empty-note">
-                Nothing is being tested here yet. Configure a policy to let valuemaxx
-                look for a cheaper configuration that holds the outcome.
-              </p>
-            )}
           </div>
+
+          {policy === null && (
+            <>
+              <div className="panel-head panel-head-inner">
+                <span className="panel-title">Start optimizing</span>
+                <span className="lab">nothing applies without your approval</span>
+              </div>
+              <StartOptimizing
+                callSiteId={selected}
+                onConfigured={() => void load(selected)}
+              />
+            </>
+          )}
         </section>
       )}
 
