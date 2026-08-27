@@ -19,6 +19,7 @@ members = [
     "valuemaxx-cli",
     "valuemaxx-core",
     "valuemaxx-eval",
+    "valuemaxx-gateway",
     "valuemaxx-mcp",
     "valuemaxx-metrics",
     "valuemaxx-notify",
@@ -1772,6 +1773,25 @@ requires-dist = [
 dev = [
     { name = "hypothesis", specifier = ">=6.100" },
     { name = "pytest-asyncio", specifier = ">=0.24" },
+]
+
+[[package]]
+name = "valuemaxx-gateway"
+version = "0.0.0"
+source = { editable = "apps/gateway" }
+dependencies = [
+    { name = "httpx" },
+    { name = "starlette" },
+    { name = "valuemaxx-capture" },
+    { name = "valuemaxx-core" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.27" },
+    { name = "starlette", specifier = ">=0.37" },
+    { name = "valuemaxx-capture", editable = "packages/capture" },
+    { name = "valuemaxx-core", editable = "packages/core" },
 ]
 
 [[package]]

@@ -87,6 +87,20 @@ uses sessions, the gateway and SDKs use `x-vmx-key`.
 - [ ] Live outcome non-inferiority since a deployment went live
 - [ ] Rollback-signal series capability
 
+### 3b. Gateway port to Python
+The TS gateway is Cloudflare Worker shape and cannot run on Fly. Porting it is what
+unblocks `fly/gateway`.
+
+- [x] `apps/gateway` package
+- [x] `capture.py` — SSE folding, non-streaming observation, inline cost, and the
+      Gemini + DeepSeek accumulators (Anthropic and OpenAI are **reused** from
+      `packages/capture/terminal.py` rather than rewritten)
+- [ ] `headers.py` — intent parsing, `x-vmx-*` stripping, variant assignment, run-id echo
+- [ ] `config.py` — request body prep, config identity hashing, deployment policy
+- [ ] `report.py` — span and outcome reporting to the backend
+- [ ] `app.py` — the ASGI proxy: stream passthrough, background capture, fail-open
+- [ ] `fly/gateway` config once the above runs
+
 ### 4. Deploy
 - [x] `fly/app` — backend + console, one origin, one image
 - [x] `fly/landing` — Caddy static, CSP set, suspends when idle
