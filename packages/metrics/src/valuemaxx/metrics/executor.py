@@ -148,14 +148,41 @@ class MetricWindow:
     end: datetime
 
 
+_COST_FILTERS: frozenset[Dimension] = frozenset(
+    {Dimension.PROVIDER, Dimension.MODEL, Dimension.CALL_SITE_ID}
+)
+_OUTCOME_FILTERS: frozenset[Dimension] = frozenset({Dimension.OUTCOME_NAME})
+
+
+def handled_filters() -> frozenset[Dimension]:
+    """The filter fields the executor actually applies.
+
+    The filter half of the executor↔grammar parity contract, and it exists for the
+    same reason as ``handled_dimensions``: a field the grammar accepts and the
+    executor ignores is a filter that silently does nothing, and the caller cannot
+    tell. Held equal to ``ALLOWED_FILTER_FIELDS`` by a test.
+    """
+    return _COST_FILTERS | _OUTCOME_FILTERS
+
+
 def _cost_matches_filters(event: CostEvent, filters: tuple[tuple[str, str], ...]) -> bool:
-    """True iff ``event`` matches every cost-keyed filter (unknown keys never match)."""
+    """True iff ``event`` matches every cost-keyed filter."""
     for field, value in filters:
-        if field == "provider" and event.provider != value:
+        if field == Dimension.PROVIDER and event.provider != value:
             return False
-        if field == "model" and event.model != value:
+        if field == Dimension.MODEL and event.model != value:
+            return False
+        if (
+            field == Dimension.CALL_SITE_ID
+            and (event.call_site_id or _UNASSIGNED_CALL_SITE) != value
+        ):
             return False
     return True
+
+
+def _outcome_matches_filters(outcome: OutcomeEvent, filters: tuple[tuple[str, str], ...]) -> bool:
+    """True iff ``outcome`` matches every outcome-keyed filter."""
+    return all(outcome.name == value for field, value in filters if field == Dimension.OUTCOME_NAME)
 
 
 def _cost_group_key(
@@ -269,6 +296,9 @@ class MetricExecutor:
             for e in self._cost_repo.list_in_window(tenant_id, window.start, window.end)
             if _cost_matches_filters(e, plan.filters)
         ]
+        # Both sides, or the ratio is a numerator for one outcome over a
+        # denominator counting all of them.
+        outcomes = [o for o in outcomes if _outcome_matches_filters(o, plan.filters)]
         agent_by_run = self._resolve_agents(tenant_id, plan, events)
         tenant_value = str(tenant_id)
         # Derived from the events already in hand — no extra reads — so an outcome

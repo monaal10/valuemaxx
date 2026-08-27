@@ -1418,3 +1418,83 @@ def test_grouping_by_outcome_name_alone_is_unaffected() -> None:
     by_name = {dict(c.group_key)["outcome_name"]: c for c in result.cells}
     assert by_name["resolved"].denominator_value == 1
     assert by_name["escalated"].denominator_value == 1
+
+
+# ---- filters are applied, or refused ------------------------------------------------
+#
+# The grammar used to accept EVERY dimension as a filter field while the executor
+# implemented two of them. A caller filtering by outcome_name got the whole
+# window's data back and no indication that their filter had been dropped — the
+# worst shape a bug can take here, because the number looks like an answer to the
+# question that was asked.
+#
+# Now the allowlist is exactly what the executor applies, held by a parity guard,
+# so anything else is a loud grammar error instead of a quiet wrong answer.
+
+
+def test_every_allowed_filter_field_is_applied_by_the_executor() -> None:
+    """The parity contract. Widening the grammar without teaching the executor is
+    how the silent-drop returns."""
+    from valuemaxx.metrics.executor import handled_filters
+    from valuemaxx.metrics.grammar import ALLOWED_FILTER_FIELDS
+
+    assert {field.value for field in handled_filters()} == ALLOWED_FILTER_FIELDS
+
+
+def test_a_filter_the_executor_cannot_apply_is_refused() -> None:
+    import pytest
+    from valuemaxx.core import MetricDefinition
+    from valuemaxx.metrics.errors import MetricGrammarError
+
+    with pytest.raises(MetricGrammarError, match="filter"):
+        compile_plan(
+            MetricDefinition(
+                name="by_week",
+                numerator="total_cost_usd",
+                denominator="verified_outcome_count",
+                filters={"week": "2026-W23"},
+                group_by=(),
+            )
+        )
+
+
+def _plan_filtered(field: str, value: str):  # noqa: ANN202 — QueryPlan, inferred
+    from valuemaxx.core import MetricDefinition
+
+    return compile_plan(
+        MetricDefinition(
+            name="filtered",
+            numerator="total_cost_usd",
+            denominator="verified_outcome_count",
+            filters={field: value},
+            group_by=(),
+        )
+    )
+
+
+def test_filtering_by_call_site_narrows_the_spend() -> None:
+    executor, costs, _outcomes, _runs = _executor()
+    costs.upsert(_TENANT, _cost_at_site("run-a", usd="6.00", call_site_id="cs_triage"))
+    costs.upsert(_TENANT, _cost_at_site("run-b", usd="2.00", call_site_id="cs_reply"))
+
+    result = executor.run(_TENANT, _plan_filtered("call_site_id", "cs_triage"), _WINDOW, ())
+
+    assert result.cells[0].numerator_value == Decimal("6.00")
+
+
+def test_filtering_by_outcome_name_narrows_both_sides() -> None:
+    """Both sides, or the ratio is a numerator for one outcome over a denominator
+    for all of them."""
+    executor, costs, _outcomes, _runs = _executor()
+    costs.upsert(_TENANT, _cost("run-a", usd="6.00"))
+    costs.upsert(_TENANT, _cost("run-b", usd="2.00"))
+    produced = [
+        _confirmed_outcome("run-a", when=_MONDAY).model_copy(update={"name": "resolved"}),
+        _confirmed_outcome("run-b", when=_MONDAY).model_copy(update={"name": "escalated"}),
+    ]
+
+    result = executor.run(_TENANT, _plan_filtered("outcome_name", "resolved"), _WINDOW, produced)
+
+    cell = result.cells[0]
+    assert cell.denominator_value == 1
+    assert cell.numerator_value == Decimal("6.00")

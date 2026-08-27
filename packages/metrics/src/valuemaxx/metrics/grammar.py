@@ -92,8 +92,21 @@ DENOMINATOR_TOKENS: Final[frozenset[str]] = frozenset(
     }
 )
 ALLOWED_FILTER_FIELDS: Final[frozenset[str]] = frozenset(
-    {dimension.value for dimension in Dimension}
+    {
+        Dimension.PROVIDER.value,
+        Dimension.MODEL.value,
+        Dimension.CALL_SITE_ID.value,
+        Dimension.OUTCOME_NAME.value,
+    }
 )
+"""The fields a filter may key on — EXACTLY what the executor applies.
+
+Deliberately narrower than the dimension set. It used to be every dimension, while
+the executor implemented two of them, so filtering by anything else returned the
+whole window's data with no indication the filter had been dropped. That is the
+worst shape this bug can take: the number looks like an answer to the question that
+was asked. The executor's ``handled_filters()`` is held equal to this set by a
+parity test, so widening one without the other fails loudly."""
 ALLOWED_DIMENSIONS: Final[frozenset[str]] = frozenset({dimension.value for dimension in Dimension})
 
 # A cost-over-outcomes ratio (``total_cost_usd`` numerator) is the headline
