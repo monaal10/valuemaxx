@@ -410,3 +410,16 @@ export function configureOptimization(input: {
     mode: input.mode,
   });
 }
+
+/** Stop an active deployment and serve the incumbent again, immediately.
+ *
+ * Deliberately not behind a confirmation. This is the escape hatch for a
+ * configuration change that is live on production traffic, and a dialog between
+ * someone and the stop button is friction in the one moment it must not exist. A
+ * mis-click reverts to the incumbent, which is the safe state and is undone by
+ * re-authorising. */
+export function activateKillSwitch(
+  callSiteId: string,
+): Promise<{ readonly deployment_id: string; readonly activated: boolean }> {
+  return capability("activate_optimization_kill_switch", { call_site_id: callSiteId });
+}

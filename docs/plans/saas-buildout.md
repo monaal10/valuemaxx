@@ -227,6 +227,21 @@ link.
   commercial decisions nobody has made. The page says so plainly and points at
   sales rather than inventing terms someone might ship.
 
+## Console control audit
+
+Enumerated every button, link, select and input on all five screens and checked
+each does something. Result: no inert nav items, no href-less anchors, no dead
+buttons — but the audit surfaced a safety gap it was not looking for. The console
+could turn optimization ON and had no way to stop a live deployment; the escape
+hatch existed only as an API call. That is now a button, and it confirms from the
+kill switch's own response rather than from re-reading the deployment, because
+once stopped there IS no active deployment and the flag it used to watch is null.
+
+Still API-only, and deliberately: **authorising** a deployment. It comes out of a
+recommendation, and that flow is not surfaced yet, so a button for it would be
+premature. Stopping one had to exist regardless — a deployment can be authorised
+from the API and then need stopping by whoever is looking at the dashboard.
+
 ## Left for the human
 
 Only credentials:

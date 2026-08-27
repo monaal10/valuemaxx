@@ -17,6 +17,7 @@ import {
   type CallSiteRow,
   type FrontierEntry,
   type OptimizationStatus,
+  activateKillSwitch,
   activeDeployment,
   costByCallSite,
   optimizationFrontier,
@@ -72,6 +73,8 @@ export function Workloads(props: {
   const [frontier, setFrontier] = useState<readonly FrontierEntry[] | null>(null);
   const [deployment, setDeployment] = useState<ActiveDeployment | null>(null);
   const [failed, setFailed] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const [stopped, setStopped] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -108,8 +111,26 @@ export function Workloads(props: {
 
   useEffect(() => {
     if (selected === null) return;
+    setStopped(false);
     void load(selected);
   }, [selected, load]);
+
+  const stop = useCallback(
+    async (callSiteId: string) => {
+      setStopping(true);
+      try {
+        const result = await activateKillSwitch(callSiteId);
+        setStopped(result.activated);
+        await load(callSiteId);
+      } finally {
+        // No error banner on purpose: if this failed the operator needs to try
+        // again immediately, and a red box where the button was is worse than the
+        // button still being there.
+        setStopping(false);
+      }
+    },
+    [load],
+  );
 
   const rows = sites ?? [];
   const policy = status?.policy ?? null;
@@ -215,9 +236,31 @@ export function Workloads(props: {
               </div>
             </div>
 
-            {deployment?.kill_switch_active === true && (
-              <div className="banner banner-bad">
-                Kill switch active — every request is served by the incumbent.
+            {/* Confirmation comes from the kill switch's OWN response, not from
+              * re-reading the deployment. Once stopped it is no longer an ACTIVE
+              * deployment, so `kill_switch_active` is null rather than true and a
+              * banner keyed on that flag never appeared — the operator hit stop in
+              * an incident and the page said nothing at all. */}
+            {(stopped || deployment?.kill_switch_active === true) && (
+              <div className="banner banner-ok">
+                Stopped. Every request on this call site is served by the incumbent
+                again.
+              </div>
+            )}
+
+            {deployment?.found === true && deployment.kill_switch_active !== true && (
+              <div className="banner banner-warn stop-row">
+                <span>
+                  A configuration change is live on this call site&rsquo;s traffic.
+                </span>
+                <button
+                  className="btn"
+                  type="button"
+                  disabled={stopping}
+                  onClick={() => void stop(selected)}
+                >
+                  {stopping ? "Stopping…" : "Stop and revert"}
+                </button>
               </div>
             )}
 
