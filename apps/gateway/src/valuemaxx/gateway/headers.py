@@ -210,6 +210,7 @@ def with_assigned_variant(intent: CaptureIntent, variants: Iterable[str]) -> Cap
 __all__ = [
     "BAGGAGE_RUN_ID_KEY",
     "H_BAGGAGE",
+    "H_KEY",
     "H_RUN_ID_ECHO",
     "H_VARIANT",
     "VMX_PREFIX",

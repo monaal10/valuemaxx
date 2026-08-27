@@ -51,6 +51,7 @@ class _Upstream:
         self.chunks = chunks
         self.content_type = content_type
         self.raises = raises
+        self.calls = 0
         self.seen_url: str | None = None
         self.seen_headers: dict[str, str] = {}
         self.seen_body: bytes = b""
@@ -58,6 +59,7 @@ class _Upstream:
     async def __call__(
         self, method: str, url: str, headers: Mapping[str, str], body: bytes
     ) -> tuple[int, dict[str, str], AsyncIterator[bytes]]:
+        self.calls += 1
         if self.raises:
             raise RuntimeError("upstream exploded")
         self.seen_url = url
@@ -74,15 +76,20 @@ class _Upstream:
 class _Reports:
     """Collects the spans and outcomes the gateway tried to deliver."""
 
-    def __init__(self, *, raises: bool = False) -> None:
+    def __init__(self, *, raises: bool = False, replies: tuple[Posted, ...] = ()) -> None:
         self.raises = raises
+        self.calls = 0
+        # The last reply repeats, so a test scripting one failure does not have to
+        # enumerate every retry.
+        self._replies = replies or (Posted(status=200),)
         self.posts: list[tuple[str, dict[str, object]]] = []
 
     async def __call__(self, url: str, headers: Mapping[str, str], body: bytes) -> Posted:
+        self.calls += 1
         if self.raises:
             raise RuntimeError("backend exploded")
-        self.posts.append((url, json.loads(body)))
-        return Posted(status=200)
+        self.posts.append((url, json.loads(body) if body else {}))
+        return self._replies[min(self.calls - 1, len(self._replies) - 1)]
 
     def spans(self) -> list[dict[str, object]]:
         return [b for url, b in self.posts if url.endswith("/ingest_otlp_span")]
@@ -401,3 +408,133 @@ def test_latency_is_the_elapsed_time_to_the_last_byte() -> None:
 
     _obs, _cost, latency = cap.finish(lambda: 1_234)
     assert latency == 1_234
+
+
+# ---- the outcome floor ------------------------------------------------------------
+#
+# Most outcomes ride the request that produced them via `x-vmx-outcome`. A host
+# whose "done" moment has no adjacent LLM call — a webhook, a human clicking
+# approve, a nightly settlement job — posts here instead. It is routed through the
+# gateway so a host configures ONE base URL rather than also learning the backend's
+# address.
+#
+# Unlike span reporting, this one is synchronous: the caller is waiting on the
+# answer, so the backend's status and body come straight back.
+
+
+def test_an_outcome_post_without_a_key_is_rejected_before_any_backend_call() -> None:
+    reports = _Reports()
+    response = _client(_Upstream(), reports).post("/v1/outcome", content=b'{"name":"paid"}')
+
+    assert response.status_code == 401
+    assert response.json()["error"] == "missing_key"
+    # Nothing was forwarded: with no key there is no tenant to attribute it to.
+    assert reports.posts == []
+
+
+def test_an_outcome_is_forwarded_to_the_backend_with_the_key() -> None:
+    reports = _Reports()
+    _client(_Upstream(), reports).post(
+        "/v1/outcome",
+        content=b'{"name":"ticket_resolved","run_id":"order_1"}',
+        headers={"x-vmx-key": "vmx_a"},
+    )
+
+    url, body = reports.posts[0]
+    assert url == "https://api.test/outcome"
+    assert body == {"name": "ticket_resolved", "run_id": "order_1"}
+
+
+def test_the_outcome_query_string_survives_the_hop() -> None:
+    """`?strict=true` selects the contract. Dropping it silently downgraded strict
+    mode to permissive once — found live, not in review."""
+    reports = _Reports()
+    _client(_Upstream(), reports).post(
+        "/v1/outcome?strict=true",
+        content=b"{}",
+        headers={"x-vmx-key": "vmx_a"},
+    )
+
+    assert reports.posts[0][0] == "https://api.test/outcome?strict=true"
+
+
+def test_the_backend_status_and_body_reach_the_caller() -> None:
+    """The caller is waiting on this one, so it is not fire-and-forget: a rejected
+    outcome must say so rather than reporting a cheerful 200."""
+    reports = _Reports(replies=(Posted(status=422, body=b'{"error":"unknown_outcome"}'),))
+    response = _client(_Upstream(), reports).post(
+        "/v1/outcome", content=b"{}", headers={"x-vmx-key": "vmx_a"}
+    )
+
+    assert response.status_code == 422
+    assert response.json()["error"] == "unknown_outcome"
+
+
+def test_a_transient_failure_is_retried() -> None:
+    reports = _Reports(replies=(Posted(status=503), Posted(status=200, body=b'{"ok":true}')))
+    response = _client(_Upstream(), reports).post(
+        "/v1/outcome", content=b"{}", headers={"x-vmx-key": "vmx_a"}
+    )
+
+    assert response.status_code == 200
+    assert reports.calls == 2
+
+
+def test_a_rejected_payload_is_not_retried() -> None:
+    """Retrying a wrong payload three times just delays the same rejection while
+    holding the caller's connection open."""
+    reports = _Reports(replies=(Posted(status=400, body=b'{"error":"bad"}'),))
+    response = _client(_Upstream(), reports).post(
+        "/v1/outcome", content=b"{}", headers={"x-vmx-key": "vmx_a"}
+    )
+
+    assert response.status_code == 400
+    assert reports.calls == 1
+
+
+def test_a_backend_that_never_answers_becomes_an_explicit_503() -> None:
+    reports = _Reports(raises=True)
+    response = _client(_Upstream(), reports).post(
+        "/v1/outcome", content=b"{}", headers={"x-vmx-key": "vmx_a"}
+    )
+
+    assert response.status_code == 503
+    assert response.json()["error"] == "telemetry_unavailable"
+
+
+# ---- invariant 1, at the top level ------------------------------------------------
+
+
+def test_a_bug_in_our_own_logic_costs_the_span_and_not_the_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The last line of defence. If reading the headers throws — a malformed value
+    we failed to anticipate, a bug we shipped — the request still completes; only
+    capture is lost.
+
+    Note what is NOT done: the request is not re-sent. The reference TypeScript
+    gateway retries the whole path on any failure, but by then the first attempt
+    may already have reached the provider, so a bug in our code would bill the
+    customer twice for one call. The upstream is contacted exactly once, always."""
+    from valuemaxx.gateway import app as app_module
+
+    def _explode(*_args: object, **_kwargs: object) -> object:
+        raise RuntimeError("a bug we have not written yet")
+
+    monkeypatch.setattr(app_module, "read_intent", _explode)
+    up = _Upstream(chunks=(b'{"ok":true}',))
+    reports = _Reports()
+    response = _client(up, reports).post(
+        "/openai/v1/chat", content=b'{"model":"gpt-5.5"}', headers=_KEYED
+    )
+
+    # The span is the thing that was lost — which proves the failure path ran at
+    # all, rather than the monkeypatch having quietly done nothing.
+    assert reports.spans() == []
+
+    assert response.status_code == 200
+    assert response.content == b'{"ok":true}'
+    # Exactly one upstream call. A re-send here would double-bill the caller.
+    assert up.calls == 1
+    # The provider still saw the host's request, unchanged.
+    assert up.seen_body == b'{"model":"gpt-5.5"}'

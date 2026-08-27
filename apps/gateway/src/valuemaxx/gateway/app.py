@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING, NamedTuple, Protocol, cast
 
 from starlette.applications import Starlette
 from starlette.background import BackgroundTask
-from starlette.responses import JSONResponse, StreamingResponse
+from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 from valuemaxx.capture.patch import AttemptObservation
 from valuemaxx.core.tokens import TokenVector
@@ -41,13 +41,14 @@ from valuemaxx.gateway.capture import (
     requested_stream_usage,
 )
 from valuemaxx.gateway.headers import (
+    H_KEY,
     H_RUN_ID_ECHO,
     H_VARIANT,
     forwardable_headers,
     read_intent,
     with_assigned_variant,
 )
-from valuemaxx.gateway.report import report_outcome, report_span
+from valuemaxx.gateway.report import forward_outcome, report_outcome, report_span
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable, Mapping
@@ -112,7 +113,32 @@ def build_gateway(
     async def healthz(_request: Request) -> JSONResponse:
         return JSONResponse({"ok": True})
 
-    async def proxy(request: Request) -> StreamingResponse | JSONResponse:
+    async def outcome(request: Request) -> Response:
+        """The outcome floor.
+
+        Most outcomes ride the request that produced them via ``x-vmx-outcome``. A
+        host whose "done" moment has no adjacent LLM call — a webhook, a human
+        clicking approve, a nightly settlement job — posts here instead. It is
+        routed through the gateway so a host configures ONE base URL rather than
+        also learning the backend's address.
+        """
+        key = (request.headers.get(H_KEY) or "").strip()
+        if not key:
+            return JSONResponse(
+                {"error": "missing_key", "message": "x-vmx-key is required"},
+                status_code=401,
+            )
+        query = f"?{request.url.query}" if request.url.query else ""
+        result = await forward_outcome(
+            send_report, backend, f"/outcome{query}", key, await request.body()
+        )
+        return Response(
+            result.body,
+            status_code=result.status,
+            media_type="application/json",
+        )
+
+    async def proxy(request: Request) -> Response:
         path = request.url.path
         route = next(
             (r for r in ROUTES if path == r.prefix or path.startswith(f"{r.prefix}/")),
@@ -138,34 +164,51 @@ def build_gateway(
             # strict mode to permissive once already — found live, not in review.
             url = f"{url}?{request.url.query}"
 
-        intent = read_intent(request.headers, mint_id=mint_id)
-        intent = with_assigned_variant(intent, intent.variants)
+        # PRE-FLIGHT. This parses arbitrary caller-supplied headers, so it is the
+        # most likely place for a bug we have not written yet. A failure here costs
+        # the span and nothing else.
+        intent: CaptureIntent | None = None
+        try:
+            parsed = read_intent(request.headers, mint_id=mint_id)
+            intent = with_assigned_variant(parsed, parsed.variants)
+        except Exception:
+            intent = None
 
         started = now_ms()
+        # Deliberately NOT inside a retry. The reference TypeScript gateway wraps
+        # the whole proxy path in a try/catch that re-sends the request on any
+        # failure — but by then the first attempt may already have reached the
+        # provider, so a bug in OUR code bills the customer twice for one call.
+        # Instead the upstream is contacted exactly once, always, and every step
+        # around it degrades on its own.
         status, upstream_headers, chunks = await send_upstream(
             request.method, url, forwardable_headers(request.headers), body
         )
 
         headers = {k: v for k, v in upstream_headers.items() if k.lower() not in _STRIP_RESPONSE}
-        # Echo the run id only when WE minted it — echoing one the host supplied
-        # tells them something they already know and looks like we changed it.
-        if intent.run_id_was_minted:
-            headers[H_RUN_ID_ECHO] = intent.run_id
-        if intent.variant:
-            headers[H_VARIANT] = intent.variant
-
-        is_stream = "text/event-stream" in (upstream_headers.get("content-type") or "")
         capture: Capture | None = None
-        if intent.key:
-            capture = Capture(
-                intent=intent,
-                provider=route.provider,
-                model=_read_model(body),
-                is_stream=is_stream,
-                include_usage=requested_stream_usage(_as_text(body)),
-                status=status,
-                started_ms=started,
-            )
+        try:
+            if intent is not None:
+                # Echo the run id only when WE minted it — echoing one the host
+                # supplied tells them something they already know and looks like
+                # we changed it.
+                if intent.run_id_was_minted:
+                    headers[H_RUN_ID_ECHO] = intent.run_id
+                if intent.variant:
+                    headers[H_VARIANT] = intent.variant
+                if intent.key:
+                    content_type = upstream_headers.get("content-type") or ""
+                    capture = Capture(
+                        intent=intent,
+                        provider=route.provider,
+                        model=_read_model(body),
+                        is_stream="text/event-stream" in content_type,
+                        include_usage=requested_stream_usage(_as_text(body)),
+                        status=status,
+                        started_ms=started,
+                    )
+        except Exception:
+            capture = None
 
         async def stream() -> AsyncIterator[bytes]:
             try:
@@ -192,7 +235,10 @@ def build_gateway(
             background=BackgroundTask(_finish, capture, send_report, backend, now_ms),
         )
 
-    routes = [Route("/healthz", healthz, methods=["GET"])]
+    routes = [
+        Route("/healthz", healthz, methods=["GET"]),
+        Route("/v1/outcome", outcome, methods=["POST"]),
+    ]
     routes += [
         Route(
             "/{path:path}",

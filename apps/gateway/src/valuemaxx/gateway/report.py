@@ -47,6 +47,9 @@ class Posted:
     """The outcome of one delivery attempt."""
 
     status: int
+    body: bytes = b""
+    """The response body. Empty for fire-and-forget span reporting, which never
+    reads it; the outcome forward hands it back to the caller verbatim."""
 
     @property
     def ok(self) -> bool:
@@ -237,12 +240,52 @@ async def report_outcome(send: Send, backend: str, intent: CaptureIntent) -> Non
     )
 
 
+async def forward_outcome(
+    send: Send,
+    backend: str,
+    path_with_query: str,
+    key: str,
+    body: bytes,
+    *,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> Posted:
+    """Forward a directly-posted outcome and hand the backend's answer back.
+
+    Unlike span reporting this is SYNCHRONOUS from the caller's point of view: they
+    are waiting on the result, so a rejected outcome has to say so rather than
+    disappearing into a background task and reporting a cheerful 200.
+
+    Never raises. A backend that never answers becomes an explicit 503, which a
+    host can see and retry, rather than a stack trace and an unstable response.
+    """
+    url = f"{backend.rstrip('/')}{path_with_query}"
+    headers = {"content-type": "application/json", "x-api-key": key}
+    last: Posted | None = None
+
+    for delay in _RETRY_DELAYS_S:
+        if delay:
+            await sleep(delay)
+        try:
+            result = await send(url, headers, body)
+        except Exception:
+            continue
+        last = result
+        if result.ok or not result.retryable:
+            return result
+
+    return last or Posted(
+        status=503,
+        body=b'{"error":"telemetry_unavailable","message":"outcome backend unavailable"}',
+    )
+
+
 __all__ = [
     "AI_MARGIN_AGENT_NAME",
     "AI_MARGIN_ENTITY_PREFIX",
     "Posted",
     "TelemetryUnavailableError",
     "build_span_attributes",
+    "forward_outcome",
     "outcome_body",
     "post",
     "report_outcome",
