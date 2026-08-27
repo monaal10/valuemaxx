@@ -12,7 +12,7 @@
  * the way of their first win. */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { capability, captureHealth } from "../lib/api";
+import { capability, capturedAttempts } from "../lib/api";
 import { createOrganization, setActiveOrganization } from "../lib/auth";
 
 interface IssuedKey {
@@ -76,8 +76,13 @@ export function Onboarding({
 
     const tick = async (): Promise<void> => {
       try {
-        const health = await captureHealth();
-        if (!cancelled && health.alive && !seenRef.current) {
+        /* Count real attempts. This used to poll `captureHealth().alive`, which is
+         * hardcoded true — it reports that the ingest path is wired, not that
+         * anything arrived — so onboarding announced "a call came through and was
+         * priced" to every new user before they had sent one. At the single moment
+         * whose whole job is to tell you your integration works. */
+        const attempts = await capturedAttempts();
+        if (!cancelled && attempts > 0 && !seenRef.current) {
           seenRef.current = true;
           setCaptured(true);
         }

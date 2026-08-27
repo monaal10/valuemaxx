@@ -74,6 +74,23 @@ export function outcomeVolume(): Promise<MetricResult> {
   });
 }
 
+/** How many attempts have actually been captured. Zero means nothing has arrived.
+ *
+ * `capture_healthcheck` cannot answer this: its `alive` is hardcoded true and
+ * reports that the ingest path is wired, not that traffic came through. Onboarding
+ * polled it and told every new user their first call had landed before they sent
+ * one. */
+export async function capturedAttempts(): Promise<number> {
+  const result = await capability<MetricResult>("run_metric", {
+    name: "captured_attempts",
+    numerator: "attempt_count",
+    denominator: "attempt_count",
+    filters: {},
+    group_by: [],
+  });
+  return result.cells.reduce((n, cell) => n + Number(cell.numerator_value ?? 0), 0);
+}
+
 export function captureHealth(): Promise<CaptureHealth> {
   return capability<CaptureHealth>("capture_healthcheck", {});
 }
