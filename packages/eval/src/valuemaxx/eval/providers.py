@@ -27,7 +27,8 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, cast
 
-from valuemaxx.core import AtmError, ProviderKeyRef
+from valuemaxx.core import AtmError, ProviderKeyRef, TokenVector
+from valuemaxx.eval.replay import CandidateCompletion
 from valuemaxx.eval.types import TaskType, is_reconstructible_task
 
 if TYPE_CHECKING:
@@ -102,6 +103,51 @@ def _text_from_chat_completions(payload: object, provider: str) -> str:
     return content
 
 
+def _provider_tokens(payload: object, provider: str) -> TokenVector:
+    """Parse provider-reported usage into the shared token vector; never retokenize."""
+    if not isinstance(payload, dict):
+        raise ProviderCallError(f"{provider}: expected an object response")
+    usage = cast("dict[str, object]", payload).get("usage")
+    if not isinstance(usage, dict):
+        raise ProviderCallError(f"{provider}: response carries no usage block")
+    typed = cast("dict[str, object]", usage)
+    if provider == "anthropic":
+        uncached = typed.get("input_tokens")
+        output = typed.get("output_tokens")
+        cache_read = typed.get("cache_read_input_tokens", 0)
+        cache_write = typed.get("cache_creation_input_tokens", 0)
+        if not all(isinstance(value, int) for value in (uncached, output, cache_read, cache_write)):
+            raise ProviderCallError("anthropic: usage block is incomplete")
+        return TokenVector.from_provider(
+            total_input=cast("int", uncached) + cast("int", cache_read) + cast("int", cache_write),
+            cache_read=cast("int", cache_read),
+            cache_write_5m=cast("int", cache_write),
+            cache_write_1h=0,
+            output=cast("int", output),
+            reasoning=0,
+        )
+    total_input = typed.get("prompt_tokens")
+    output = typed.get("completion_tokens")
+    cache_read: object = typed.get("prompt_cache_hit_tokens", 0)
+    details = typed.get("prompt_tokens_details")
+    if isinstance(details, dict):
+        cache_read = cast("dict[str, object]", details).get("cached_tokens", cache_read)
+    completion_details = typed.get("completion_tokens_details")
+    reasoning: object = typed.get("reasoning_tokens", 0)
+    if isinstance(completion_details, dict):
+        reasoning = cast("dict[str, object]", completion_details).get("reasoning_tokens", reasoning)
+    if not all(isinstance(value, int) for value in (total_input, output, cache_read, reasoning)):
+        raise ProviderCallError(f"{provider}: usage block is incomplete")
+    return TokenVector.from_provider(
+        total_input=cast("int", total_input),
+        cache_read=cast("int", cache_read),
+        cache_write_5m=0,
+        cache_write_1h=0,
+        output=cast("int", output),
+        reasoning=cast("int", reasoning),
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class _DirectCandidateRunner:
     """One provider/key-scoped replay runner; never persisted or shared globally."""
@@ -138,6 +184,42 @@ class _DirectCandidateRunner:
                 _openai_replay_body(model=model, captured=prompt),
             )
             return _text_from_chat_completions(payload, self.provider)
+        raise ProviderCallError(f"candidate provider {self.provider!r} is not supported for replay")
+
+    def complete_with_usage(self, *, model: str, prompt: str) -> CandidateCompletion:
+        """Run one replay and retain provider usage for experiment-cost accounting."""
+        if self.provider == "anthropic":
+            payload = self.http.post(
+                "https://api.anthropic.com/v1/messages",
+                {
+                    "x-api-key": self.api_key,
+                    "anthropic-version": "2023-06-01",
+                    "content-type": "application/json",
+                },
+                _anthropic_replay_body(model=model, captured=prompt),
+            )
+            return CandidateCompletion(
+                output=_text_from_anthropic(payload),
+                tokens=_provider_tokens(payload, "anthropic"),
+            )
+        if self.provider in {"deepseek", "openai"}:
+            base = (
+                "https://api.deepseek.com"
+                if self.provider == "deepseek"
+                else "https://api.openai.com/v1"
+            )
+            payload = self.http.post(
+                f"{base}/chat/completions",
+                {
+                    "authorization": f"Bearer {self.api_key}",
+                    "content-type": "application/json",
+                },
+                _openai_replay_body(model=model, captured=prompt),
+            )
+            return CandidateCompletion(
+                output=_text_from_chat_completions(payload, self.provider),
+                tokens=_provider_tokens(payload, self.provider),
+            )
         raise ProviderCallError(f"candidate provider {self.provider!r} is not supported for replay")
 
 

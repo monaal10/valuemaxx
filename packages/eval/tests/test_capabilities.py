@@ -17,6 +17,7 @@ from valuemaxx.eval.capabilities import (
     EvalNotWiredError,
     EvaluateSwitchInput,
     EvaluateSwitchOutput,
+    RunEvalFunnelInput,
     bind_runtime,
     register,
 )
@@ -28,6 +29,7 @@ _EXPECTED = {
     "evaluate_switch",
     "import_promptfoo_suite",
     "run_eval_funnel",
+    "run_automatic_eval_funnel",
     "get_recommendation",
     "approve_gate",
 }
@@ -52,6 +54,40 @@ def test_run_eval_funnel_is_async_job() -> None:
     """The full funnel is a long-running async_job (job_id + status poll), not request/response."""
     spec = next(s for s in _registry().all() if s.name == "run_eval_funnel")
     assert spec.mode is Mode.ASYNC_JOB
+
+
+def test_automatic_eval_funnel_is_async_job() -> None:
+    spec = next(s for s in _registry().all() if s.name == "run_automatic_eval_funnel")
+    assert spec.mode is Mode.ASYNC_JOB
+
+
+def test_run_eval_accepts_a_positive_p95_latency_factor() -> None:
+    request = RunEvalFunnelInput(
+        tenant_id=str(uuid4()),
+        incumbent_model="pro",
+        candidate_model="flash",
+        candidate_provider="deepseek",
+        candidate_secret_ref="DEEPSEEK_API_KEY",
+        label_source="llm_judge",
+        max_latency_factor=Decimal("1.05"),
+    )
+
+    assert request.max_latency_factor == Decimal("1.05")
+
+
+def test_run_eval_rejects_a_nonpositive_latency_factor() -> None:
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        RunEvalFunnelInput(
+            tenant_id=str(uuid4()),
+            incumbent_model="pro",
+            candidate_model="flash",
+            candidate_provider="deepseek",
+            candidate_secret_ref="DEEPSEEK_API_KEY",
+            label_source="llm_judge",
+            max_latency_factor=Decimal("0"),
+        )
 
 
 def test_discover_agents_is_request_response() -> None:

@@ -26,7 +26,7 @@ def test_rules_were_discovered() -> None:
     """Collection is non-empty — the harness is wired, not silently empty."""
     assert _RULES, "no conformance rules discovered"
     # the full §3 rule list plus continuous-optimization application safety.
-    assert len(_RULES) == 36, f"expected 36 rules, found {len(_RULES)}: {_IDS}"
+    assert len(_RULES) == 39, f"expected 39 rules, found {len(_RULES)}: {_IDS}"
 
 
 @pytest.mark.conformance
@@ -118,6 +118,9 @@ def test_full_rule_list_present() -> None:
         "candidate_replay_not_judge_coupled",
         "eval_recommendation_requires_evidence",
         "replay_workload_scoped",
+        "latency_constrained_recommendation",
+        "automatic_candidate_search_evidence",
+        "experiment_cost_provider_usage",
         # behavioral
         "no_secret_logging",
         "sdk_fails_open",

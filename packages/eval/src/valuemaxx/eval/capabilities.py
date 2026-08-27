@@ -24,7 +24,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 from weakref import WeakKeyDictionary
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from valuemaxx.capabilities import Mode, Surface, capability
 from valuemaxx.core import AtmError
 from valuemaxx.eval.optimization import evaluate_switch
@@ -87,6 +87,9 @@ class RunEvalFunnelInput(BaseModel):
     # suite they already maintain without valuemaxx holding a copy that silently drifts
     # from theirs. Combined with `criterion`: a case must satisfy every rule from both.
     promptfoo_jsonl: str = ""
+    # Optional p95 slowdown budget. 1.05 means the candidate may be at most 5%
+    # slower than the measured incumbent p95; unknown latency cannot pass the gate.
+    max_latency_factor: Decimal | None = Field(default=None, gt=Decimal(0))
 
 
 class ImportPromptfooInput(BaseModel):
@@ -247,6 +250,24 @@ class RunEvalFunnelOutput(BaseModel):
     accepted: bool
 
 
+class RunAutomaticEvalFunnelInput(BaseModel):
+    """Automatically shortlist and live-test cheaper candidates for one workload.
+
+    Values in ``provider_secret_refs`` are secret-store references (env names/ARNs),
+    never provider keys. Providers without a reference are reported as skipped.
+    """
+
+    tenant_id: str
+    incumbent_model: str
+    provider_secret_refs: dict[str, str]
+    label_source: str
+    call_site_id: str | None = None
+    criterion: str = ""
+    promptfoo_jsonl: str = ""
+    max_latency_factor: Decimal | None = Field(default=None, gt=Decimal(0))
+    max_candidates: int = Field(default=3, gt=0, le=10)
+
+
 class GetRecommendationInput(BaseModel):
     """Request the latest recommendation for an incumbent within a tenant scope."""
 
@@ -263,6 +284,18 @@ class GetRecommendationOutput(BaseModel):
     grade: str | None
     label_source: str | None
     parity_ci95: tuple[str, str] | None = None
+    candidate_latency_p50_ms: float | None = None
+    candidate_latency_p95_ms: float | None = None
+    candidate_latency_p99_ms: float | None = None
+    incumbent_latency_p50_ms: float | None = None
+    incumbent_latency_p95_ms: float | None = None
+    incumbent_latency_p99_ms: float | None = None
+    max_latency_factor: str | None = None
+    latency_constraint_met: bool | None = None
+    experiment_cost_usd: str | None = None
+    experiment_cost_breakdown: dict[str, str] = Field(default_factory=dict)
+    experiment_cost_complete: bool = False
+    experiment_cost_note: str | None = None
     methodology: str | None = None
     found: bool
 
@@ -317,6 +350,14 @@ _RUN_EXAMPLE = RunEvalFunnelInput(
     candidate_provider="anthropic",
     candidate_secret_ref="ANTHROPIC_API_KEY",
     label_source="outcome_label",
+)
+_AUTO_RUN_EXAMPLE = RunAutomaticEvalFunnelInput(
+    tenant_id="00000000-0000-0000-0000-000000000000",
+    incumbent_model="claude-opus-4-8",
+    provider_secret_refs={"anthropic": "ANTHROPIC_API_KEY"},
+    label_source="outcome_label",
+    max_latency_factor=Decimal("1.05"),
+    max_candidates=3,
 )
 _GET_EXAMPLE = GetRecommendationInput(
     tenant_id="00000000-0000-0000-0000-000000000000", incumbent_model="claude-opus-4-8"
@@ -532,9 +573,40 @@ def register(registry: Registry) -> None:
             criteria=import_promptfoo_tests(request.promptfoo_jsonl.splitlines()).criteria
             if request.promptfoo_jsonl
             else (),
+            max_latency_factor=request.max_latency_factor,
         )
         return RunEvalFunnelOutput(
             job_id=f"eval-{request.tenant_id}-{request.candidate_model}", accepted=True
+        )
+
+    def run_automatic_eval_funnel_handler(
+        request: RunAutomaticEvalFunnelInput,
+    ) -> RunEvalFunnelOutput:
+        from uuid import UUID
+
+        from valuemaxx.core import LabelSource, TenantId
+
+        service = holder.require()
+        recommendation = service.run_automatic_eval_funnel(
+            tenant_id=TenantId(UUID(request.tenant_id)),
+            incumbent_model=request.incumbent_model,
+            provider_secret_refs=request.provider_secret_refs,
+            label_source=LabelSource(request.label_source),
+            call_site_id=request.call_site_id,
+            criterion=request.criterion,
+            criteria=import_promptfoo_tests(request.promptfoo_jsonl.splitlines()).criteria
+            if request.promptfoo_jsonl
+            else (),
+            max_latency_factor=request.max_latency_factor,
+            max_candidates=request.max_candidates,
+        )
+        if recommendation is None:
+            raise AtmError(
+                "automatic eval found no cheaper candidate with a configured provider "
+                "key and replayable workload evidence"
+            )
+        return RunEvalFunnelOutput(
+            job_id=f"auto-eval-{request.tenant_id}-{request.incumbent_model}", accepted=True
         )
 
     def get_recommendation_handler(request: GetRecommendationInput) -> GetRecommendationOutput:
@@ -560,6 +632,24 @@ def register(registry: Registry) -> None:
             grade=rec.grade.value,
             label_source=rec.label_source.value,
             parity_ci95=(str(rec.parity_ci95[0]), str(rec.parity_ci95[1])),
+            candidate_latency_p50_ms=rec.latency_p50_ms,
+            candidate_latency_p95_ms=rec.latency_p95_ms,
+            candidate_latency_p99_ms=rec.latency_p99_ms,
+            incumbent_latency_p50_ms=rec.incumbent_latency_p50_ms,
+            incumbent_latency_p95_ms=rec.incumbent_latency_p95_ms,
+            incumbent_latency_p99_ms=rec.incumbent_latency_p99_ms,
+            max_latency_factor=(
+                None if rec.max_latency_factor is None else str(rec.max_latency_factor)
+            ),
+            latency_constraint_met=rec.latency_constraint_met,
+            experiment_cost_usd=(
+                None if rec.experiment_cost_usd is None else str(rec.experiment_cost_usd)
+            ),
+            experiment_cost_breakdown={
+                model: str(cost) for model, cost in rec.experiment_cost_breakdown.items()
+            },
+            experiment_cost_complete=rec.experiment_cost_complete,
+            experiment_cost_note=rec.experiment_cost_note,
             methodology=rec.methodology,
             found=True,
         )
@@ -673,6 +763,23 @@ def register(registry: Registry) -> None:
     )
     registry.register(
         capability(
+            name="run_automatic_eval_funnel",
+            input_model=RunAutomaticEvalFunnelInput,
+            output_model=RunEvalFunnelOutput,
+            handler=run_automatic_eval_funnel_handler,
+            description=(
+                "Automatically price-rank cheaper models, live-replay a bounded top set "
+                "on the same captured workload, measure quality and p95 latency, and "
+                "persist the cheapest candidate that clears every requested constraint. "
+                "Never auto-switches production traffic."
+            ),
+            surfaces=_RR_SURFACES,
+            mode=Mode.ASYNC_JOB,
+            examples=(_AUTO_RUN_EXAMPLE,),
+        )
+    )
+    registry.register(
+        capability(
             name="get_recommendation",
             input_model=GetRecommendationInput,
             output_model=GetRecommendationOutput,
@@ -748,6 +855,7 @@ __all__ = [
     "EvalNotWiredError",
     "GetRecommendationInput",
     "GetRecommendationOutput",
+    "RunAutomaticEvalFunnelInput",
     "RunEvalFunnelInput",
     "RunEvalFunnelOutput",
     "bind_runtime",

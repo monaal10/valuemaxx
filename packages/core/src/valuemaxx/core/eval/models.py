@@ -18,7 +18,7 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from valuemaxx.core.base import StrictModel, TenantScopedModel
 from valuemaxx.core.enums import EvalGrade, LabelSource
 
@@ -94,6 +94,23 @@ class EvalRecommendation(TenantScopedModel):
     pareto_frontier: tuple[Mapping[str, object], ...]
     methodology: str
     auto_switch: Literal[False] = False
+    # Existing latency fields describe the candidate. The incumbent fields make the
+    # comparison explicit; null means that side was not measured on this workload.
+    incumbent_latency_p50_ms: float | None = None
+    incumbent_latency_p95_ms: float | None = None
+    incumbent_latency_p99_ms: float | None = None
+    # A user constraint of 1.05 means candidate p95 may be at most 5% slower. None
+    # means no latency gate was requested. ``latency_constraint_met=None`` means the
+    # gate could not be evaluated (or was not requested), never an implicit pass.
+    max_latency_factor: Decimal | None = Field(default=None, gt=Decimal(0))
+    latency_constraint_met: bool | None = None
+    # Estimated list-price cost of the paid candidate replay calls in this experiment.
+    # The breakdown preserves every model tested by automatic search. ``complete`` is
+    # false if provider usage or a price card was missing for any paid replay call.
+    experiment_cost_usd: Decimal | None = Field(default=None, ge=Decimal(0))
+    experiment_cost_breakdown: Mapping[str, Decimal] = Field(default_factory=dict)
+    experiment_cost_complete: bool = False
+    experiment_cost_note: str = "candidate replay cost not measured"
 
     @model_validator(mode="after")
     def _grade_cap_invariant(self) -> EvalRecommendation:
@@ -103,6 +120,46 @@ class EvalRecommendation(TenantScopedModel):
                 "a RELIABLE grade requires label_source in "
                 "{outcome_label, human_labeled}; judge/reference cap at directional (§8.2)"
             )
+        candidate_latency = (self.latency_p50_ms, self.latency_p95_ms, self.latency_p99_ms)
+        incumbent_latency = (
+            self.incumbent_latency_p50_ms,
+            self.incumbent_latency_p95_ms,
+            self.incumbent_latency_p99_ms,
+        )
+        for name, values in (
+            ("candidate", candidate_latency),
+            ("incumbent", incumbent_latency),
+        ):
+            if any(value is None for value in values) and any(
+                value is not None for value in values
+            ):
+                raise ValueError(f"{name} latency percentiles must be all measured or all unknown")
+        if self.latency_constraint_met is not None:
+            if (
+                self.max_latency_factor is None
+                or self.latency_p95_ms is None
+                or self.incumbent_latency_p95_ms is None
+            ):
+                raise ValueError(
+                    "a latency constraint verdict requires the factor and both p95 measurements"
+                )
+            expected = Decimal(str(self.latency_p95_ms)) <= (
+                Decimal(str(self.incumbent_latency_p95_ms)) * self.max_latency_factor
+            )
+            if self.latency_constraint_met is not expected:
+                raise ValueError(
+                    "latency constraint verdict must match the measured p95 comparison"
+                )
+        elif (
+            self.max_latency_factor is not None
+            and self.latency_p95_ms is not None
+            and self.incumbent_latency_p95_ms is not None
+        ):
+            raise ValueError("measured p95 values require a latency constraint verdict")
+        if self.experiment_cost_complete and self.experiment_cost_usd is None:
+            raise ValueError("a complete experiment cost requires a priced total")
+        if self.experiment_cost_usd is None and self.experiment_cost_breakdown:
+            raise ValueError("an experiment cost breakdown requires a priced total")
         return self
 
 

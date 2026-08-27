@@ -208,6 +208,57 @@ def test_replay_uses_only_confirmed_incumbent_calls_from_the_requested_call_site
     assert raw_repo.list_recent.call_args.args[1] >= 1000
 
 
+def test_replay_attaches_only_matching_incumbent_latency_samples() -> None:
+    """The baseline speed comes from the same successful replay run ids/workload."""
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    raw_repo = Mock()
+    raw_repo.list_recent.return_value = (
+        (
+            "wanted",
+            {
+                "run_id": "run-wanted",
+                "model": "pro",
+                "call_site_id": "agent.form",
+                "prompt": "p",
+                "response": "r",
+            },
+        ),
+    )
+    cost_repo = Mock()
+    cost_repo.list_in_window.return_value = (
+        SimpleNamespace(
+            run_id="run-wanted", model="pro", call_site_id="agent.form", latency_ms=200
+        ),
+        SimpleNamespace(run_id="run-other", model="pro", call_site_id="agent.form", latency_ms=999),
+        SimpleNamespace(
+            run_id="run-wanted", model="flash", call_site_id="agent.form", latency_ms=1
+        ),
+    )
+    runner = Mock()
+    runner.complete.return_value = "candidate"
+    factory = Mock()
+    factory.create.return_value = runner
+    svc = replace(
+        _service(),
+        raw_record_repo=raw_repo,
+        cost_repo=cost_repo,
+        candidate_runner_factory=factory,
+    )
+
+    result = svc.build_replay_case_set_for(
+        _TENANT,
+        candidate=ProviderKeyRef(provider="deepseek", secret_ref="DEEPSEEK_API_KEY"),
+        incumbent_model="pro",
+        candidate_model="flash",
+        call_site_id="agent.form",
+    )
+
+    assert result.incumbent_latency_ms == (200.0,)
+    assert len(result.candidate_latency_ms) == 1
+
+
 # ---------------------------------------------------------------- run_eval_funnel
 
 
@@ -227,6 +278,146 @@ def test_run_eval_funnel_produces_recommendation_and_persists() -> None:
     # persisted under the tenant scope
     stored = svc.recommendation_repo.list_for_incumbent(_TENANT, "big-1")
     assert len(stored) == 1
+
+
+def test_run_eval_funnel_applies_requested_latency_budget_to_measured_case_set() -> None:
+    from valuemaxx.eval.cases import CaseSet
+
+    svc = _service()
+    rec = svc.run_eval_funnel(
+        tenant_id=_TENANT,
+        incumbent_model="big-1",
+        candidate=ProviderKeyRef(provider="anthropic", secret_ref="VMX_K"),
+        candidate_model="cheap-1",
+        label_source=LabelSource.LLM_JUDGE,
+        case_set=CaseSet(
+            cases=(("c1", "same", "same"),),
+            has_outcome_labels=False,
+            has_human_labels=False,
+            incumbent_latency_ms=(100.0, 200.0),
+            candidate_latency_ms=(105.0, 220.0),
+        ),
+        max_latency_factor=Decimal("1.05"),
+    )
+
+    assert rec.incumbent_latency_p95_ms == pytest.approx(195.0)
+    assert rec.latency_p95_ms == pytest.approx(214.25)
+    assert rec.latency_constraint_met is False
+
+
+def test_automatic_funnel_tests_cheaper_models_and_selects_cheapest_passing_one() -> None:
+    """Automatic mode searches price-ranked candidates; price alone never makes a winner."""
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from valuemaxx.core import PriceBook, PriceCard, TokenClass, TokenVector
+    from valuemaxx.eval.replay import CandidateCompletion
+
+    raw_repo = Mock()
+    raw_repo.list_recent.return_value = (
+        (
+            "case-1",
+            {
+                "run_id": "run-1",
+                "model": "pro",
+                "call_site_id": "agent.form",
+                "prompt": "prompt",
+                "response": "good",
+            },
+        ),
+    )
+    event = SimpleNamespace(
+        run_id="run-1",
+        model="pro",
+        call_site_id="agent.form",
+        latency_ms=100,
+        cost_usd=Decimal("1"),
+        tokens=TokenVector(
+            input_uncached=1,
+            cache_read=0,
+            cache_write_5m=0,
+            cache_write_1h=0,
+            output=0,
+            reasoning=0,
+        ),
+    )
+    cost_repo = Mock()
+    cost_repo.list_in_window.return_value = (event,)
+    now = datetime(2020, 1, 1, tzinfo=UTC)
+    pricebook = PriceBook(
+        cards=(
+            PriceCard(
+                provider="deepseek",
+                model="cheapest-bad",
+                usd_per_mtok={TokenClass.INPUT_UNCACHED: Decimal("1")},
+                effective_from=now,
+                rule_version="test-v1",
+            ),
+            PriceCard(
+                provider="deepseek",
+                model="cheap-good",
+                usd_per_mtok={TokenClass.INPUT_UNCACHED: Decimal("2")},
+                effective_from=now,
+                rule_version="test-v1",
+            ),
+        )
+    )
+
+    class Runner:
+        def complete(self, *, model: str, prompt: str) -> str:
+            del prompt
+            return "bad" if model == "cheapest-bad" else "good"
+
+        def complete_with_usage(self, *, model: str, prompt: str) -> CandidateCompletion:
+            return CandidateCompletion(
+                output=self.complete(model=model, prompt=prompt),
+                tokens=TokenVector(
+                    input_uncached=1,
+                    cache_read=0,
+                    cache_write_5m=0,
+                    cache_write_1h=0,
+                    output=1,
+                    reasoning=0,
+                ),
+            )
+
+    factory = Mock()
+    factory.create.return_value = Runner()
+
+    def price(_tokens: TokenVector, card: PriceCard) -> tuple[Decimal, tuple[str, ...]]:
+        amount = Decimal("0.1") if card.model == "cheapest-bad" else Decimal("0.2")
+        return amount, ()
+
+    svc = replace(
+        _service(),
+        raw_record_repo=raw_repo,
+        cost_repo=cost_repo,
+        pricebook=pricebook,
+        price=price,
+        candidate_runner_factory=factory,
+    )
+
+    rec = svc.run_automatic_eval_funnel(
+        tenant_id=_TENANT,
+        incumbent_model="pro",
+        provider_secret_refs={"deepseek": "DEEPSEEK_API_KEY"},
+        label_source=LabelSource.LLM_JUDGE,
+        call_site_id="agent.form",
+        max_candidates=2,
+    )
+
+    assert rec is not None
+    assert rec.recommended_model == "cheap-good"
+    assert "selection=automatic" in rec.methodology
+    assert "cheapest-bad" in rec.methodology
+    assert "cheap-good" in rec.methodology
+    assert rec.experiment_cost_usd == Decimal("0.3")
+    assert rec.experiment_cost_breakdown == {
+        "deepseek/cheapest-bad": Decimal("0.1"),
+        "deepseek/cheap-good": Decimal("0.2"),
+    }
+    assert rec.experiment_cost_complete is True
 
 
 def test_run_eval_funnel_does_not_leak_across_tenants() -> None:

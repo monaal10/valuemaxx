@@ -6,6 +6,18 @@ always ship the same version (see [RELEASING.md](./RELEASING.md)).
 
 ## Unreleased
 
+### Added
+
+- Measured candidate and matched-incumbent p50/p95/p99 latency on every eval artifact,
+  with an optional `max_latency_factor` p95 slowdown budget that blocks a recommendation
+  when the candidate is too slow or either side is unmeasured.
+- `run_automatic_eval_funnel`, which price-shortlists cheaper models, live-tests a
+  bounded set on the same captured workload, and selects the cheapest candidate that
+  passes quality, cost, and latency while retaining tested/skipped provenance.
+- Provider-usage-based experiment cost accounting, including aggregate spend across
+  every automatically tested model, a per-model breakdown, and an explicit completeness
+  note when usage or pricing is unavailable. Judge overhead is currently excluded.
+
 ## [0.4.2] — 2026-08-27
 
 ### Added

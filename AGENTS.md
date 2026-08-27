@@ -142,6 +142,8 @@ Conformance rules we maintain (extend this list every time a new class of issue 
 - **Candidate replay is independent from the judge** — an Anthropic-backed judge does not make the candidate Anthropic. Resolve the per-run `ProviderKeyRef` through a provider-specific candidate-runner factory; never cast/reuse the judge/tokenizer as the replay runner. The secret reference is resolved only for the run and is never persisted or logged.
 - **Eval recommendations require observed evidence** — completing a funnel never makes its candidate the winner. A recommendation requires measured case parity above the declared floor and a cheaper repricing of the same observed workload; unknown cost, weak quality, and a non-cheaper candidate all persist explicit no-switch decisions. Latency and volume are absent unless measured, never filled with plausible constants.
 - **Replay is workload-scoped and request-faithful** — select only the requested incumbent model and call site, and when outcomes are wired require an app-confirmed exact/deterministic run. Opt-in capture retains the original request body so system/developer roles, tools, and structured-output constraints survive replay; never flatten a chat into one user message.
+- **Latency constraints gate recommendations** — measure candidate completion time around the same live replay calls and compare it with latency from the matching incumbent run ids. A caller's p95 slowdown budget is a hard gate; unknown latency is never an implicit pass. Automatic candidate search may shortlist by projected price, but every winner must still pass live workload quality, cost, and latency evidence.
+- **Experiment cost uses provider usage** — retain the provider-reported token vector from every paid candidate replay call and price it with the versioned model card. Automatic search aggregates a per-model breakdown across all tested candidates. Missing usage/cards remain partial or unknown; never multiply cases by a plausible constant.
 
 ### Onboarding scanner: language + ignore-list (ratchet, caught on real vibechk)
 
@@ -195,6 +197,21 @@ app-confirmed exact/deterministic runs. Opt-in request capture preserves the ori
 chat body instead of flattening roles and structured-output constraints. Guardrails:
 `eval_recommendation_requires_evidence`, `replay_workload_scoped`, and the report,
 service, provider, and gateway regression tests.
+
+### Latency and automatic candidate search are evidence-gated (ratchet, 2026-08-27)
+
+Candidate replay records total completion latency for each successful live call, and
+the incumbent baseline is drawn only from captured CostEvents whose run ids produced
+those replay cases. `max_latency_factor=1.05` means candidate p95 must be at most 105%
+of incumbent p95; missing measurements produce `latency_unknown`, while a miss produces
+`latency_above_limit`. Automatic search starts from candidates cheaper on the observed
+token mix, tests only a bounded set with configured provider secret references, and
+selects only among candidates that passed the same recommendation gates. Generic model
+benchmarks may prefilter future searches but can never substitute for workload replay.
+Guardrails: `latency_constrained_recommendation` and
+`automatic_candidate_search_evidence`. Provider-reported replay usage and per-model
+coverage are enforced by `experiment_cost_provider_usage`; the current reported scope
+is candidate replay inference and explicitly excludes judge overhead.
 
 ### Test layout rule (multi-package collision avoidance — ratchet, 2026-06-27)
 

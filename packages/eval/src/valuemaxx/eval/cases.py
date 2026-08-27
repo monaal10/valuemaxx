@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from valuemaxx.core.outcome import OutcomeEvent
+    from valuemaxx.core.tokens import TokenVector
 
 # An eval spends real tokens per case, so a run is bounded by default. A larger sample
 # tightens the parity estimate; it also multiplies the bill, and the operator approving
@@ -53,6 +54,12 @@ class CaseSet:
     has_human_labels: bool
     """Why the set is empty (or short) — surfaced to the operator, never swallowed."""
     reason: str | None = None
+    # Total completion latency for the exact live candidate calls represented in
+    # ``cases``. The matching incumbent samples are attached by EvalService from the
+    # captured CostEvents for those same run ids. Empty means unmeasured, never zero.
+    candidate_latency_ms: tuple[float, ...] = ()
+    incumbent_latency_ms: tuple[float, ...] = ()
+    candidate_usage: tuple[TokenVector, ...] = ()
 
     @property
     def is_empty(self) -> bool:

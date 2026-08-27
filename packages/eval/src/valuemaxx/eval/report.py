@@ -45,12 +45,18 @@ class RecommendationInputs:
     candidate_model: str
     incumbent_model: str
     graded_cases: Sequence[CaseGrade]
-    latency: Percentiles | None
+    incumbent_latency: Percentiles | None
+    candidate_latency: Percentiles | None
+    max_latency_factor: Decimal | None
     incumbent_observed_usd: Decimal | None
     candidate_repriced_usd: Decimal | None
     pareto: Sequence[ParetoPoint]
     human_label_count: int
     minimum_parity: Decimal = Decimal("0.8")
+    experiment_cost_usd: Decimal | None = None
+    experiment_cost_breakdown: Mapping[str, Decimal] | None = None
+    experiment_cost_complete: bool = False
+    experiment_cost_note: str = "candidate replay cost not measured"
 
 
 def build_recommendation(inputs: RecommendationInputs) -> EvalRecommendation:
@@ -80,9 +86,17 @@ def build_recommendation(inputs: RecommendationInputs) -> EvalRecommendation:
         and inputs.candidate_repriced_usd < inputs.incumbent_observed_usd
     )
     quality_passed = total > 0 and parity >= inputs.minimum_parity
-    recommended_model = inputs.candidate_model if quality_passed and cheaper else None
+    latency_constraint_met = _latency_constraint_met(inputs)
+    latency_eligible = inputs.max_latency_factor is None or latency_constraint_met is True
+    recommended_model = (
+        inputs.candidate_model if quality_passed and cheaper and latency_eligible else None
+    )
     decision = _decision_reason(
-        quality_passed=quality_passed, cost_known=cost_known, cheaper=cheaper
+        quality_passed=quality_passed,
+        cost_known=cost_known,
+        cheaper=cheaper,
+        latency_constrained=inputs.max_latency_factor is not None,
+        latency_constraint_met=latency_constraint_met,
     )
 
     return EvalRecommendation(
@@ -93,9 +107,24 @@ def build_recommendation(inputs: RecommendationInputs) -> EvalRecommendation:
         grade=grade,
         label_source=label_source,
         parity_ci95=parity_ci95,
-        latency_p50_ms=None if inputs.latency is None else inputs.latency.p50,
-        latency_p95_ms=None if inputs.latency is None else inputs.latency.p95,
-        latency_p99_ms=None if inputs.latency is None else inputs.latency.p99,
+        latency_p50_ms=None if inputs.candidate_latency is None else inputs.candidate_latency.p50,
+        latency_p95_ms=None if inputs.candidate_latency is None else inputs.candidate_latency.p95,
+        latency_p99_ms=None if inputs.candidate_latency is None else inputs.candidate_latency.p99,
+        incumbent_latency_p50_ms=(
+            None if inputs.incumbent_latency is None else inputs.incumbent_latency.p50
+        ),
+        incumbent_latency_p95_ms=(
+            None if inputs.incumbent_latency is None else inputs.incumbent_latency.p95
+        ),
+        incumbent_latency_p99_ms=(
+            None if inputs.incumbent_latency is None else inputs.incumbent_latency.p99
+        ),
+        max_latency_factor=inputs.max_latency_factor,
+        latency_constraint_met=latency_constraint_met,
+        experiment_cost_usd=inputs.experiment_cost_usd,
+        experiment_cost_breakdown=inputs.experiment_cost_breakdown or {},
+        experiment_cost_complete=inputs.experiment_cost_complete,
+        experiment_cost_note=inputs.experiment_cost_note,
         sample_disagreements=_disagreements(inputs.graded_cases),
         gap_distribution=_gap_distribution(inputs.graded_cases),
         pareto_frontier=_pareto(inputs.pareto),
@@ -126,7 +155,8 @@ def render_markdown(rec: EvalRecommendation) -> str:
             "",
             f"- Confidence: **{rec.grade.value}** (label source: `{rec.label_source.value}`)",
             f"- Parity 95% CI: [{low}, {high}]",
-            _latency_line(rec),
+            *_latency_lines(rec),
+            _experiment_cost_line(rec),
             f"- Sample disagreements: {len(rec.sample_disagreements)}",
             f"- Gap by cohort: {dict(rec.gap_distribution)}",
             "",
@@ -200,6 +230,13 @@ def _methodology(
         f"incumbent_observed_usd={inputs.incumbent_observed_usd}; "
         f"candidate_repriced_usd={inputs.candidate_repriced_usd}; "
         f"estimated_savings_usd={savings}; "
+        f"incumbent_latency_p95_ms="
+        f"{None if inputs.incumbent_latency is None else inputs.incumbent_latency.p95}; "
+        f"candidate_latency_p95_ms="
+        f"{None if inputs.candidate_latency is None else inputs.candidate_latency.p95}; "
+        f"max_latency_factor={inputs.max_latency_factor}; "
+        f"experiment_cost_usd={inputs.experiment_cost_usd}; "
+        f"experiment_cost_complete={inputs.experiment_cost_complete}; "
         f"decision={decision}"
     )
 
@@ -219,23 +256,74 @@ def _actual_label_source(cases: Sequence[CaseGrade]) -> LabelSource:
     )
 
 
-def _decision_reason(*, quality_passed: bool, cost_known: bool, cheaper: bool) -> str:
+def _decision_reason(
+    *,
+    quality_passed: bool,
+    cost_known: bool,
+    cheaper: bool,
+    latency_constrained: bool,
+    latency_constraint_met: bool | None,
+) -> str:
     if not quality_passed:
         return "quality_below_floor"
     if not cost_known:
         return "cost_unknown"
     if not cheaper:
         return "not_cheaper"
+    if latency_constrained and latency_constraint_met is None:
+        return "latency_unknown"
+    if latency_constrained and latency_constraint_met is False:
+        return "latency_above_limit"
     return "recommend"
 
 
-def _latency_line(rec: EvalRecommendation) -> str:
-    """Render unknown candidate latency explicitly instead of synthetic percentiles."""
-    if rec.latency_p50_ms is None:
-        return "- Candidate latency: not measured"
+def _latency_constraint_met(inputs: RecommendationInputs) -> bool | None:
+    """Evaluate the user's p95 slowdown budget only from measured percentiles."""
+    if inputs.max_latency_factor is None:
+        return None
+    if inputs.incumbent_latency is None or inputs.candidate_latency is None:
+        return None
+    limit = Decimal(str(inputs.incumbent_latency.p95)) * inputs.max_latency_factor
+    return Decimal(str(inputs.candidate_latency.p95)) <= limit
+
+
+def _latency_lines(rec: EvalRecommendation) -> tuple[str, ...]:
+    """Render both sides and the gate; unknown measurements remain explicit."""
+    candidate = (
+        "- Candidate latency: not measured"
+        if rec.latency_p50_ms is None
+        else (
+            f"- Candidate latency: p50 {rec.latency_p50_ms}ms / "
+            f"p95 {rec.latency_p95_ms}ms / p99 {rec.latency_p99_ms}ms"
+        )
+    )
+    incumbent = (
+        "- Incumbent latency: not measured"
+        if rec.incumbent_latency_p50_ms is None
+        else (
+            f"- Incumbent latency: p50 {rec.incumbent_latency_p50_ms}ms / "
+            f"p95 {rec.incumbent_latency_p95_ms}ms / "
+            f"p99 {rec.incumbent_latency_p99_ms}ms"
+        )
+    )
+    if rec.max_latency_factor is None:
+        constraint = "- Latency constraint: none requested"
+    elif rec.latency_constraint_met is None:
+        constraint = f"- Latency constraint: {rec.max_latency_factor}x p95; not measurable"
+    else:
+        verdict = "passed" if rec.latency_constraint_met else "failed"
+        constraint = f"- Latency constraint: {rec.max_latency_factor}x p95; {verdict}"
+    return (candidate, incumbent, constraint)
+
+
+def _experiment_cost_line(rec: EvalRecommendation) -> str:
+    """Render aggregate paid replay spend and whether every call was priceable."""
+    if rec.experiment_cost_usd is None:
+        return f"- Experiment replay cost: not measured ({rec.experiment_cost_note})"
+    coverage = "complete" if rec.experiment_cost_complete else "partial"
     return (
-        f"- Latency: p50 {rec.latency_p50_ms}ms / p95 {rec.latency_p95_ms}ms / "
-        f"p99 {rec.latency_p99_ms}ms"
+        f"- Experiment replay cost: ${rec.experiment_cost_usd} ({coverage}); "
+        f"by model {dict(rec.experiment_cost_breakdown)}; {rec.experiment_cost_note}"
     )
 
 

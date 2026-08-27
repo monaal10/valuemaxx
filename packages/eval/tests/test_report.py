@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from decimal import Decimal
 from uuid import UUID
 
@@ -17,6 +18,8 @@ from valuemaxx.eval.search import ParetoPoint
 from valuemaxx.eval.stats import Percentiles
 
 _TENANT = TenantId(UUID("22222222-2222-2222-2222-222222222222"))
+_INCUMBENT_LATENCY = Percentiles(p50=100.0, p95=200.0, p99=300.0)
+_CANDIDATE_LATENCY = Percentiles(p50=80.0, p95=180.0, p99=260.0)
 
 
 def _grade(
@@ -47,6 +50,9 @@ def _inputs(
     grades: list[CaseGrade] | None = None,
     incumbent_usd: Decimal | None = Decimal("1000.00"),
     candidate_usd: Decimal | None = Decimal("250.00"),
+    incumbent_latency: Percentiles | None = _INCUMBENT_LATENCY,
+    candidate_latency: Percentiles | None = _CANDIDATE_LATENCY,
+    max_latency_factor: Decimal | None = None,
 ) -> RecommendationInputs:
     if grades is None:
         grades = [_grade(f"c{i}", passed=True) for i in range(18)] + [
@@ -57,7 +63,9 @@ def _inputs(
         candidate_model=candidate,
         incumbent_model="big-1",
         graded_cases=grades,
-        latency=Percentiles(p50=80.0, p95=180.0, p99=260.0),
+        incumbent_latency=incumbent_latency,
+        candidate_latency=candidate_latency,
+        max_latency_factor=max_latency_factor,
         incumbent_observed_usd=incumbent_usd,
         candidate_repriced_usd=candidate_usd,
         pareto=(
@@ -101,6 +109,46 @@ def test_latency_percentiles_monotone() -> None:
     assert rec.latency_p95_ms is not None
     assert rec.latency_p99_ms is not None
     assert rec.latency_p50_ms <= rec.latency_p95_ms <= rec.latency_p99_ms
+    assert rec.incumbent_latency_p50_ms == 100.0
+    assert rec.incumbent_latency_p95_ms == 200.0
+    assert rec.incumbent_latency_p99_ms == 300.0
+
+
+def test_latency_constraint_blocks_candidate_over_the_users_p95_limit() -> None:
+    """A 5% slowdown budget is a recommendation gate, not presentation metadata."""
+    rec = build_recommendation(
+        _inputs(
+            incumbent_latency=Percentiles(p50=100.0, p95=200.0, p99=300.0),
+            candidate_latency=Percentiles(p50=105.0, p95=211.0, p99=320.0),
+            max_latency_factor=Decimal("1.05"),
+        )
+    )
+
+    assert rec.recommended_model is None
+    assert rec.max_latency_factor == Decimal("1.05")
+    assert rec.latency_constraint_met is False
+    assert "latency_above_limit" in rec.methodology
+
+
+def test_latency_constraint_passes_candidate_within_the_users_p95_limit() -> None:
+    rec = build_recommendation(
+        _inputs(
+            incumbent_latency=Percentiles(p50=100.0, p95=200.0, p99=300.0),
+            candidate_latency=Percentiles(p50=104.0, p95=210.0, p99=315.0),
+            max_latency_factor=Decimal("1.05"),
+        )
+    )
+
+    assert rec.recommended_model == "cheap-1"
+    assert rec.latency_constraint_met is True
+
+
+def test_latency_constraint_refuses_to_guess_when_speed_is_unmeasured() -> None:
+    rec = build_recommendation(_inputs(candidate_latency=None, max_latency_factor=Decimal("1.05")))
+
+    assert rec.recommended_model is None
+    assert rec.latency_constraint_met is None
+    assert "latency_unknown" in rec.methodology
 
 
 def test_sample_disagreements_present() -> None:
@@ -171,6 +219,24 @@ def test_observed_reprice_delta_present_without_claiming_monthly_volume() -> Non
     assert "monthly" not in rec.methodology
 
 
+def test_report_exposes_experiment_cost_breakdown_and_completeness() -> None:
+    inputs = _inputs()
+    rec = build_recommendation(
+        replace(
+            inputs,
+            experiment_cost_usd=Decimal("0.0123"),
+            experiment_cost_breakdown={"deepseek/flash": Decimal("0.0100")},
+            experiment_cost_complete=False,
+            experiment_cost_note="judge usage unavailable",
+        )
+    )
+
+    assert rec.experiment_cost_usd == Decimal("0.0123")
+    assert rec.experiment_cost_breakdown["deepseek/flash"] == Decimal("0.0100")
+    assert rec.experiment_cost_complete is False
+    assert "judge usage unavailable" in rec.experiment_cost_note
+
+
 def test_candidate_is_not_recommended_when_parity_is_below_the_floor() -> None:
     """A tested candidate is not a winner merely because the funnel finished."""
     grades = [_grade(f"p{i}", passed=True) for i in range(6)] + [
@@ -226,6 +292,16 @@ def test_markdown_shows_confidence_grade() -> None:
     rec = build_recommendation(_inputs(grades=judge_grades))
     md = render_markdown(rec)
     assert "directional" in md.lower()
+
+
+def test_markdown_compares_candidate_and_incumbent_speed_and_constraint() -> None:
+    rec = build_recommendation(_inputs(max_latency_factor=Decimal("1.05")))
+
+    md = render_markdown(rec)
+
+    assert "Candidate latency" in md
+    assert "Incumbent latency" in md
+    assert "1.05" in md
 
 
 def test_markdown_renders_no_switch_when_recommended_none() -> None:

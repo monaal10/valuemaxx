@@ -105,6 +105,29 @@ def test_unknown_candidate_latency_is_representable() -> None:
     assert validated.latency_p50_ms is None
 
 
+def test_latency_percentiles_are_all_measured_or_all_unknown() -> None:
+    rec = _recommendation(EvalGrade.DIRECTIONAL, LabelSource.LLM_JUDGE)
+    with pytest.raises(ValueError, match="candidate latency percentiles"):
+        EvalRecommendation.model_validate(
+            rec.model_dump() | {"latency_p50_ms": None, "latency_p95_ms": 2.0}
+        )
+
+
+def test_latency_gate_cannot_claim_pass_without_both_measurements() -> None:
+    rec = _recommendation(EvalGrade.DIRECTIONAL, LabelSource.LLM_JUDGE)
+    with pytest.raises(ValueError, match="latency constraint verdict"):
+        EvalRecommendation.model_validate(
+            rec.model_dump()
+            | {
+                "max_latency_factor": Decimal("1.05"),
+                "latency_constraint_met": True,
+                "incumbent_latency_p50_ms": None,
+                "incumbent_latency_p95_ms": None,
+                "incumbent_latency_p99_ms": None,
+            }
+        )
+
+
 def test_cost_gate_phase_values() -> None:
     assert {p.value for p in CostGatePhase} == {"smoke", "confirmation"}
 

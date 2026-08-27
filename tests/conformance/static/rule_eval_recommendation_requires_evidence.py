@@ -16,7 +16,8 @@ def _flags(subject: object) -> bool:
             'return "cost_unknown"',
             "incumbent_observed_usd",
             "candidate_repriced_usd",
-            "latency=None",
+            "candidate_latency=(",
+            "incumbent_latency=(",
         )
     )
 

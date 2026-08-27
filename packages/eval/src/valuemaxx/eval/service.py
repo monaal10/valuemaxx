@@ -13,11 +13,12 @@ registry; it carries no surface knowledge of its own.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from valuemaxx.core import BindingTier, EvalGrade, LabelSource, SignalClass
+from valuemaxx.core import BindingTier, EvalGrade, LabelSource, ProviderKeyRef, SignalClass
 from valuemaxx.eval.cases import CaseSet, build_case_set
 from valuemaxx.eval.costgate import (
     Phase1Approval,
@@ -39,25 +40,24 @@ from valuemaxx.eval.savings import (
     discover_switches,
     estimate_switch,
 )
+from valuemaxx.eval.stats import Percentiles, percentiles
 from valuemaxx.eval.types import TaskType
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
-    from decimal import Decimal
+    from collections.abc import Mapping, Sequence
 
     from valuemaxx.core import (
         CostEstimate,
         Embedder,
         EvalRecommendation,
         LlmJudge,
-        ProviderKeyRef,
         TenantId,
     )
     from valuemaxx.core.eval.repositories import (
         EvalDatasetRepository,
         EvalRecommendationRepository,
     )
-    from valuemaxx.core.pricing import PriceBook
+    from valuemaxx.core.pricing import PriceBook, PriceCard
     from valuemaxx.core.repositories import (
         CostEventRepository,
         OutcomeEventRepository,
@@ -207,17 +207,38 @@ class EvalService:
                 and outcome.binding.tier in {BindingTier.EXACT, BindingTier.DETERMINISTIC}
             )
         runner = self.candidate_runner_factory.create(candidate)
-        return build_replay_case_set(
-            parse_samples(
-                records,
-                incumbent_model=incumbent_model,
-                call_site_id=call_site_id,
-                eligible_run_ids=eligible_run_ids,
-            ),
+        samples = parse_samples(
+            records,
+            incumbent_model=incumbent_model,
+            call_site_id=call_site_id,
+            eligible_run_ids=eligible_run_ids,
+        )
+        result = build_replay_case_set(
+            samples,
             runner=runner,
             candidate_model=candidate_model,
             max_cases=max_cases,
         )
+        if self.cost_repo is None or result.is_empty:
+            return result
+        successful_case_ids = {case_id for case_id, _, _ in result.cases}
+        successful_run_ids = {
+            sample.run_id
+            for sample in samples
+            if sample.record_id in successful_case_ids and sample.run_id is not None
+        }
+        if not successful_run_ids:
+            return result
+        events = self.cost_repo.list_in_window(tenant_id, _EPOCH, _FOREVER)
+        incumbent_latency_ms = tuple(
+            float(event.latency_ms)
+            for event in events
+            if str(event.run_id) in successful_run_ids
+            and event.model == incumbent_model
+            and event.latency_ms is not None
+            and (call_site_id is None or event.call_site_id == call_site_id)
+        )
+        return replace(result, incumbent_latency_ms=incumbent_latency_ms)
 
     def estimate_switch_for(
         self,
@@ -308,6 +329,8 @@ class EvalService:
         call_site_id: str | None = None,
         criterion: str = "",
         criteria: Sequence[EvalCriterion] = (),
+        max_latency_factor: Decimal | None = None,
+        persist: bool = True,
     ) -> EvalRecommendation:
         """Run the funnel end to end over fakes and persist a tenant-scoped recommendation.
 
@@ -433,23 +456,191 @@ class EvalService:
             candidate_provider=candidate.provider,
             call_site_id=call_site_id,
         ).estimate
+        experiment_cost, experiment_breakdown, experiment_complete, experiment_note = (
+            self._price_replay_experiment(
+                provider=candidate.provider,
+                model=candidate_model,
+                case_set=case_set,
+            )
+        )
         recommendation = build_recommendation(
             RecommendationInputs(
                 tenant_id=tenant_id,
                 candidate_model=candidate_model,
                 incumbent_model=incumbent_model,
                 graded_cases=graded,
-                latency=None,
+                incumbent_latency=(
+                    None
+                    if not case_set or not case_set.incumbent_latency_ms
+                    else _latency_percentiles(case_set.incumbent_latency_ms)
+                ),
+                candidate_latency=(
+                    None
+                    if not case_set or not case_set.candidate_latency_ms
+                    else _latency_percentiles(case_set.candidate_latency_ms)
+                ),
+                max_latency_factor=max_latency_factor,
                 incumbent_observed_usd=None if switch is None else switch.incumbent_usd,
                 candidate_repriced_usd=None if switch is None else switch.candidate_usd,
                 pareto=(),
                 human_label_count=len(selected) if has_human_labels else 0,
+                experiment_cost_usd=experiment_cost,
+                experiment_cost_breakdown=experiment_breakdown,
+                experiment_cost_complete=experiment_complete,
+                experiment_cost_note=experiment_note,
             )
         )
         # The provider key reference never touches the persisted artifact.
         assert candidate.secret_ref  # the ref is used to run, never stored on the rec
-        self.recommendation_repo.upsert(tenant_id, recommendation)
+        if persist:
+            self.recommendation_repo.upsert(tenant_id, recommendation)
         return recommendation
+
+    def run_automatic_eval_funnel(
+        self,
+        *,
+        tenant_id: TenantId,
+        incumbent_model: str,
+        provider_secret_refs: Mapping[str, str],
+        label_source: LabelSource,
+        call_site_id: str | None = None,
+        criterion: str = "",
+        criteria: Sequence[EvalCriterion] = (),
+        max_latency_factor: Decimal | None = None,
+        max_candidates: int = 3,
+    ) -> EvalRecommendation | None:
+        """Price-shortlist and live-test several candidates, then persist the winner.
+
+        Discovery is automatic but deliberately bounded: models must be cheaper on
+        the incumbent's observed token mix and have a caller-supplied secret reference
+        for their provider. Every shortlisted model still earns quality and latency on
+        the same captured workload; list price or a generic benchmark never promotes
+        a model by itself.
+        """
+        if max_candidates <= 0:
+            raise ValueError("automatic eval max_candidates must be positive")
+        # Ask for a wider price shortlist because models whose provider has no key are
+        # ineligible for a live test. The cap below still bounds paid candidate calls.
+        shortlist = self.discover_switch_candidates(
+            tenant_id,
+            incumbent_model=incumbent_model,
+            call_site_id=call_site_id,
+            limit=max(max_candidates * 4, max_candidates),
+        )
+        tested: list[tuple[SwitchEstimate, EvalRecommendation]] = []
+        skipped: list[str] = []
+        for estimate in shortlist:
+            secret_ref = provider_secret_refs.get(estimate.candidate_provider)
+            if not secret_ref:
+                skipped.append(f"{estimate.candidate_provider}/{estimate.candidate_model}:no_key")
+                continue
+            candidate = ProviderKeyRef(
+                provider=estimate.candidate_provider,
+                secret_ref=secret_ref,
+            )
+            case_set = self.build_replay_case_set_for(
+                tenant_id,
+                candidate=candidate,
+                incumbent_model=incumbent_model,
+                candidate_model=estimate.candidate_model,
+                call_site_id=call_site_id,
+            )
+            if case_set.is_empty:
+                skipped.append(
+                    f"{estimate.candidate_provider}/{estimate.candidate_model}:no_replay_evidence"
+                )
+                continue
+            recommendation = self.run_eval_funnel(
+                tenant_id=tenant_id,
+                incumbent_model=incumbent_model,
+                candidate=candidate,
+                candidate_model=estimate.candidate_model,
+                label_source=label_source,
+                case_set=case_set,
+                call_site_id=call_site_id,
+                criterion=criterion,
+                criteria=criteria,
+                max_latency_factor=max_latency_factor,
+                persist=False,
+            )
+            tested.append((estimate, recommendation))
+            if len(tested) >= max_candidates:
+                break
+        if not tested:
+            return None
+
+        passing = [item for item in tested if item[1].recommended_model is not None]
+        # Discovery is already cheapest-first, but key this explicitly so selection
+        # remains correct if shortlist ordering changes later.
+        selected_estimate, selected = min(
+            passing or tested,
+            key=lambda item: (item[0].candidate_usd, item[0].candidate_model),
+        )
+        del selected_estimate
+        tested_summary = ",".join(
+            f"{estimate.candidate_provider}/{estimate.candidate_model}:"
+            f"{'pass' if rec.recommended_model is not None else 'fail'}"
+            for estimate, rec in tested
+        )
+        selection_note = (
+            f"; selection=automatic; tested_candidates={tested_summary}; "
+            f"skipped_candidates={','.join(skipped) or 'none'}"
+        )
+        priced = [
+            rec.experiment_cost_usd for _, rec in tested if rec.experiment_cost_usd is not None
+        ]
+        aggregate_cost = sum(priced, Decimal(0)) if priced else None
+        aggregate_breakdown: dict[str, Decimal] = {}
+        for _, rec in tested:
+            for model, cost in rec.experiment_cost_breakdown.items():
+                aggregate_breakdown[model] = aggregate_breakdown.get(model, Decimal(0)) + cost
+        aggregate_complete = bool(tested) and all(rec.experiment_cost_complete for _, rec in tested)
+        selected = selected.model_copy(
+            update={
+                "methodology": selected.methodology + selection_note,
+                "experiment_cost_usd": aggregate_cost,
+                "experiment_cost_breakdown": aggregate_breakdown,
+                "experiment_cost_complete": aggregate_complete,
+                "experiment_cost_note": (
+                    "all candidate replay calls across the automatic search; judge cost excluded"
+                    if aggregate_complete
+                    else "partial candidate replay cost; provider usage or pricing missing; "
+                    "judge cost excluded"
+                ),
+            }
+        )
+        self.recommendation_repo.upsert(tenant_id, selected)
+        return selected
+
+    def _price_replay_experiment(
+        self,
+        *,
+        provider: str,
+        model: str,
+        case_set: CaseSet | None,
+    ) -> tuple[Decimal | None, dict[str, Decimal], bool, str]:
+        """Price provider-reported usage for every paid candidate replay call."""
+        if case_set is None or not case_set.candidate_usage:
+            return None, {}, False, "provider usage unavailable; judge cost excluded"
+        if self.pricebook is None or self.price is None:
+            return None, {}, False, "pricebook not wired; judge cost excluded"
+        card = _model_price_card(self.pricebook, provider=provider, model=model)
+        if card is None:
+            return None, {}, False, f"no price card for {provider}/{model}; judge cost excluded"
+        total = Decimal(0)
+        complete = len(case_set.candidate_usage) == len(case_set.cases)
+        for tokens in case_set.candidate_usage:
+            cost, warnings = self.price(tokens, card)
+            total += cost
+            if warnings:
+                complete = False
+        key = f"{provider}/{model}"
+        note = (
+            "all candidate replay calls priced from provider usage; judge cost excluded"
+            if complete
+            else "partial replay usage or unpriced token class; judge cost excluded"
+        )
+        return total, {key: total}, complete, note
 
     def get_recommendation(
         self, *, tenant_id: TenantId, incumbent_model: str
@@ -480,6 +671,26 @@ def _default_cases() -> list[tuple[str, str, str]]:
     cases = [(f"c{i}", "resolved", "resolved") for i in range(18)]
     cases.extend((f"c{i}", "resolved", "escalated") for i in range(18, 20))
     return cases
+
+
+def _latency_percentiles(samples: tuple[float, ...]) -> Percentiles:
+    """Compute latency percentiles without exposing a mutable collection."""
+    return percentiles(list(samples))
+
+
+def _model_price_card(pricebook: PriceBook, *, provider: str, model: str) -> PriceCard | None:
+    """Resolve an exact or longest-family-prefix price card effective now."""
+    now = datetime.now(UTC)
+    candidates = [
+        card
+        for card in pricebook.cards
+        if card.provider == provider
+        and card.effective_from <= now
+        and (card.model == model or model.startswith(card.model))
+    ]
+    if not candidates:
+        return None
+    return max(candidates, key=lambda card: (len(card.model), card.effective_from))
 
 
 __all__ = ["EvalService"]

@@ -11,8 +11,10 @@ and it never claims evidence nobody produced.
 from __future__ import annotations
 
 import pytest
+from valuemaxx.core import TokenVector
 from valuemaxx.eval.replay import (
     DEFAULT_REPLAY_CASES,
+    CandidateCompletion,
     ReplaySample,
     build_replay_case_set,
     parse_samples,
@@ -30,6 +32,16 @@ class FakeRunner:
         del model
         self.prompts.append(prompt)
         return self.answer
+
+
+class FakeMonotonic:
+    """A deterministic monotonic clock yielding predeclared seconds."""
+
+    def __init__(self, *values: float) -> None:
+        self._values = iter(values)
+
+    def __call__(self) -> float:
+        return next(self._values)
 
 
 class FailingRunner:
@@ -55,6 +67,44 @@ def test_replay_actually_calls_the_candidate_with_the_captured_prompt() -> None:
     assert runner.prompts == ["summarize document 1"]
     # case = (id, what the incumbent really answered, what the candidate really answered)
     assert result.cases == (("replay:run-1", "summary 1", "candidate says hi"),)
+
+
+def test_replay_measures_each_successful_candidate_completion_latency() -> None:
+    """Candidate speed is measured around the same live calls used for quality."""
+    result = build_replay_case_set(
+        [_sample(1), _sample(2)],
+        runner=FakeRunner(),
+        candidate_model="flash",
+        monotonic=FakeMonotonic(10.0, 10.120, 20.0, 20.080),
+    )
+
+    assert result.candidate_latency_ms == pytest.approx((120.0, 80.0))
+
+
+def test_replay_retains_usage_for_each_successful_paid_call() -> None:
+    class UsageRunner(FakeRunner):
+        def complete_with_usage(self, *, model: str, prompt: str) -> CandidateCompletion:
+            return CandidateCompletion(
+                output=self.complete(model=model, prompt=prompt),
+                tokens=TokenVector(
+                    input_uncached=10,
+                    cache_read=0,
+                    cache_write_5m=0,
+                    cache_write_1h=0,
+                    output=2,
+                    reasoning=0,
+                ),
+            )
+
+    result = build_replay_case_set(
+        [_sample(1)],
+        runner=UsageRunner(),
+        candidate_model="flash",
+        monotonic=FakeMonotonic(1.0, 1.1),
+    )
+
+    assert len(result.candidate_usage) == 1
+    assert result.candidate_usage[0].input_uncached == 10
 
 
 def test_replay_never_claims_outcome_or_human_labels() -> None:

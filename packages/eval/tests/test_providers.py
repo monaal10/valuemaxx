@@ -92,6 +92,35 @@ def test_candidate_factory_runs_deepseek_with_its_native_chat_contract(
     }
 
 
+def test_candidate_replay_retains_provider_usage_for_experiment_costing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The paid replay cannot report experiment spend after discarding usage."""
+    from valuemaxx.core import ProviderKeyRef
+
+    monkeypatch.setenv("DEEPSEEK_EVAL_KEY", "deepseek-secret")
+    http = FakePost(
+        {
+            "choices": [{"message": {"content": "ok"}}],
+            "usage": {
+                "prompt_tokens": 100,
+                "prompt_cache_hit_tokens": 60,
+                "completion_tokens": 20,
+            },
+        }
+    )
+    runner = ProviderCandidateRunnerFactory(http=http).create(
+        ProviderKeyRef(provider="deepseek", secret_ref="DEEPSEEK_EVAL_KEY")
+    )
+
+    completion = runner.complete_with_usage(model="deepseek-v4-flash", prompt="p")
+
+    assert completion.output == "ok"
+    assert completion.tokens.input_uncached == 40
+    assert completion.tokens.cache_read == 60
+    assert completion.tokens.output == 20
+
+
 def test_candidate_replay_preserves_the_captured_chat_contract(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

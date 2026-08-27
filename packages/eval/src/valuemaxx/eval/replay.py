@@ -28,14 +28,15 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from time import perf_counter
 from typing import TYPE_CHECKING, Protocol, cast
 
 from valuemaxx.eval.cases import CaseSet
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
-    from valuemaxx.core import ProviderKeyRef
+    from valuemaxx.core import ProviderKeyRef, TokenVector
 
 _LOG = logging.getLogger(__name__)
 
@@ -49,6 +50,22 @@ class CandidateRunner(Protocol):
 
     def complete(self, *, model: str, prompt: str) -> str:
         """Return the candidate's output for ``prompt``."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class CandidateCompletion:
+    """Candidate output plus provider-reported usage for honest experiment costing."""
+
+    output: str
+    tokens: TokenVector
+
+
+class UsageReportingCandidateRunner(Protocol):
+    """Optional richer candidate seam implemented by production provider runners."""
+
+    def complete_with_usage(self, *, model: str, prompt: str) -> CandidateCompletion:
+        """Return candidate output and the provider's token vector."""
         ...
 
 
@@ -67,6 +84,7 @@ class ReplaySample:
     record_id: str
     prompt: str
     incumbent_output: str
+    run_id: str | None = None
 
 
 def parse_samples(
@@ -96,11 +114,19 @@ def parse_samples(
                 continue
         prompt = typed.get("prompt")
         response = typed.get("response")
+        raw_run_id = typed.get("run_id")
         if not isinstance(prompt, str) or not isinstance(response, str):
             continue
         if prompt == "" or response == "":
             continue
-        samples.append(ReplaySample(record_id=record_id, prompt=prompt, incumbent_output=response))
+        samples.append(
+            ReplaySample(
+                record_id=record_id,
+                prompt=prompt,
+                incumbent_output=response,
+                run_id=raw_run_id if isinstance(raw_run_id, str) else None,
+            )
+        )
     return tuple(samples)
 
 
@@ -110,6 +136,7 @@ def build_replay_case_set(
     runner: CandidateRunner,
     candidate_model: str,
     max_cases: int = DEFAULT_REPLAY_CASES,
+    monotonic: Callable[[], float] = perf_counter,
 ) -> CaseSet:
     """Run each sample's prompt through the candidate and build graded cases.
 
@@ -135,10 +162,27 @@ def build_replay_case_set(
         )
 
     cases: list[tuple[str, str, str]] = []
+    candidate_latency_ms: list[float] = []
+    candidate_usage: list[TokenVector] = []
     failed = 0
     for sample in samples[:max_cases]:
+        usage: TokenVector | None = None
         try:
-            candidate_output = runner.complete(model=candidate_model, prompt=sample.prompt)
+            started_at = monotonic()
+            usage_runner = (
+                cast("UsageReportingCandidateRunner", runner)
+                if hasattr(type(runner), "complete_with_usage")
+                else None
+            )
+            if usage_runner is not None:
+                completion = usage_runner.complete_with_usage(
+                    model=candidate_model, prompt=sample.prompt
+                )
+                candidate_output = completion.output
+                usage = completion.tokens
+            else:
+                candidate_output = runner.complete(model=candidate_model, prompt=sample.prompt)
+            elapsed_ms = (monotonic() - started_at) * 1000.0
         except Exception:
             # Dropping is the honest move: scoring a failed call as agreement would make
             # an unreliable candidate look both cheaper AND equivalent.
@@ -150,6 +194,9 @@ def build_replay_case_set(
             failed += 1
             continue
         cases.append((sample.record_id, sample.incumbent_output, candidate_output))
+        candidate_latency_ms.append(elapsed_ms)
+        if usage is not None:
+            candidate_usage.append(usage)
 
     if not cases:
         return CaseSet(
@@ -164,14 +211,18 @@ def build_replay_case_set(
         has_outcome_labels=False,
         has_human_labels=False,
         reason=(f"{failed} case(s) dropped: the candidate call failed" if failed else None),
+        candidate_latency_ms=tuple(candidate_latency_ms),
+        candidate_usage=tuple(candidate_usage),
     )
 
 
 __all__ = [
     "DEFAULT_REPLAY_CASES",
+    "CandidateCompletion",
     "CandidateRunner",
     "CandidateRunnerFactory",
     "ReplaySample",
+    "UsageReportingCandidateRunner",
     "build_replay_case_set",
     "parse_samples",
 ]
