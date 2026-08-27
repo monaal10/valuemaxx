@@ -162,7 +162,7 @@ window. Where it cannot, `bind` matches on an entity key instead — honest, but
 
 ### 4. See it
 
-Open `http://<backend>/?key=<your-key>`. The page leads with **cost per outcome**, each row carrying how much to trust it — the weakest binding tier behind it, whether the link was observed or inferred, and whether the cost is shared with another outcome. Below that, **unattributed spend** (work that reached no billing-grade outcome) is shown rather than dropped: a number that quietly omits it looks more complete than it is. Spend by model and agent follow as drill-downs, plus a guided optimizer that searches cheaper models and returns the complete cost, quality, and latency decision in the browser. Or query directly:
+Open `http://<backend>/?key=<your-key>`. The page leads with **cost per outcome**, each row carrying how much to trust it — the weakest binding tier behind it, whether the link was observed or inferred, and whether the cost is shared with another outcome. Below that, **unattributed spend** (work that reached no billing-grade outcome) is shown rather than dropped: a number that quietly omits it looks more complete than it is. Spend by model and agent follow as drill-downs, plus a guided continuous optimizer that monitors one stable call site, launches bounded cheaper-model tests only when evidence warrants them, and retains every check and experiment decision. Or query directly:
 
 ```bash
 curl -X POST <backend>/run_metric -H "X-API-Key: <key>" -H "content-type: application/json" \
@@ -178,12 +178,30 @@ With cost bound to outcomes over real traffic, `estimate_switch_cost` reprices y
 
 Continuous optimization builds on that evidence per call site:
 
+- `configure_continuous_optimization` stores the workload's incumbent, outcome
+  criterion, provider secret references, evidence threshold, cooldown, candidate cap,
+  and p95 latency budget. It never stores secret values.
+- The backend checks enabled policies on a schedule. `run_continuous_optimization`
+  exposes the same coordinator on demand. New evidence, a changed incumbent config,
+  model-catalog or price changes, policy changes, and material incumbent cost/latency
+  regression are explicit triggers; insufficient evidence is retained as a no-spend
+  decision rather than disappearing.
+- `get_continuous_optimization_status` returns the policy and complete retained history:
+  observations, trigger/no-op, every tested or skipped model, quality and confidence,
+  projected cost and savings, median/p95/p99 latency, latency verdict, full experiment
+  spend, recommendation, and final reason.
 - `lint_call_site` reports structural cache misalignment and exact duplicate calls within one run; it does not rewrite prompt semantics.
 - `search_configurations` cost-prefilters the discrete request space, then evaluates survivors at 50, 200 and 1,000 examples while retaining the top half each round.
 - `get_optimization_frontier` keeps cheaper, failed and replay-only rows visible with the evidence tier and constraint result each actually earned.
 - `authorize_optimization_deployment` creates a separate, explicit production authorization. The gateway matches the call site and incumbent config, accepts only the fixed 1% → 5% → 25% → 100% rollout stages, and supports an immediate `x-vmx-bypass: 1` escape hatch plus `activate_optimization_kill_switch`.
 
 The bounded gateway slice currently applies model, reasoning-effort and output-token-cap changes. Cache-breakpoint and history-depth candidates are represented in search, but are not applied until their provider-specific semantics can be enforced safely. See the [gateway deployment notes](./gateway/README.md) for the policy snapshot format.
+
+The default policy is one configuration for the whole conversation at that call site,
+not per-request routing. That preserves provider-cache behavior and keeps the decision
+auditable. A check may correctly conclude that nothing should change; continuity means
+Valuemaxx keeps determining whether the current policy is still optimal as the workload
+and market move, not that it must manufacture a new recommendation every day.
 
 ## What's in this repo
 

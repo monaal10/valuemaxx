@@ -50,6 +50,8 @@ from valuemaxx.core.errors import (
 from valuemaxx.core.eval import (
     CostEstimate,
     CostGatePhase,
+    EvalCandidateDisposition,
+    EvalCandidateTrial,
     EvalCase,
     EvalDataset,
     EvalDatasetRepository,
@@ -85,8 +87,13 @@ from valuemaxx.core.optimization import (
     LinterFindingKind,
     OptimizationConfig,
     OptimizationConstraints,
+    OptimizationControlPolicy,
+    OptimizationCycle,
+    OptimizationCycleState,
     OptimizationDeployment,
     OptimizationExperiment,
+    OptimizationObservation,
+    OptimizationTrigger,
     RollbackSignal,
 )
 from valuemaxx.core.optimization_repositories import (
@@ -95,6 +102,8 @@ from valuemaxx.core.optimization_repositories import (
     ExperimentRepository,
     FindingRepository,
     FrontierRepository,
+    OptimizationCycleRepository,
+    OptimizationPolicyRepository,
 )
 from valuemaxx.core.outcome import OutcomeBinding, OutcomeEvent
 from valuemaxx.core.pricing import PriceBook, PriceCard
@@ -164,6 +173,8 @@ __all__ = [
     "Embedder",
     "EntityAlias",
     "EntityKey",
+    "EvalCandidateDisposition",
+    "EvalCandidateTrial",
     "EvalCase",
     "EvalDataset",
     "EvalDatasetRepository",
@@ -185,8 +196,15 @@ __all__ = [
     "ModelCandidate",
     "OptimizationConfig",
     "OptimizationConstraints",
+    "OptimizationControlPolicy",
+    "OptimizationCycle",
+    "OptimizationCycleRepository",
+    "OptimizationCycleState",
     "OptimizationDeployment",
     "OptimizationExperiment",
+    "OptimizationObservation",
+    "OptimizationPolicyRepository",
+    "OptimizationTrigger",
     "OutcomeBinding",
     "OutcomeEvent",
     "OutcomeEventId",

@@ -69,6 +69,14 @@ class ServerSettings(BaseSettings):
         default=False,
         description="Whether to capture prompt/completion content (off by default; PII).",
     )
+    optimization_check_interval_seconds: float = Field(
+        default=300,
+        gt=0,
+        description=(
+            "How often the continuous optimizer checks configured call sites for new evidence; "
+            "policy cooldowns still prevent unnecessary paid experiments."
+        ),
+    )
 
     def webhook_secret_bytes(self) -> bytes:
         """The webhook secret as bytes (the signature verifier takes bytes)."""

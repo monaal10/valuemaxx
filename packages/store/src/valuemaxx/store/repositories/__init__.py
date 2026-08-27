@@ -20,6 +20,8 @@ from valuemaxx.store.repositories.optimization import (
     PgExperimentRepository,
     PgFindingRepository,
     PgFrontierRepository,
+    PgOptimizationCycleRepository,
+    PgOptimizationPolicyRepository,
 )
 from valuemaxx.store.repositories.outcome_event import PgOutcomeEventRepository
 from valuemaxx.store.repositories.raw_record import PgRawRecordRepository
@@ -39,6 +41,8 @@ __all__ = [
     "PgExperimentRepository",
     "PgFindingRepository",
     "PgFrontierRepository",
+    "PgOptimizationCycleRepository",
+    "PgOptimizationPolicyRepository",
     "PgOutcomeEventRepository",
     "PgRawRecordRepository",
     "PgReconciliationRepository",

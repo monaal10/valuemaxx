@@ -8,7 +8,7 @@ from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
-from valuemaxx.core import TenantId
+from valuemaxx.core import ProviderKeyRef, TenantId
 from valuemaxx.core.optimization import (
     ApplicationMode,
     ApplicationPolicy,
@@ -25,8 +25,12 @@ from valuemaxx.core.optimization import (
     LinterFindingKind,
     OptimizationConfig,
     OptimizationConstraints,
+    OptimizationControlPolicy,
+    OptimizationCycle,
+    OptimizationCycleState,
     OptimizationDeployment,
     OptimizationExperiment,
+    OptimizationTrigger,
     RollbackSignal,
 )
 
@@ -218,3 +222,88 @@ def test_deployment_starts_at_one_percent_ramp() -> None:
         authorized_at=datetime.now(UTC),
     )
     assert deployment.ramp_percentage == 1
+
+
+def test_control_policy_is_stable_per_call_site_and_carries_only_secret_refs() -> None:
+    policy = OptimizationControlPolicy(
+        tenant_id=TenantId(uuid4()),
+        id="policy-form-agent",
+        call_site_id="agent.form",
+        incumbent_model="deepseek-v4-pro",
+        enabled=True,
+        mode=ApplicationMode.APPROVE,
+        provider_key_refs=(ProviderKeyRef(provider="deepseek", secret_ref="DEEPSEEK_API_KEY"),),
+        minimum_new_calls=20,
+        cooldown_hours=168,
+        max_latency_factor=Decimal("1.05"),
+        max_candidates=3,
+        criterion="preserve form-agent behavior",
+        updated_at=datetime.now(UTC),
+    )
+
+    assert policy.call_site_id == "agent.form"
+    assert policy.provider_secret_refs == {"deepseek": "DEEPSEEK_API_KEY"}
+
+
+def test_control_policy_rejects_duplicate_provider_refs() -> None:
+    with pytest.raises(ValidationError, match="provider key ref"):
+        OptimizationControlPolicy(
+            tenant_id=TenantId(uuid4()),
+            id="policy-form-agent",
+            call_site_id="agent.form",
+            incumbent_model="deepseek-v4-pro",
+            enabled=True,
+            mode=ApplicationMode.APPROVE,
+            provider_key_refs=(
+                ProviderKeyRef(provider="deepseek", secret_ref="DEEPSEEK_API_KEY"),
+                ProviderKeyRef(provider="deepseek", secret_ref="OTHER_KEY"),
+            ),
+            minimum_new_calls=20,
+            cooldown_hours=168,
+            max_latency_factor=Decimal("1.05"),
+            max_candidates=3,
+            updated_at=datetime.now(UTC),
+        )
+
+
+def test_completed_control_cycle_retains_observation_and_decision() -> None:
+    now = datetime.now(UTC)
+    cycle = OptimizationCycle(
+        tenant_id=TenantId(uuid4()),
+        id="cycle-1",
+        policy_id="policy-form-agent",
+        call_site_id="agent.form",
+        state=OptimizationCycleState.COMPLETED,
+        trigger=OptimizationTrigger.MANUAL,
+        observed_event_count=49,
+        new_event_count=20,
+        baseline_config_identity="a" * 64,
+        catalog_revision="catalog-1",
+        checked_at=now,
+        completed_at=now,
+        candidate_model="deepseek-v4-flash",
+        recommended_model=None,
+        decision_reason="latency_above_limit",
+        experiment_cost_usd=Decimal("0.001311"),
+    )
+
+    assert cycle.decision_reason == "latency_above_limit"
+    assert cycle.experiment_cost_usd == Decimal("0.001311")
+
+
+def test_running_control_cycle_cannot_claim_a_completed_at_time() -> None:
+    with pytest.raises(ValidationError, match="completed_at"):
+        OptimizationCycle(
+            tenant_id=TenantId(uuid4()),
+            id="cycle-1",
+            policy_id="policy-form-agent",
+            call_site_id="agent.form",
+            state=OptimizationCycleState.RUNNING,
+            trigger=OptimizationTrigger.MANUAL,
+            observed_event_count=49,
+            new_event_count=20,
+            catalog_revision="catalog-1",
+            checked_at=datetime.now(UTC),
+            completed_at=datetime.now(UTC),
+            decision_reason="experiment_running",
+        )

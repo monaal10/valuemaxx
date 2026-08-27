@@ -125,6 +125,16 @@ def build_recommendation(inputs: RecommendationInputs) -> EvalRecommendation:
         experiment_cost_breakdown=inputs.experiment_cost_breakdown or {},
         experiment_cost_complete=inputs.experiment_cost_complete,
         experiment_cost_note=inputs.experiment_cost_note,
+        case_count=total,
+        parity=parity,
+        incumbent_observed_usd=inputs.incumbent_observed_usd,
+        candidate_repriced_usd=inputs.candidate_repriced_usd,
+        estimated_savings_usd=(
+            None
+            if inputs.incumbent_observed_usd is None or inputs.candidate_repriced_usd is None
+            else inputs.incumbent_observed_usd - inputs.candidate_repriced_usd
+        ),
+        decision_reason=decision,
         sample_disagreements=_disagreements(inputs.graded_cases),
         gap_distribution=_gap_distribution(inputs.graded_cases),
         pareto_frontier=_pareto(inputs.pareto),

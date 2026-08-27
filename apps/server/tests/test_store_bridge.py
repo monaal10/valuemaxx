@@ -19,6 +19,7 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 from valuemaxx.core.cost import CostEvent
 from valuemaxx.core.enums import CaptureGranularity, Provenance, SignalClass
+from valuemaxx.core.eval.models import ProviderKeyRef
 from valuemaxx.core.ids import (
     AttemptId,
     CostEventId,
@@ -40,6 +41,9 @@ from valuemaxx.core.optimization import (
     LinterFinding,
     LinterFindingKind,
     OptimizationConfig,
+    OptimizationControlPolicy,
+    OptimizationCycle,
+    OptimizationCycleState,
     OptimizationDeployment,
     OptimizationExperiment,
 )
@@ -216,6 +220,46 @@ def test_open_without_migrations_uses_an_existing_schema(tmp_path: Path) -> None
             tenant, _cost_event(tenant, run_id="r2", attempt_id="a2", cost="0.0020")
         )
         assert len(bridge.cost_events.list_for_run(tenant, RunId("r2"))) == 1
+
+
+def test_continuous_optimization_roundtrips_through_sync_wrappers(tmp_path: Path) -> None:
+    tenant = _tenant()
+    policy = OptimizationControlPolicy(
+        tenant_id=tenant,
+        id="policy-form",
+        call_site_id="agent.form",
+        incumbent_model="deepseek-v4-pro",
+        enabled=True,
+        mode=ApplicationMode.APPROVE,
+        provider_key_refs=(ProviderKeyRef(provider="deepseek", secret_ref="DEEPSEEK_API_KEY"),),
+        minimum_new_calls=20,
+        cooldown_hours=168,
+        max_latency_factor=Decimal("1.05"),
+        max_candidates=3,
+        updated_at=_AT,
+    )
+    cycle = OptimizationCycle(
+        tenant_id=tenant,
+        id="cycle-1",
+        policy_id=policy.id,
+        call_site_id=policy.call_site_id,
+        state=OptimizationCycleState.NO_ACTION,
+        observed_event_count=3,
+        new_event_count=3,
+        catalog_revision="catalog-1",
+        checked_at=_AT,
+        completed_at=_AT,
+        decision_reason="insufficient_new_evidence",
+    )
+
+    with StoreBridge.open(_url(tmp_path)) as bridge:
+        bridge.optimization_policies.upsert(tenant, policy)
+        bridge.optimization_cycles.upsert(tenant, cycle)
+
+        assert bridge.optimization_policies.get_for_call_site(tenant, "agent.form") == policy
+        assert bridge.optimization_policies.list_for_tenant(tenant) == [policy]
+        assert bridge.optimization_cycles.get_latest(tenant, "agent.form") == cycle
+        assert bridge.optimization_cycles.list_for_call_site(tenant, "agent.form") == [cycle]
 
 
 def test_optimization_repositories_roundtrip_through_sync_wrappers(tmp_path: Path) -> None:

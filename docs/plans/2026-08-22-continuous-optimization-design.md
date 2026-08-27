@@ -1,9 +1,28 @@
 # Continuous optimization: configuration search over observed traffic
 
-Status: implemented foundation and bounded model/reasoning/token deployment slice.
-Written and implemented 22 Aug 2026. Cache-breakpoint and history-depth application
-remain represented in the search/frontier contracts but are not mutated by the
-gateway until provider-specific semantics can be enforced safely.
+Status: implemented control loop, automatic model search, reporting, dashboard and
+bounded model/reasoning/token deployment slice. Written 22 Aug 2026; control loop
+completed 27 Aug 2026. Cache-breakpoint and history-depth application remain
+represented in the search/frontier contracts but are not mutated by the gateway until
+provider-specific semantics can be enforced safely.
+
+## Implemented continuous control loop
+
+The backend now retains one explicit policy per tenant call site and checks enabled
+policies on a schedule. A check spends on an automatic replay experiment only for a
+typed trigger: initial/new evidence, baseline or policy change, model-catalog or price
+change, material incumbent cost/latency regression, or a manual run. The policy's
+evidence floor and cooldown bound experiment cadence. A check below the floor is still
+stored as a no-action decision, so “nothing should change” remains observable.
+
+Each paid cycle uses the provider-neutral evaluator below AI SDK/LangChain/provider
+SDKs: it reprices captured incumbent token vectors, filters to cheaper catalog models,
+resolves only server-side provider secret references, replays outcome-backed calls,
+and enforces quality plus the declared p95 latency factor. The retained report includes
+the incumbent observation, every tested/skipped candidate, parity and CI, projected
+cost/savings, p50/p95/p99 latency, experiment spend and completeness, and the final
+decision reason. Recommendations remain evidence; production mutation still requires
+the separate deployment authorization described later in this document.
 
 ## What this is
 

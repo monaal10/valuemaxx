@@ -18,11 +18,13 @@ backend assembly the SDK ships spans to:
 from __future__ import annotations
 
 from decimal import Decimal
+from time import sleep
 from typing import TYPE_CHECKING
 
 from _server_helpers import (
     KEY_A,
     KEY_B,
+    get_json,
     ingest_span,
     post_json,
     route_paths,
@@ -41,6 +43,61 @@ def test_app_boots_and_migrations_apply(client: TestClient) -> None:
     assert "/ingest_otlp_span" in paths
     assert "/run_metric" in paths
     assert "/lint_call_site" in paths
+    assert "/configure_continuous_optimization" in paths
+    assert "/run_continuous_optimization" in paths
+    assert "/get_continuous_optimization_status" in paths
+
+
+def test_continuous_optimization_policy_tick_and_full_status_round_trip(
+    client: TestClient,
+) -> None:
+    configured = post_json(
+        client,
+        path="/configure_continuous_optimization",
+        api_key=KEY_A,
+        body={
+            "call_site_id": "agent.form",
+            "incumbent_model": "deepseek-v4-pro",
+            "provider_key_refs": [{"provider": "deepseek", "secret_ref": "DEEPSEEK_API_KEY"}],
+            "updated_at": "2026-08-27T00:00:00Z",
+            "minimum_new_calls": 20,
+            "cooldown_hours": 168,
+            "max_latency_factor": "1.05",
+            "max_candidates": 3,
+        },
+    )
+    assert configured.status_code == 200, configured.text
+
+    submitted = post_json(
+        client,
+        path="/run_continuous_optimization",
+        api_key=KEY_A,
+        body={"call_site_id": "agent.form", "force": False},
+    )
+    assert submitted.status_code == 202, submitted.text
+    job_id = submitted.json()["job_id"]
+    job = None
+    for _ in range(100):
+        response = get_json(client, path=f"/jobs/{job_id}", api_key=KEY_A)
+        job = response.json()
+        if job["status"] != "running":
+            break
+        sleep(0.01)
+    assert job is not None
+    assert job["status"] == "succeeded"
+    assert job["result"]["cycle"]["decision_reason"] == "insufficient_new_evidence"
+
+    status = post_json(
+        client,
+        path="/get_continuous_optimization_status",
+        api_key=KEY_A,
+        body={"call_site_id": "agent.form"},
+    )
+    assert status.status_code == 200, status.text
+    report = status.json()
+    assert report["configured"] is True
+    assert report["latest_cycle"]["observation"]["event_count"] == 0
+    assert len(report["cycles"]) == 1
 
 
 def test_optimization_linter_is_wired_to_persistence(client: TestClient) -> None:

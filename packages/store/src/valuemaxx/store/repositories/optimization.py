@@ -10,6 +10,8 @@ from valuemaxx.core.optimization import (
     CallSiteBaseline,
     FrontierEntry,
     LinterFinding,
+    OptimizationControlPolicy,
+    OptimizationCycle,
     OptimizationDeployment,
     OptimizationExperiment,
 )
@@ -19,14 +21,18 @@ from valuemaxx.core.optimization_repositories import (
     ExperimentRepository,
     FindingRepository,
     FrontierRepository,
+    OptimizationCycleRepository,
+    OptimizationPolicyRepository,
 )
 from valuemaxx.store.repositories._base import BaseRepository, as_row, upsert_stmt
 from valuemaxx.store.tables import (
     optimization_baseline,
+    optimization_cycle,
     optimization_deployment,
     optimization_experiment,
     optimization_finding,
     optimization_frontier,
+    optimization_policy,
 )
 from valuemaxx.store.tenant_guard import require_tenant
 
@@ -78,6 +84,88 @@ class PgBaselineRepository(BaseRepository):
         async with self._sessions() as session:
             rows = (await session.execute(stmt)).mappings().all()
         return [_load(CallSiteBaseline, as_row(row)["payload"]) for row in rows]
+
+
+class PgOptimizationPolicyRepository(BaseRepository):
+    """Async one-policy-per-call-site continuous-control persistence."""
+
+    async def upsert(self, tenant_id: TenantId, policy: OptimizationControlPolicy) -> None:
+        _require_matching_tenant(tenant_id, policy)
+        values: dict[str, object] = {
+            "id": policy.id,
+            "tenant_id": tenant_id,
+            "call_site_id": policy.call_site_id,
+            "enabled": policy.enabled,
+            "updated_at": policy.updated_at,
+            "payload": policy.model_dump(mode="json"),
+        }
+        async with self._sessions.begin() as session:
+            await session.execute(upsert_stmt(session, optimization_policy, values, _ID_CONFLICT))
+
+    async def get_for_call_site(
+        self, tenant_id: TenantId, call_site_id: str
+    ) -> OptimizationControlPolicy | None:
+        stmt = (
+            require_tenant(select(optimization_policy), tenant_id, optimization_policy)
+            .where(optimization_policy.c.call_site_id == call_site_id)
+            .limit(1)
+        )
+        async with self._sessions() as session:
+            row = (await session.execute(stmt)).mappings().one_or_none()
+        if row is None:
+            return None
+        return _load(OptimizationControlPolicy, as_row(row)["payload"])
+
+    async def list_for_tenant(self, tenant_id: TenantId) -> Sequence[OptimizationControlPolicy]:
+        stmt = require_tenant(select(optimization_policy), tenant_id, optimization_policy).order_by(
+            optimization_policy.c.call_site_id
+        )
+        async with self._sessions() as session:
+            rows = (await session.execute(stmt)).mappings().all()
+        return [_load(OptimizationControlPolicy, as_row(row)["payload"]) for row in rows]
+
+
+class PgOptimizationCycleRepository(BaseRepository):
+    """Async retained continuous-control cycle history."""
+
+    async def upsert(self, tenant_id: TenantId, cycle: OptimizationCycle) -> None:
+        _require_matching_tenant(tenant_id, cycle)
+        values: dict[str, object] = {
+            "id": cycle.id,
+            "tenant_id": tenant_id,
+            "policy_id": cycle.policy_id,
+            "call_site_id": cycle.call_site_id,
+            "state": cycle.state.value,
+            "checked_at": cycle.checked_at,
+            "payload": cycle.model_dump(mode="json"),
+        }
+        async with self._sessions.begin() as session:
+            await session.execute(upsert_stmt(session, optimization_cycle, values, _ID_CONFLICT))
+
+    async def get_latest(self, tenant_id: TenantId, call_site_id: str) -> OptimizationCycle | None:
+        stmt = (
+            require_tenant(select(optimization_cycle), tenant_id, optimization_cycle)
+            .where(optimization_cycle.c.call_site_id == call_site_id)
+            .order_by(optimization_cycle.c.checked_at.desc(), optimization_cycle.c.id.desc())
+            .limit(1)
+        )
+        async with self._sessions() as session:
+            row = (await session.execute(stmt)).mappings().one_or_none()
+        if row is None:
+            return None
+        return _load(OptimizationCycle, as_row(row)["payload"])
+
+    async def list_for_call_site(
+        self, tenant_id: TenantId, call_site_id: str
+    ) -> Sequence[OptimizationCycle]:
+        stmt = (
+            require_tenant(select(optimization_cycle), tenant_id, optimization_cycle)
+            .where(optimization_cycle.c.call_site_id == call_site_id)
+            .order_by(optimization_cycle.c.checked_at, optimization_cycle.c.id)
+        )
+        async with self._sessions() as session:
+            rows = (await session.execute(stmt)).mappings().all()
+        return [_load(OptimizationCycle, as_row(row)["payload"]) for row in rows]
 
 
 class PgFindingRepository(BaseRepository):
@@ -225,6 +313,8 @@ FindingRepository.register(PgFindingRepository)
 FrontierRepository.register(PgFrontierRepository)
 ExperimentRepository.register(PgExperimentRepository)
 DeploymentRepository.register(PgDeploymentRepository)
+OptimizationPolicyRepository.register(PgOptimizationPolicyRepository)
+OptimizationCycleRepository.register(PgOptimizationCycleRepository)
 
 __all__ = [
     "PgBaselineRepository",
@@ -232,4 +322,6 @@ __all__ = [
     "PgExperimentRepository",
     "PgFindingRepository",
     "PgFrontierRepository",
+    "PgOptimizationCycleRepository",
+    "PgOptimizationPolicyRepository",
 ]

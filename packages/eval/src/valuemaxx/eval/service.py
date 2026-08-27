@@ -18,7 +18,15 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from valuemaxx.core import BindingTier, EvalGrade, LabelSource, ProviderKeyRef, SignalClass
+from valuemaxx.core import (
+    BindingTier,
+    EvalCandidateDisposition,
+    EvalCandidateTrial,
+    EvalGrade,
+    LabelSource,
+    ProviderKeyRef,
+    SignalClass,
+)
 from valuemaxx.eval.cases import CaseSet, build_case_set
 from valuemaxx.eval.costgate import (
     Phase1Approval,
@@ -529,10 +537,12 @@ class EvalService:
         )
         tested: list[tuple[SwitchEstimate, EvalRecommendation]] = []
         skipped: list[str] = []
+        trials: list[EvalCandidateTrial] = []
         for estimate in shortlist:
             secret_ref = provider_secret_refs.get(estimate.candidate_provider)
             if not secret_ref:
                 skipped.append(f"{estimate.candidate_provider}/{estimate.candidate_model}:no_key")
+                trials.append(_skipped_trial(estimate=estimate, reason="no_provider_key_reference"))
                 continue
             candidate = ProviderKeyRef(
                 provider=estimate.candidate_provider,
@@ -549,6 +559,7 @@ class EvalService:
                 skipped.append(
                     f"{estimate.candidate_provider}/{estimate.candidate_model}:no_replay_evidence"
                 )
+                trials.append(_skipped_trial(estimate=estimate, reason="no_replay_evidence"))
                 continue
             recommendation = self.run_eval_funnel(
                 tenant_id=tenant_id,
@@ -564,6 +575,7 @@ class EvalService:
                 persist=False,
             )
             tested.append((estimate, recommendation))
+            trials.append(_tested_trial(estimate=estimate, recommendation=recommendation))
             if len(tested) >= max_candidates:
                 break
         if not tested:
@@ -607,6 +619,7 @@ class EvalService:
                     else "partial candidate replay cost; provider usage or pricing missing; "
                     "judge cost excluded"
                 ),
+                "candidate_trials": tuple(trials),
             }
         )
         self.recommendation_repo.upsert(tenant_id, selected)
@@ -685,6 +698,45 @@ def _default_cases() -> list[tuple[str, str, str]]:
 def _latency_percentiles(samples: tuple[float, ...]) -> Percentiles:
     """Compute latency percentiles without exposing a mutable collection."""
     return percentiles(list(samples))
+
+
+def _skipped_trial(*, estimate: SwitchEstimate, reason: str) -> EvalCandidateTrial:
+    return EvalCandidateTrial(
+        provider=estimate.candidate_provider,
+        model=estimate.candidate_model,
+        disposition=EvalCandidateDisposition.SKIPPED,
+        skip_reason=reason,
+        candidate_repriced_usd=estimate.candidate_usd,
+        estimated_savings_usd=estimate.incumbent_usd - estimate.candidate_usd,
+        decision_reason=reason,
+    )
+
+
+def _tested_trial(
+    *, estimate: SwitchEstimate, recommendation: EvalRecommendation
+) -> EvalCandidateTrial:
+    return EvalCandidateTrial(
+        provider=estimate.candidate_provider,
+        model=estimate.candidate_model,
+        disposition=(
+            EvalCandidateDisposition.PASSED
+            if recommendation.recommended_model is not None
+            else EvalCandidateDisposition.FAILED
+        ),
+        case_count=recommendation.case_count,
+        grade=recommendation.grade,
+        parity=recommendation.parity,
+        parity_ci95=recommendation.parity_ci95,
+        candidate_repriced_usd=recommendation.candidate_repriced_usd,
+        estimated_savings_usd=recommendation.estimated_savings_usd,
+        latency_p50_ms=recommendation.latency_p50_ms,
+        latency_p95_ms=recommendation.latency_p95_ms,
+        latency_p99_ms=recommendation.latency_p99_ms,
+        latency_constraint_met=recommendation.latency_constraint_met,
+        experiment_cost_usd=recommendation.experiment_cost_usd,
+        experiment_cost_complete=recommendation.experiment_cost_complete,
+        decision_reason=recommendation.decision_reason,
+    )
 
 
 def _model_price_card(pricebook: PriceBook, *, provider: str, model: str) -> PriceCard | None:

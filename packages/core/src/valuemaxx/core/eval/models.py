@@ -39,6 +39,14 @@ class CostGatePhase(StrEnum):
     CONFIRMATION = "confirmation"
 
 
+class EvalCandidateDisposition(StrEnum):
+    """Typed outcome for every model considered by an automatic experiment."""
+
+    PASSED = "passed"
+    FAILED = "failed"
+    SKIPPED = "skipped"
+
+
 class CostEstimate(StrictModel):
     """An exact per-candidate cost estimate for a gate phase (the estimate IS consent)."""
 
@@ -73,6 +81,41 @@ class ModelCandidate(StrictModel):
     provider: str
     model: str
     key_ref: ProviderKeyRef
+
+
+class EvalCandidateTrial(StrictModel):
+    """Complete dashboard row for one tested or skipped automatic candidate."""
+
+    provider: str = Field(min_length=1)
+    model: str = Field(min_length=1)
+    disposition: EvalCandidateDisposition
+    skip_reason: str | None = None
+    case_count: int = Field(default=0, ge=0)
+    grade: EvalGrade | None = None
+    parity: Decimal | None = Field(default=None, ge=Decimal(0), le=Decimal(1))
+    parity_ci95: tuple[Decimal, Decimal] | None = None
+    candidate_repriced_usd: Decimal | None = Field(default=None, ge=Decimal(0))
+    estimated_savings_usd: Decimal | None = None
+    latency_p50_ms: float | None = Field(default=None, ge=0)
+    latency_p95_ms: float | None = Field(default=None, ge=0)
+    latency_p99_ms: float | None = Field(default=None, ge=0)
+    latency_constraint_met: bool | None = None
+    experiment_cost_usd: Decimal | None = Field(default=None, ge=Decimal(0))
+    experiment_cost_complete: bool = False
+    decision_reason: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _disposition_matches_evidence(self) -> EvalCandidateTrial:
+        if self.disposition is EvalCandidateDisposition.SKIPPED:
+            if not self.skip_reason:
+                raise ValueError("a skipped candidate requires a skip reason")
+            if self.case_count != 0:
+                raise ValueError("a skipped candidate cannot report evaluated cases")
+        elif self.skip_reason is not None:
+            raise ValueError("a tested candidate cannot carry a skip reason")
+        if self.estimated_savings_usd is not None and self.candidate_repriced_usd is None:
+            raise ValueError("candidate savings requires repriced candidate cost")
+        return self
 
 
 class EvalRecommendation(TenantScopedModel):
@@ -111,6 +154,16 @@ class EvalRecommendation(TenantScopedModel):
     experiment_cost_breakdown: Mapping[str, Decimal] = Field(default_factory=dict)
     experiment_cost_complete: bool = False
     experiment_cost_note: str = "candidate replay cost not measured"
+    # Typed decision evidence for dashboards/coordinators. Older rows read with
+    # conservative defaults; new reports always populate these fields so consumers
+    # never have to parse the human-readable methodology string.
+    case_count: int = Field(default=0, ge=0)
+    parity: Decimal = Field(default=Decimal(0), ge=Decimal(0), le=Decimal(1))
+    incumbent_observed_usd: Decimal | None = Field(default=None, ge=Decimal(0))
+    candidate_repriced_usd: Decimal | None = Field(default=None, ge=Decimal(0))
+    estimated_savings_usd: Decimal | None = None
+    decision_reason: str = "unknown"
+    candidate_trials: tuple[EvalCandidateTrial, ...] = ()
 
     @model_validator(mode="after")
     def _grade_cap_invariant(self) -> EvalRecommendation:
@@ -160,12 +213,21 @@ class EvalRecommendation(TenantScopedModel):
             raise ValueError("a complete experiment cost requires a priced total")
         if self.experiment_cost_usd is None and self.experiment_cost_breakdown:
             raise ValueError("an experiment cost breakdown requires a priced total")
+        if self.estimated_savings_usd is not None:
+            if self.incumbent_observed_usd is None or self.candidate_repriced_usd is None:
+                raise ValueError("estimated savings requires both observed and repriced cost")
+            if self.estimated_savings_usd != (
+                self.incumbent_observed_usd - self.candidate_repriced_usd
+            ):
+                raise ValueError("estimated savings must match observed minus repriced cost")
         return self
 
 
 __all__ = [
     "CostEstimate",
     "CostGatePhase",
+    "EvalCandidateDisposition",
+    "EvalCandidateTrial",
     "EvalCase",
     "EvalDataset",
     "EvalRecommendation",

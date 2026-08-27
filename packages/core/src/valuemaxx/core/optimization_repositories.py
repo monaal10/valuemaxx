@@ -13,6 +13,8 @@ if TYPE_CHECKING:
         CallSiteBaseline,
         FrontierEntry,
         LinterFinding,
+        OptimizationControlPolicy,
+        OptimizationCycle,
         OptimizationDeployment,
         OptimizationExperiment,
     )
@@ -84,10 +86,48 @@ class DeploymentRepository(ABC):
         """Return the active deployment for a call site, if any."""
 
 
+class OptimizationPolicyRepository(ABC):
+    """Persistence for one continuous-control policy per call site."""
+
+    @abstractmethod
+    def upsert(self, tenant_id: TenantId, policy: OptimizationControlPolicy) -> None:
+        """Create or replace the call site's explicit optimization policy."""
+
+    @abstractmethod
+    def get_for_call_site(
+        self, tenant_id: TenantId, call_site_id: str
+    ) -> OptimizationControlPolicy | None:
+        """Return the configured policy for one call site, if present."""
+
+    @abstractmethod
+    def list_for_tenant(self, tenant_id: TenantId) -> Sequence[OptimizationControlPolicy]:
+        """Return policies visible inside one explicit tenant scope."""
+
+
+class OptimizationCycleRepository(ABC):
+    """Retained history for continuous optimization decisions and runs."""
+
+    @abstractmethod
+    def upsert(self, tenant_id: TenantId, cycle: OptimizationCycle) -> None:
+        """Persist an idempotent cycle state transition."""
+
+    @abstractmethod
+    def get_latest(self, tenant_id: TenantId, call_site_id: str) -> OptimizationCycle | None:
+        """Return the most recent cycle for one call site."""
+
+    @abstractmethod
+    def list_for_call_site(
+        self, tenant_id: TenantId, call_site_id: str
+    ) -> Sequence[OptimizationCycle]:
+        """Return retained cycle history in check order."""
+
+
 __all__ = [
     "BaselineRepository",
     "DeploymentRepository",
     "ExperimentRepository",
     "FindingRepository",
     "FrontierRepository",
+    "OptimizationCycleRepository",
+    "OptimizationPolicyRepository",
 ]

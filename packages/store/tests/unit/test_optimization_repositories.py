@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 import pytest
 from _store_helpers import make_tenant
 from sqlalchemy.exc import IntegrityError
+from valuemaxx.core import ProviderKeyRef
 from valuemaxx.core.optimization import (
     ApplicationMode,
     ApplicationPolicy,
@@ -23,8 +24,12 @@ from valuemaxx.core.optimization import (
     LinterFinding,
     LinterFindingKind,
     OptimizationConfig,
+    OptimizationControlPolicy,
+    OptimizationCycle,
+    OptimizationCycleState,
     OptimizationDeployment,
     OptimizationExperiment,
+    OptimizationTrigger,
 )
 from valuemaxx.store.repositories.optimization import (
     PgBaselineRepository,
@@ -32,6 +37,8 @@ from valuemaxx.store.repositories.optimization import (
     PgExperimentRepository,
     PgFindingRepository,
     PgFrontierRepository,
+    PgOptimizationCycleRepository,
+    PgOptimizationPolicyRepository,
 )
 
 if TYPE_CHECKING:
@@ -126,6 +133,43 @@ def _deployment(
     )
 
 
+def _control_policy(tenant: TenantId, call_site: str) -> OptimizationControlPolicy:
+    return OptimizationControlPolicy(
+        tenant_id=tenant,
+        id=f"policy-{call_site}",
+        call_site_id=call_site,
+        incumbent_model="deepseek-v4-pro",
+        enabled=True,
+        mode=ApplicationMode.APPROVE,
+        provider_key_refs=(ProviderKeyRef(provider="deepseek", secret_ref="DEEPSEEK_API_KEY"),),
+        minimum_new_calls=20,
+        cooldown_hours=168,
+        max_latency_factor=Decimal("1.05"),
+        max_candidates=3,
+        updated_at=_AT,
+    )
+
+
+def _cycle(tenant: TenantId, cycle_id: str, call_site: str) -> OptimizationCycle:
+    return OptimizationCycle(
+        tenant_id=tenant,
+        id=cycle_id,
+        policy_id=f"policy-{call_site}",
+        call_site_id=call_site,
+        state=OptimizationCycleState.COMPLETED,
+        trigger=OptimizationTrigger.NEW_EVIDENCE,
+        observed_event_count=40,
+        new_event_count=20,
+        baseline_config_identity="a" * 64,
+        catalog_revision="catalog-1",
+        checked_at=_AT,
+        completed_at=_AT,
+        candidate_model="deepseek-v4-flash",
+        decision_reason="latency_above_limit",
+        experiment_cost_usd=Decimal("0.01"),
+    )
+
+
 @pytest.mark.asyncio
 async def test_baseline_upsert_retains_history_and_scopes_tenant(
     sessionmaker: async_sessionmaker[AsyncSession],
@@ -210,3 +254,35 @@ async def test_deployment_get_active_ignores_killed_and_other_tenants(
     assert await repo.get_active(tenant, "site-a") == active
     assert await repo.get_active(tenant, "site-b") is None
     assert await repo.get_active(other, "site-a") is None
+
+
+@pytest.mark.asyncio
+async def test_control_policy_upserts_by_call_site_and_is_tenant_scoped(
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    tenant, other = make_tenant(), make_tenant()
+    repo = PgOptimizationPolicyRepository(sessionmaker)
+    policy = _control_policy(tenant, "site-a")
+    await repo.upsert(tenant, policy)
+    assert await repo.get_for_call_site(tenant, "site-a") == policy
+    assert await repo.get_for_call_site(other, "site-a") is None
+
+
+@pytest.mark.asyncio
+async def test_control_cycles_retain_history_and_latest_is_tenant_scoped(
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    tenant, other = make_tenant(), make_tenant()
+    repo = PgOptimizationCycleRepository(sessionmaker)
+    first = _cycle(tenant, "cycle-1", "site-a")
+    second = _cycle(tenant, "cycle-2", "site-a").model_copy(
+        update={
+            "checked_at": datetime(2026, 8, 23, 12, tzinfo=UTC),
+            "completed_at": datetime(2026, 8, 23, 12, tzinfo=UTC),
+        }
+    )
+    await repo.upsert(tenant, first)
+    await repo.upsert(tenant, second)
+    assert await repo.get_latest(tenant, "site-a") == second
+    assert list(await repo.list_for_call_site(tenant, "site-a")) == [first, second]
+    assert await repo.get_latest(other, "site-a") is None

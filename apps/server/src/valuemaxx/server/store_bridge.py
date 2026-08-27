@@ -31,6 +31,8 @@ from valuemaxx.core.optimization_repositories import (
     ExperimentRepository,
     FindingRepository,
     FrontierRepository,
+    OptimizationCycleRepository,
+    OptimizationPolicyRepository,
 )
 from valuemaxx.core.repositories import (
     CostEventRepository,
@@ -51,6 +53,8 @@ from valuemaxx.store.repositories import (
     PgExperimentRepository,
     PgFindingRepository,
     PgFrontierRepository,
+    PgOptimizationCycleRepository,
+    PgOptimizationPolicyRepository,
     PgOutcomeEventRepository,
     PgRawRecordRepository,
     PgReviewQueue,
@@ -72,6 +76,8 @@ if TYPE_CHECKING:
         CallSiteBaseline,
         FrontierEntry,
         LinterFinding,
+        OptimizationControlPolicy,
+        OptimizationCycle,
         OptimizationDeployment,
         OptimizationExperiment,
     )
@@ -113,6 +119,8 @@ class StoreBridge:
         self._optimization_frontier = PgFrontierRepository(sessions)
         self._optimization_experiments = PgExperimentRepository(sessions)
         self._optimization_deployments = PgDeploymentRepository(sessions)
+        self._optimization_policies = PgOptimizationPolicyRepository(sessions)
+        self._optimization_cycles = PgOptimizationCycleRepository(sessions)
 
     @classmethod
     def open(cls, database_url: str, *, run_migrations: bool = True) -> StoreBridge:
@@ -221,6 +229,16 @@ class StoreBridge:
     def optimization_deployments(self) -> SyncDeploymentRepository:
         """Synchronous authorized production deployments."""
         return SyncDeploymentRepository(self._portal, self._optimization_deployments)
+
+    @property
+    def optimization_policies(self) -> SyncOptimizationPolicyRepository:
+        """Synchronous continuous-control policies."""
+        return SyncOptimizationPolicyRepository(self._portal, self._optimization_policies)
+
+    @property
+    def optimization_cycles(self) -> SyncOptimizationCycleRepository:
+        """Synchronous retained continuous-control decisions and experiment runs."""
+        return SyncOptimizationCycleRepository(self._portal, self._optimization_cycles)
 
     def close(self) -> None:
         """Dispose the engine on the portal's loop, then stop the portal."""
@@ -510,6 +528,50 @@ class SyncDeploymentRepository(DeploymentRepository):
         return self._portal.call(self._repo.get_active, tenant_id, call_site_id)
 
 
+class SyncOptimizationPolicyRepository(OptimizationPolicyRepository):
+    """Sync facade over one continuous-control policy per call site."""
+
+    def __init__(self, portal: BlockingPortal, repo: PgOptimizationPolicyRepository) -> None:
+        self._portal = portal
+        self._repo = repo
+
+    @override
+    def upsert(self, tenant_id: TenantId, policy: OptimizationControlPolicy) -> None:
+        self._portal.call(self._repo.upsert, tenant_id, policy)
+
+    @override
+    def get_for_call_site(
+        self, tenant_id: TenantId, call_site_id: str
+    ) -> OptimizationControlPolicy | None:
+        return self._portal.call(self._repo.get_for_call_site, tenant_id, call_site_id)
+
+    @override
+    def list_for_tenant(self, tenant_id: TenantId) -> Sequence[OptimizationControlPolicy]:
+        return self._portal.call(self._repo.list_for_tenant, tenant_id)
+
+
+class SyncOptimizationCycleRepository(OptimizationCycleRepository):
+    """Sync facade over retained continuous optimization cycle history."""
+
+    def __init__(self, portal: BlockingPortal, repo: PgOptimizationCycleRepository) -> None:
+        self._portal = portal
+        self._repo = repo
+
+    @override
+    def upsert(self, tenant_id: TenantId, cycle: OptimizationCycle) -> None:
+        self._portal.call(self._repo.upsert, tenant_id, cycle)
+
+    @override
+    def get_latest(self, tenant_id: TenantId, call_site_id: str) -> OptimizationCycle | None:
+        return self._portal.call(self._repo.get_latest, tenant_id, call_site_id)
+
+    @override
+    def list_for_call_site(
+        self, tenant_id: TenantId, call_site_id: str
+    ) -> Sequence[OptimizationCycle]:
+        return self._portal.call(self._repo.list_for_call_site, tenant_id, call_site_id)
+
+
 __all__ = [
     "StoreBridge",
     "SyncBaselineRepository",
@@ -520,6 +582,8 @@ __all__ = [
     "SyncExperimentRepository",
     "SyncFindingRepository",
     "SyncFrontierRepository",
+    "SyncOptimizationCycleRepository",
+    "SyncOptimizationPolicyRepository",
     "SyncOutcomeEventRepository",
     "SyncRawRecordRepository",
     "SyncReviewQueue",

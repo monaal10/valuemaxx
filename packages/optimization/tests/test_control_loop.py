@@ -1,0 +1,276 @@
+"""Durable continuous-control decisions over one stable call-site configuration."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from typing import TYPE_CHECKING
+from uuid import UUID
+
+from typing_extensions import override
+from valuemaxx.core import EvalGrade, LabelSource, ProviderKeyRef, TenantId
+from valuemaxx.core.eval.models import EvalRecommendation
+from valuemaxx.core.optimization import (
+    ApplicationMode,
+    OptimizationControlPolicy,
+    OptimizationCycle,
+    OptimizationCycleState,
+    OptimizationObservation,
+    OptimizationTrigger,
+)
+from valuemaxx.core.optimization_repositories import (
+    OptimizationCycleRepository,
+    OptimizationPolicyRepository,
+)
+from valuemaxx.optimization.service import OptimizationService
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+
+TENANT = TenantId(UUID("33333333-3333-3333-3333-333333333333"))
+NOW = datetime(2026, 8, 27, 12, tzinfo=UTC)
+
+
+class Policies(OptimizationPolicyRepository):
+    def __init__(self) -> None:
+        self.rows: dict[tuple[TenantId, str], OptimizationControlPolicy] = {}
+
+    @override
+    def upsert(self, tenant_id: TenantId, policy: OptimizationControlPolicy) -> None:
+        self.rows[(tenant_id, policy.call_site_id)] = policy
+
+    @override
+    def get_for_call_site(
+        self, tenant_id: TenantId, call_site_id: str
+    ) -> OptimizationControlPolicy | None:
+        return self.rows.get((tenant_id, call_site_id))
+
+    @override
+    def list_for_tenant(self, tenant_id: TenantId) -> Sequence[OptimizationControlPolicy]:
+        return [policy for (scope, _), policy in self.rows.items() if scope == tenant_id]
+
+
+class Cycles(OptimizationCycleRepository):
+    def __init__(self) -> None:
+        self.rows: list[OptimizationCycle] = []
+
+    @override
+    def upsert(self, tenant_id: TenantId, cycle: OptimizationCycle) -> None:
+        assert tenant_id == cycle.tenant_id
+        self.rows = [row for row in self.rows if row.id != cycle.id]
+        self.rows.append(cycle)
+
+    @override
+    def get_latest(self, tenant_id: TenantId, call_site_id: str) -> OptimizationCycle | None:
+        rows = list(self.list_for_call_site(tenant_id, call_site_id))
+        return rows[-1] if rows else None
+
+    @override
+    def list_for_call_site(
+        self, tenant_id: TenantId, call_site_id: str
+    ) -> Sequence[OptimizationCycle]:
+        return sorted(
+            (
+                row
+                for row in self.rows
+                if row.tenant_id == tenant_id and row.call_site_id == call_site_id
+            ),
+            key=lambda row: (row.checked_at, row.id),
+        )
+
+
+def _policy(*, minimum_new_calls: int = 20) -> OptimizationControlPolicy:
+    return OptimizationControlPolicy(
+        tenant_id=TENANT,
+        id="policy-form-agent",
+        call_site_id="agent.form",
+        incumbent_model="deepseek-v4-pro",
+        enabled=True,
+        mode=ApplicationMode.APPROVE,
+        provider_key_refs=(ProviderKeyRef(provider="deepseek", secret_ref="DEEPSEEK_API_KEY"),),
+        minimum_new_calls=minimum_new_calls,
+        cooldown_hours=168,
+        max_latency_factor=Decimal("1.05"),
+        max_candidates=3,
+        criterion="preserve form behavior",
+        updated_at=NOW,
+    )
+
+
+def _observation(count: int) -> OptimizationObservation:
+    return OptimizationObservation(
+        event_count=count,
+        priced_event_count=count,
+        total_cost_usd=Decimal("0.004225"),
+        cost_complete=count > 0,
+        latency_sample_count=count,
+        latency_p50_ms=2774 if count else None,
+        latency_p95_ms=5183.6 if count else None,
+        latency_p99_ms=5582.32 if count else None,
+        cache_read_tokens=100,
+        total_input_tokens=1000,
+        baseline_config_identity="a" * 64,
+        observed_at=NOW,
+    )
+
+
+def _recommendation() -> EvalRecommendation:
+    return EvalRecommendation(
+        tenant_id=TENANT,
+        recommended_model=None,
+        incumbent_model="deepseek-v4-pro",
+        candidate_model="deepseek-v4-flash",
+        grade=EvalGrade.DIRECTIONAL,
+        label_source=LabelSource.OUTCOME_LABEL,
+        parity_ci95=(Decimal("0.4385"), Decimal("1.0000")),
+        latency_p50_ms=2119.0695,
+        latency_p95_ms=31936.7596,
+        latency_p99_ms=34587.221,
+        incumbent_latency_p50_ms=2774,
+        incumbent_latency_p95_ms=5183.6,
+        incumbent_latency_p99_ms=5582.32,
+        max_latency_factor=Decimal("1.05"),
+        latency_constraint_met=False,
+        experiment_cost_usd=Decimal("0.001311"),
+        experiment_cost_breakdown={"deepseek/deepseek-v4-flash": Decimal("0.001311")},
+        experiment_cost_complete=True,
+        experiment_cost_note="candidate replay calls; judge excluded",
+        case_count=3,
+        parity=Decimal("1"),
+        incumbent_observed_usd=Decimal("0.004225"),
+        candidate_repriced_usd=Decimal("0.001441"),
+        estimated_savings_usd=Decimal("0.002784"),
+        decision_reason="latency_above_limit",
+        sample_disagreements=(),
+        gap_distribution={},
+        pareto_frontier=(),
+        methodology="measured",
+    )
+
+
+def _service(
+    *,
+    count: int,
+    runner: Callable[[OptimizationControlPolicy], EvalRecommendation | None] | None = None,
+) -> tuple[OptimizationService, Policies, Cycles]:
+    policies, cycles = Policies(), Cycles()
+    service = OptimizationService(
+        findings=None,
+        frontiers=None,
+        deployments=None,
+        policies=policies,
+        cycles=cycles,
+        observe=lambda _tenant, _policy, _at: _observation(count),
+        run_automatic=runner,
+        catalog_revision="catalog-1",
+        clock=lambda: NOW,
+        cycle_id=lambda: "cycle-1",
+    )
+    service.save_control_policy(tenant_id=TENANT, policy=_policy())
+    return service, policies, cycles
+
+
+def test_tick_records_no_action_when_evidence_is_below_policy_floor() -> None:
+    called = False
+
+    def run(_policy: OptimizationControlPolicy) -> EvalRecommendation | None:
+        nonlocal called
+        called = True
+        return _recommendation()
+
+    service, _, cycles = _service(count=3, runner=run)
+    cycle = service.tick(tenant_id=TENANT, call_site_id="agent.form")
+
+    assert cycle.state is OptimizationCycleState.NO_ACTION
+    assert cycle.decision_reason == "insufficient_new_evidence"
+    assert called is False
+    assert cycles.get_latest(TENANT, "agent.form") == cycle
+
+
+def test_repeated_scheduled_no_action_updates_one_rolling_row() -> None:
+    service, _, cycles = _service(count=3)
+    first = service.tick(tenant_id=TENANT, call_site_id="agent.form")
+    service.clock = lambda: NOW + timedelta(minutes=5)
+    service.cycle_id = lambda: "unused-new-id"
+
+    second = service.tick(tenant_id=TENANT, call_site_id="agent.form")
+
+    assert second.id == first.id
+    assert second.checked_at == NOW + timedelta(minutes=5)
+    assert len(cycles.list_for_call_site(TENANT, "agent.form")) == 1
+
+
+def test_forced_tick_runs_eval_and_retains_complete_report() -> None:
+    def run(_policy: OptimizationControlPolicy) -> EvalRecommendation:
+        return _recommendation()
+
+    service, _, _ = _service(count=13, runner=run)
+    cycle = service.tick(tenant_id=TENANT, call_site_id="agent.form", force=True)
+
+    assert cycle.state is OptimizationCycleState.COMPLETED
+    assert cycle.trigger is OptimizationTrigger.MANUAL
+    assert cycle.candidate_model == "deepseek-v4-flash"
+    assert cycle.decision_reason == "latency_above_limit"
+    assert cycle.recommendation is not None
+    assert cycle.recommendation.case_count == 3
+    assert cycle.recommendation.latency_p50_ms == 2119.0695
+    assert cycle.experiment_cost_usd == Decimal("0.001311")
+    assert cycle.observation is not None
+    assert cycle.observation.latency_p50_ms == 2774
+
+
+def test_new_evidence_after_completed_cycle_triggers_only_after_cooldown() -> None:
+    def run(_policy: OptimizationControlPolicy) -> EvalRecommendation:
+        return _recommendation()
+
+    service, _, cycles = _service(count=20, runner=run)
+    first = service.tick(tenant_id=TENANT, call_site_id="agent.form", force=True)
+    assert first.state is OptimizationCycleState.COMPLETED
+
+    service.observe = lambda _tenant, _policy, _at: _observation(40)
+    service.clock = lambda: NOW + timedelta(hours=24)
+    service.cycle_id = lambda: "cycle-2"
+    held = service.tick(tenant_id=TENANT, call_site_id="agent.form")
+    assert held.state is OptimizationCycleState.NO_ACTION
+    assert held.decision_reason == "cooldown_active"
+
+    service.clock = lambda: NOW + timedelta(hours=169)
+    service.cycle_id = lambda: "cycle-3"
+    triggered = service.tick(tenant_id=TENANT, call_site_id="agent.form")
+    assert triggered.trigger is OptimizationTrigger.NEW_EVIDENCE
+    assert triggered.new_event_count == 20
+    assert len(cycles.list_for_call_site(TENANT, "agent.form")) == 3
+
+
+def test_material_incumbent_latency_regression_bypasses_cooldown() -> None:
+    def run(_policy: OptimizationControlPolicy) -> EvalRecommendation:
+        return _recommendation()
+
+    service, _, _ = _service(count=20, runner=run)
+    service.tick(tenant_id=TENANT, call_site_id="agent.form", force=True)
+    degraded = _observation(21).model_copy(
+        update={"latency_p95_ms": 7000.0, "latency_p99_ms": 8000.0}
+    )
+    service.observe = lambda _tenant, _policy, _at: degraded
+    service.clock = lambda: NOW + timedelta(hours=1)
+    service.cycle_id = lambda: "cycle-2"
+
+    cycle = service.tick(tenant_id=TENANT, call_site_id="agent.form")
+
+    assert cycle.trigger is OptimizationTrigger.PERFORMANCE_REGRESSION
+    assert cycle.state is OptimizationCycleState.COMPLETED
+
+
+def test_pricebook_change_is_a_distinct_trigger_after_cooldown() -> None:
+    def run(_policy: OptimizationControlPolicy) -> EvalRecommendation:
+        return _recommendation()
+
+    service, _, _ = _service(count=20, runner=run)
+    service.tick(tenant_id=TENANT, call_site_id="agent.form", force=True)
+    service.clock = lambda: NOW + timedelta(hours=169)
+    service.cycle_id = lambda: "cycle-2"
+    service.price_revision = "prices-2"
+
+    cycle = service.tick(tenant_id=TENANT, call_site_id="agent.form")
+
+    assert cycle.trigger is OptimizationTrigger.PRICE_CHANGED

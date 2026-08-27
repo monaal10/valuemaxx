@@ -25,17 +25,24 @@ serves) builds no database at import time.
 
 from __future__ import annotations
 
+import hashlib
+import json
+import logging
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import TYPE_CHECKING
-from uuid import UUID
+from uuid import UUID, uuid4
 
+from anyio import create_task_group, sleep
+from anyio.to_thread import run_sync
 from valuemaxx.agent_integrability.discovery import build_default_registry
 from valuemaxx.api.app import build_app
 from valuemaxx.attribution import AttributionRuntime
 from valuemaxx.attribution import bind_runtime as bind_attribution_runtime
 from valuemaxx.capture import IngestRuntime, bind_ingest_runtime, default_pricebook
 from valuemaxx.capture.pricing import compute_cost_usd
+from valuemaxx.core import EvalRecommendation, LabelSource, PriceBook
 from valuemaxx.core.enums import Provenance
 from valuemaxx.core.ids import TenantId
 from valuemaxx.eval import EvalService
@@ -50,6 +57,7 @@ from valuemaxx.metrics import MetricExecutor, MetricRuntime, MetricWindow
 from valuemaxx.metrics import bind_runtime as bind_metrics_runtime
 from valuemaxx.optimization import OptimizationService
 from valuemaxx.optimization import bind_runtime as bind_optimization_runtime
+from valuemaxx.optimization.control import observe_cost_events
 from valuemaxx.server.settings import DEV_TENANT_ID, ServerSettings
 from valuemaxx.server.store_bridge import StoreBridge
 
@@ -58,6 +66,7 @@ if TYPE_CHECKING:
 
     from fastapi import FastAPI
     from valuemaxx.capabilities import Registry
+    from valuemaxx.core.optimization import OptimizationControlPolicy, OptimizationObservation
 
 
 class _SystemClock:
@@ -83,11 +92,15 @@ _ENTITY_BINDING_WINDOW = timedelta(hours=24)
 # The tenant `run_metric` falls back to when no request scope is set (CLI/MCP on a
 # single-tenant self-host). Every HTTP request overrides it via `metric_tenant_scope`.
 _FALLBACK_TENANT = TenantId(UUID(DEV_TENANT_ID))
+_LOG = logging.getLogger(__name__)
 
 
-def _wire_runtimes(registry: Registry, bridge: StoreBridge, settings: ServerSettings) -> None:
+def _wire_runtimes(
+    registry: Registry, bridge: StoreBridge, settings: ServerSettings
+) -> OptimizationService:
     """Inject the store repositories into the capture + metrics capability runtimes."""
     clock = _SystemClock()
+    pricebook = default_pricebook()
     # Price ingested spans with the curated starter book so a new user sees real dollar
     # numbers out of the box. The book is a list-price SNAPSHOT, so its computed costs are
     # ESTIMATED — never laundered to measured (the H7 axis). A span that declares its own
@@ -96,7 +109,7 @@ def _wire_runtimes(registry: Registry, bridge: StoreBridge, settings: ServerSett
         registry,
         IngestRuntime(
             repo=bridge.cost_events,
-            pricebook=default_pricebook(),
+            pricebook=pricebook,
             clock=clock,
             default_provenance=Provenance.ESTIMATED,
             # Register the run as its first span arrives. The attribution cascade
@@ -142,38 +155,71 @@ def _wire_runtimes(registry: Registry, bridge: StoreBridge, settings: ServerSett
     # evaluates with their own key and it is never persisted with the recommendation.
     eval_http = UrllibHttpPost()
     eval_provider = AnthropicEvalProvider(http=eval_http, api_key=settings.eval_judge_api_key or "")
+    eval_service = EvalService(
+        dataset_repo=bridge.eval_datasets,
+        recommendation_repo=bridge.eval_recommendations,
+        validator=StructuralReconstructibilityValidator(),
+        judge=eval_provider,
+        provider=eval_provider,
+        # Grade the tenant's REAL recorded outcomes. Without this the funnel falls
+        # back to its built-in sample, and a recommendation from fabricated cases
+        # says nothing about the host's workload while sounding just as confident.
+        outcome_repo=bridge.outcome_events,
+        # The replay corpus: without it the funnel can only compare stored strings
+        # instead of re-running real prompts against the candidate.
+        raw_record_repo=bridge.raw_records,
+        # "Switch and save X%" needs both halves: the tenant's observed traffic and
+        # a pricebook to reprice it against. `compute_cost_usd` is INJECTED because
+        # eval and capture are contractually independent packages.
+        cost_repo=bridge.cost_events,
+        pricebook=pricebook,
+        price=compute_cost_usd,
+        candidate_runner_factory=ProviderCandidateRunnerFactory(http=eval_http),
+    )
     bind_eval_runtime(
         registry,
-        EvalService(
-            dataset_repo=bridge.eval_datasets,
-            recommendation_repo=bridge.eval_recommendations,
-            validator=StructuralReconstructibilityValidator(),
-            judge=eval_provider,
-            provider=eval_provider,
-            # Grade the tenant's REAL recorded outcomes. Without this the funnel falls
-            # back to its built-in sample, and a recommendation from fabricated cases
-            # says nothing about the host's workload while sounding just as confident.
-            outcome_repo=bridge.outcome_events,
-            # The replay corpus: without it the funnel can only compare stored strings
-            # instead of re-running real prompts against the candidate.
-            raw_record_repo=bridge.raw_records,
-            # "Switch and save X%" needs both halves: the tenant's observed traffic and
-            # a pricebook to reprice it against. `compute_cost_usd` is INJECTED because
-            # eval and capture are contractually independent packages.
-            cost_repo=bridge.cost_events,
-            pricebook=default_pricebook(),
-            price=compute_cost_usd,
-            candidate_runner_factory=ProviderCandidateRunnerFactory(http=eval_http),
-        ),
+        eval_service,
     )
 
+    catalog_revision, price_revision = _pricebook_revisions(pricebook)
+
+    def observe(
+        tenant_id: TenantId, policy: OptimizationControlPolicy, observed_at: datetime
+    ) -> OptimizationObservation:
+        return observe_cost_events(
+            bridge.cost_events.list_in_window(tenant_id, _WINDOW_START, _WINDOW_END),
+            policy=policy,
+            observed_at=observed_at,
+        )
+
+    def run_automatic(policy: OptimizationControlPolicy) -> EvalRecommendation | None:
+        return eval_service.run_automatic_eval_funnel(
+            tenant_id=policy.tenant_id,
+            incumbent_model=policy.incumbent_model,
+            provider_secret_refs=policy.provider_secret_refs,
+            label_source=LabelSource.OUTCOME_LABEL,
+            call_site_id=policy.call_site_id,
+            criterion=policy.criterion,
+            max_latency_factor=policy.max_latency_factor,
+            max_candidates=policy.max_candidates,
+        )
+
+    optimization_service = OptimizationService(
+        findings=bridge.optimization_findings,
+        frontiers=bridge.optimization_frontier,
+        deployments=bridge.optimization_deployments,
+        policies=bridge.optimization_policies,
+        cycles=bridge.optimization_cycles,
+        observe=observe,
+        run_automatic=run_automatic,
+        catalog_revision=catalog_revision,
+        price_revision=price_revision,
+        clock=clock.now,
+        cycle_id=lambda: str(uuid4()),
+    )
     bind_optimization_runtime(
         registry,
-        OptimizationService(
-            findings=bridge.optimization_findings,
-            frontiers=bridge.optimization_frontier,
-            deployments=bridge.optimization_deployments,
-        ),
+        optimization_service,
     )
 
     executor = MetricExecutor(
@@ -199,6 +245,50 @@ def _wire_runtimes(registry: Registry, bridge: StoreBridge, settings: ServerSett
             ),
         ),
     )
+    return optimization_service
+
+
+async def _continuous_optimization_loop(
+    service: OptimizationService,
+    tenant_ids: tuple[TenantId, ...],
+    interval_seconds: float,
+) -> None:
+    """Continuously check policies; the coordinator itself decides whether to spend."""
+    while True:
+        for tenant_id in tenant_ids:
+            try:
+                policies = await run_sync(
+                    partial(service.list_control_policies, tenant_id=tenant_id)
+                )
+                for policy in policies:
+                    if policy.enabled:
+                        await run_sync(
+                            partial(
+                                service.tick,
+                                tenant_id=tenant_id,
+                                call_site_id=policy.call_site_id,
+                            )
+                        )
+            except Exception:  # the next tenant/check must survive one broken policy/store
+                _LOG.exception("continuous optimization check failed for tenant %s", tenant_id)
+        await sleep(interval_seconds)
+
+
+def _pricebook_revisions(pricebook: PriceBook) -> tuple[str, str]:
+    """Fingerprint model availability separately from rates so triggers stay explainable."""
+    catalog = sorted(
+        (card.provider, card.model, card.effective_from.isoformat()) for card in pricebook.cards
+    )
+    prices = sorted(
+        json.dumps(card.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+        for card in pricebook.cards
+    )
+    return (_fingerprint(catalog), _fingerprint(prices))
+
+
+def _fingerprint(value: object) -> str:
+    material = json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)
+    return hashlib.sha256(material.encode()).hexdigest()
 
 
 def create_app(settings: ServerSettings | None = None) -> FastAPI:
@@ -218,9 +308,24 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
         bridge = StoreBridge.open(resolved.database_url)
         app.state.store_bridge = bridge
         app.state.aliases = bridge.aliases
-        _wire_runtimes(registry, bridge, resolved)
+        optimization_service = _wire_runtimes(registry, bridge, resolved)
+        tenant_ids = tuple(
+            dict.fromkeys(
+                TenantId(UUID(value)) for value in resolved.resolved_ingest_keys().values()
+            )
+        )
         try:
-            yield
+            async with create_task_group() as tasks:
+                tasks.start_soon(
+                    _continuous_optimization_loop,
+                    optimization_service,
+                    tenant_ids,
+                    resolved.optimization_check_interval_seconds,
+                )
+                try:
+                    yield
+                finally:
+                    tasks.cancel_scope.cancel()
         finally:
             bridge.close()
 

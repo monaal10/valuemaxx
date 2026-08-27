@@ -116,7 +116,9 @@ def test_dashboard_offers_automatic_optimization_with_a_percent_latency_budget()
     """
     body = get(_client(), "/").text
 
-    assert "run_automatic_eval_funnel" in body
+    assert "configure_continuous_optimization" in body
+    assert "run_continuous_optimization" in body
+    assert "get_continuous_optimization_status" in body
     assert 'id="auto-latency-budget"' in body
     assert 'value="5"' in body
     assert "1 + latencyBudgetPct / 100" in body
@@ -130,7 +132,7 @@ def test_dashboard_automatic_eval_accepts_each_supported_provider_reference() ->
     assert 'data-provider="anthropic"' in body
     assert 'data-provider="openai"' in body
     assert 'data-provider="deepseek"' in body
-    assert "provider_secret_refs" in body
+    assert "provider_key_refs" in body
     assert "environment variable" in body.lower()
 
 
@@ -139,7 +141,7 @@ def test_dashboard_polls_the_eval_job_and_renders_decision_evidence() -> None:
     body = get(_client(), "/").text
 
     assert "/jobs/" in body
-    assert "get_recommendation" in body
+    assert "job.result?.cycle" in body
     assert 'id="auto-result"' in body
     for field in (
         "candidate_model",
@@ -147,8 +149,22 @@ def test_dashboard_polls_the_eval_job_and_renders_decision_evidence() -> None:
         "latency_constraint_met",
         "experiment_cost_usd",
         "experiment_cost_breakdown",
+        "candidate_trials",
+        "decision_reason",
     ):
         assert field in body
+
+
+def test_dashboard_exposes_continuous_evidence_cadence_and_retained_history() -> None:
+    body = get(_client(), "/").text
+
+    assert 'id="auto-min-calls"' in body
+    assert 'id="auto-cooldown"' in body
+    assert 'id="auto-history"' in body
+    assert "new calls before retest" in body
+    assert "Model and pricebook changes also trigger review" in body
+    assert 'PAGE_PARAMS.get("call_site")' in body
+    assert 'PAGE_PARAMS.get("incumbent")' in body
 
 
 def test_dashboard_names_p50_as_median_without_weakening_the_p95_gate() -> None:

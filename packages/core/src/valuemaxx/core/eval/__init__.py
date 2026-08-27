@@ -5,6 +5,8 @@ from __future__ import annotations
 from valuemaxx.core.eval.models import (
     CostEstimate,
     CostGatePhase,
+    EvalCandidateDisposition,
+    EvalCandidateTrial,
     EvalCase,
     EvalDataset,
     EvalRecommendation,
@@ -19,6 +21,8 @@ from valuemaxx.core.eval.repositories import (
 __all__ = [
     "CostEstimate",
     "CostGatePhase",
+    "EvalCandidateDisposition",
+    "EvalCandidateTrial",
     "EvalCase",
     "EvalDataset",
     "EvalDatasetRepository",

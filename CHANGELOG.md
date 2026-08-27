@@ -6,6 +6,25 @@ always ship the same version (see [RELEASING.md](./RELEASING.md)).
 
 ## Unreleased
 
+## [0.6.0] — 2026-08-27
+
+### Added
+
+- A durable continuous optimization control loop per call site, with scheduled checks
+  plus public configure/run/status capabilities. New evidence, baseline, policy,
+  model-catalog, price, and incumbent performance changes are typed triggers; cooldowns
+  prevent repeated paid experiments and every no-op remains auditable.
+- Complete cycle reports retain incumbent observations, every tested or skipped
+  candidate, quality, projected cost and savings, median/p95/p99 latency, constraint
+  verdicts, aggregate/per-model experiment spend, and the final recommendation reason.
+- The dashboard now enables continuous monitoring and renders retained cycle history
+  rather than treating one clicked experiment as the whole product.
+
+### Changed
+
+- Automatic candidate selection now exposes typed per-candidate trial rows instead of
+  requiring dashboards to parse tested/skipped provenance from a methodology string.
+
 ## [0.5.2] — 2026-08-27
 
 ### Added

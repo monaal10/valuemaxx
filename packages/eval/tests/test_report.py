@@ -102,6 +102,18 @@ def test_parity_carries_95_ci() -> None:
     assert Decimal("0") <= low <= high <= Decimal("1")
 
 
+def test_report_exposes_typed_decision_cost_and_sample_evidence() -> None:
+    """Consumers must not parse methodology text to render the decision."""
+    rec = build_recommendation(_inputs())
+
+    assert rec.case_count == 20
+    assert rec.parity == Decimal("0.9")
+    assert rec.incumbent_observed_usd == Decimal("1000.00")
+    assert rec.candidate_repriced_usd == Decimal("250.00")
+    assert rec.estimated_savings_usd == Decimal("750.00")
+    assert rec.decision_reason == "recommend"
+
+
 def test_latency_percentiles_monotone() -> None:
     """Latency p50 <= p95 <= p99 on the artifact."""
     rec = build_recommendation(_inputs())

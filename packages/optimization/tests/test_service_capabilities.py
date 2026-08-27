@@ -10,24 +10,36 @@ import pytest
 from typing_extensions import override
 from valuemaxx.capabilities import Mode, Registry, Surface
 from valuemaxx.core import TenantId
-from valuemaxx.core.optimization import ApplicationMode
+from valuemaxx.core.optimization import (
+    ApplicationMode,
+    OptimizationControlPolicy,
+    OptimizationCycle,
+    OptimizationObservation,
+)
 from valuemaxx.core.optimization_repositories import (
     DeploymentRepository,
     FindingRepository,
     FrontierRepository,
+    OptimizationCycleRepository,
+    OptimizationPolicyRepository,
 )
 from valuemaxx.optimization.capabilities import (
     ActivateKillSwitchInput,
     ActivateKillSwitchOutput,
     AuthorizeDeploymentInput,
     AuthorizeDeploymentOutput,
+    ConfigureContinuousOptimizationInput,
     GetActiveDeploymentInput,
     GetActiveDeploymentOutput,
+    GetContinuousOptimizationStatusInput,
+    GetContinuousOptimizationStatusOutput,
     GetFrontierInput,
     LintCallSiteInput,
     LintCallSiteOutput,
     OptimizationNotWiredError,
     PromptBlockInput,
+    ProviderSecretRefInput,
+    RunContinuousOptimizationInput,
     SearchCandidateInput,
     SearchConfigurationsInput,
     SearchConfigurationsOutput,
@@ -91,13 +103,76 @@ class Deployments(DeploymentRepository):
         return self.rows.get((tenant_id, call_site_id))
 
 
+class Policies(OptimizationPolicyRepository):
+    def __init__(self) -> None:
+        self.rows: dict[tuple[TenantId, str], OptimizationControlPolicy] = {}
+
+    @override
+    def upsert(self, tenant_id: TenantId, policy: OptimizationControlPolicy) -> None:
+        self.rows[(tenant_id, policy.call_site_id)] = policy
+
+    @override
+    def get_for_call_site(
+        self, tenant_id: TenantId, call_site_id: str
+    ) -> OptimizationControlPolicy | None:
+        return self.rows.get((tenant_id, call_site_id))
+
+    @override
+    def list_for_tenant(self, tenant_id: TenantId) -> Sequence[OptimizationControlPolicy]:
+        return [policy for (scope, _), policy in self.rows.items() if scope == tenant_id]
+
+
+class Cycles(OptimizationCycleRepository):
+    def __init__(self) -> None:
+        self.rows: list[OptimizationCycle] = []
+
+    @override
+    def upsert(self, tenant_id: TenantId, cycle: OptimizationCycle) -> None:
+        self.rows = [row for row in self.rows if row.id != cycle.id]
+        self.rows.append(cycle)
+
+    @override
+    def get_latest(self, tenant_id: TenantId, call_site_id: str) -> OptimizationCycle | None:
+        rows = self.list_for_call_site(tenant_id, call_site_id)
+        return rows[-1] if rows else None
+
+    @override
+    def list_for_call_site(
+        self, tenant_id: TenantId, call_site_id: str
+    ) -> Sequence[OptimizationCycle]:
+        return [
+            row
+            for row in self.rows
+            if row.tenant_id == tenant_id and row.call_site_id == call_site_id
+        ]
+
+
 def _wired() -> tuple[Registry, Findings, Frontiers, Deployments]:
     findings, frontiers, deployments = Findings(), Frontiers(), Deployments()
+    policies, cycles = Policies(), Cycles()
     registry = Registry()
     register(registry)
     bind_runtime(
         registry,
-        OptimizationService(findings=findings, frontiers=frontiers, deployments=deployments),
+        OptimizationService(
+            findings=findings,
+            frontiers=frontiers,
+            deployments=deployments,
+            policies=policies,
+            cycles=cycles,
+            observe=lambda _tenant, _policy, at: OptimizationObservation(
+                event_count=0,
+                priced_event_count=0,
+                total_cost_usd=None,
+                cost_complete=False,
+                latency_sample_count=0,
+                cache_read_tokens=0,
+                total_input_tokens=0,
+                observed_at=at,
+            ),
+            clock=lambda: datetime(2026, 8, 27, tzinfo=UTC),
+            cycle_id=lambda: "cycle-1",
+        ),
     )
     return registry, findings, frontiers, deployments
 
@@ -108,15 +183,57 @@ def test_registers_lint_search_and_frontier_on_all_request_surfaces() -> None:
     assert {spec.name for spec in registry.all()} == {
         "activate_optimization_kill_switch",
         "authorize_optimization_deployment",
+        "configure_continuous_optimization",
+        "get_continuous_optimization_status",
         "get_active_optimization_deployment",
         "lint_call_site",
         "search_configurations",
+        "run_continuous_optimization",
         "get_optimization_frontier",
     }
     for spec in registry.all():
-        assert spec.mode is Mode.REQUEST_RESPONSE
+        expected_mode = (
+            Mode.ASYNC_JOB if spec.name == "run_continuous_optimization" else Mode.REQUEST_RESPONSE
+        )
+        assert spec.mode is expected_mode
         assert spec.surfaces == Surface.API | Surface.MCP | Surface.CLI
         assert spec.examples
+
+
+def test_continuous_capabilities_configure_tick_and_return_complete_status() -> None:
+    registry, _, _, _ = _wired()
+    configure = next(
+        spec.handler for spec in registry.all() if spec.name == "configure_continuous_optimization"
+    )
+    configure(
+        ConfigureContinuousOptimizationInput(
+            tenant_id=str(TENANT),
+            call_site_id="agent.form",
+            incumbent_model="deepseek-v4-pro",
+            provider_key_refs=(
+                ProviderSecretRefInput(provider="deepseek", secret_ref="DEEPSEEK_API_KEY"),
+            ),
+            updated_at=datetime(2026, 8, 27, tzinfo=UTC),
+        )
+    )
+    run = next(
+        spec.handler for spec in registry.all() if spec.name == "run_continuous_optimization"
+    )
+    run(RunContinuousOptimizationInput(tenant_id=str(TENANT), call_site_id="agent.form"))
+    status = next(
+        spec.handler for spec in registry.all() if spec.name == "get_continuous_optimization_status"
+    )
+    result = cast(
+        "GetContinuousOptimizationStatusOutput",
+        status(
+            GetContinuousOptimizationStatusInput(tenant_id=str(TENANT), call_site_id="agent.form")
+        ),
+    )
+
+    assert result.configured is True
+    assert result.latest_cycle is not None
+    assert result.latest_cycle.decision_reason == "insufficient_new_evidence"
+    assert len(result.cycles) == 1
 
 
 def test_unwired_handler_raises() -> None:

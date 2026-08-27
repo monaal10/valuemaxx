@@ -98,6 +98,11 @@ def run_metric(
     )
 
 
+def get_json(client: TestClient, *, path: str, api_key: str) -> httpx.Response:
+    """GET a tenant-scoped JSON route through the typed TestClient view."""
+    return cast("_HttpClient", client).get(path, headers={"X-API-Key": api_key})
+
+
 def post_json(client: TestClient, *, path: str, api_key: str, body: object) -> httpx.Response:
     """POST an authenticated capability request through the typed client view."""
     return cast("_HttpClient", client).post(path, json=body, headers={"X-API-Key": api_key})

@@ -11,6 +11,7 @@ import pytest
 from typing_extensions import override
 from valuemaxx.core import (
     BindingTier,
+    EvalCandidateDisposition,
     EvalDataset,
     EvalRecommendation,
     LabelSource,
@@ -420,6 +421,14 @@ def test_automatic_funnel_tests_cheaper_models_and_selects_cheapest_passing_one(
         "deepseek/cheap-good": Decimal("0.2"),
     }
     assert rec.experiment_cost_complete is True
+    assert [(trial.model, trial.disposition) for trial in rec.candidate_trials] == [
+        ("cheapest-bad", EvalCandidateDisposition.FAILED),
+        ("cheap-good", EvalCandidateDisposition.PASSED),
+    ]
+    assert [trial.experiment_cost_usd for trial in rec.candidate_trials] == [
+        Decimal("0.1"),
+        Decimal("0.2"),
+    ]
 
 
 def test_run_eval_funnel_does_not_leak_across_tenants() -> None:

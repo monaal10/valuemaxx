@@ -280,18 +280,19 @@ _PAGE = """<!doctype html>
   <section><h2>SPEND BY MODEL</h2><div id="by-model">loading&hellip;</div></section>
   <section><h2>SPEND BY AGENT</h2><div id="by-agent">loading&hellip;</div></section>
   <section class="optimizer">
-    <h2>AUTOMATIC MODEL OPTIMIZER</h2>
+    <h2>CONTINUOUS MODEL OPTIMIZER</h2>
     <div class="body">
       <p class="sub optimizer-intro">
-        Valuemaxx finds models cheaper than the one you run, replays your real workload,
-        and recommends only a candidate that holds quality while staying inside your
-        speed budget. It never changes production for you.
+        Valuemaxx keeps this workload under observation. When enough new evidence,
+        a model/price change, or a baseline change warrants a new test, it finds cheaper
+        models, replays your real workload, and records the complete decision. It never
+        changes production for you.
       </p>
       <div class="steps">
         <div class="step">
           <div class="step-title"><span class="step-number">1</span><b>Choose the workload</b></div>
           <label class="field">current model <select id="auto-incumbent"></select></label>
-          <label class="field" style="margin-top:8px">call site (optional)
+          <label class="field" style="margin-top:8px">call site
             <input id="auto-call-site" type="text" placeholder="e.g. agent.form" />
           </label>
         </div>
@@ -307,6 +308,14 @@ _PAGE = """<!doctype html>
                 <option value="2">2 models</option>
                 <option value="3" selected>3 models</option>
               </select>
+            </label>
+          </div>
+          <div class="inline-fields" style="margin-top:8px">
+            <label class="field">new calls before retest
+              <input id="auto-min-calls" type="number" min="1" step="1" value="20" />
+            </label>
+            <label class="field">minimum hours between tests
+              <input id="auto-cooldown" type="number" min="0" step="1" value="168" />
             </label>
           </div>
           <p class="sub" style="margin:9px 0 0">
@@ -346,10 +355,11 @@ _PAGE = """<!doctype html>
         </div>
       </div>
       <div class="run-row">
-        <div id="auto-status" class="sub">Select at least one configured provider.</div>
-        <button id="auto-run" class="primary" type="button">Find a better model</button>
+        <div id="auto-status" class="sub">Select a call site and configured provider.</div>
+        <button id="auto-run" class="primary" type="button">Enable &amp; run first check</button>
       </div>
       <div id="auto-result"></div>
+      <div id="auto-history"></div>
     </div>
   </section>
   <section>
@@ -424,7 +434,8 @@ _PAGE = """<!doctype html>
   </section>
 </main>
 <script>
-const KEY = new URLSearchParams(location.search).get("key") || "dev";
+const PAGE_PARAMS = new URLSearchParams(location.search);
+const KEY = PAGE_PARAMS.get("key") || "dev";
 document.getElementById("endpoint").textContent = location.origin;
 
 async function call(name, body) {
@@ -626,6 +637,19 @@ async function load() {
     '<option value="">(no models observed yet)</option>';
   incumbentSel.innerHTML = modelOptions;
   document.getElementById("auto-incumbent").innerHTML = modelOptions;
+  const requestedIncumbent = PAGE_PARAMS.get("incumbent");
+  if (requestedIncumbent && models.includes(requestedIncumbent)) {
+    document.getElementById("auto-incumbent").value = requestedIncumbent;
+  }
+  const requestedCallSite = PAGE_PARAMS.get("call_site");
+  if (requestedCallSite) {
+    document.getElementById("auto-call-site").value = requestedCallSite;
+    const continuous = await call("get_continuous_optimization_status", {
+      call_site_id: requestedCallSite,
+    });
+    renderContinuousStatus(continuous);
+    if (continuous.latest_cycle) renderContinuousCycle(continuous.latest_cycle);
+  }
 
   const el = document.getElementById("evals");
   if (models.length === 0) {
@@ -796,7 +820,7 @@ function renderAutomaticResult(rec, discovered) {
   }
   const candidate = rec.candidate_model || rec.recommended_model || "candidate";
   const passed = rec.recommended_model !== null && rec.recommended_model !== undefined;
-  const reason = decisionReason(rec.methodology);
+  const reason = rec.decision_reason || decisionReason(rec.methodology);
   const estimate = (discovered || []).find((item) => item.model === candidate);
   const quality = rec.parity_ci95
     ? (Number(rec.parity_ci95[0]) * 100).toFixed(1) + "%\\u2013" +
@@ -817,6 +841,21 @@ function renderAutomaticResult(rec, discovered) {
   const breakdown = Object.entries(rec.experiment_cost_breakdown || {}).map(([model, cost]) =>
     "<tr><td><code>" + esc(model) + "</code></td><td class='num'>$" + esc(cost) +
     "</td></tr>").join("");
+  const trials = (rec.candidate_trials || []).map((trial) =>
+    "<tr><td><code>" + esc(trial.provider + "/" + trial.model) + "</code></td><td>" +
+    esc(trial.disposition) + "</td><td class='num'>" +
+    (trial.parity === null || trial.parity === undefined
+      ? "&mdash;" : esc((Number(trial.parity) * 100).toFixed(1) + "%")) +
+    "</td><td>" + latencyText(trial.latency_p50_ms) + "</td><td>" +
+    latencyText(trial.latency_p95_ms) + "</td><td class='num'>" +
+    (trial.candidate_repriced_usd === null || trial.candidate_repriced_usd === undefined
+      ? "&mdash;" : "$" + esc(trial.candidate_repriced_usd)) + "</td><td class='num'>" +
+    (trial.experiment_cost_usd === null || trial.experiment_cost_usd === undefined
+      ? "&mdash;" : "$" + esc(trial.experiment_cost_usd)) + "</td><td>" +
+    esc(trial.skip_reason || trial.decision_reason) + "</td></tr>").join("");
+  const candidateP50 = rec.candidate_latency_p50_ms ?? rec.latency_p50_ms;
+  const candidateP95 = rec.candidate_latency_p95_ms ?? rec.latency_p95_ms;
+  const candidateP99 = rec.candidate_latency_p99_ms ?? rec.latency_p99_ms;
 
   el.innerHTML =
     '<div class="result-card"><div class="result-head"><div><h3>' +
@@ -841,24 +880,82 @@ function renderAutomaticResult(rec, discovered) {
       esc(rec.incumbent_model) + "</th><th>Candidate · " + esc(candidate) +
       "</th></tr></thead><tbody>" +
       "<tr><td><b>Median (p50)</b></td><td>" + latencyText(rec.incumbent_latency_p50_ms) +
-        "</td><td>" + latencyText(rec.candidate_latency_p50_ms) +
-        esc(latencyChange(rec.candidate_latency_p50_ms, rec.incumbent_latency_p50_ms)) +
+        "</td><td>" + latencyText(candidateP50) +
+        esc(latencyChange(candidateP50, rec.incumbent_latency_p50_ms)) +
         "</td></tr>" +
       "<tr><td><b>Tail (p95)</b></td><td>" + latencyText(rec.incumbent_latency_p95_ms) +
-        "</td><td>" + latencyText(rec.candidate_latency_p95_ms) +
-        esc(latencyChange(rec.candidate_latency_p95_ms, rec.incumbent_latency_p95_ms)) +
+        "</td><td>" + latencyText(candidateP95) +
+        esc(latencyChange(candidateP95, rec.incumbent_latency_p95_ms)) +
         "</td></tr>" +
       "<tr><td><b>Extreme tail (p99)</b></td><td>" +
         latencyText(rec.incumbent_latency_p99_ms) + "</td><td>" +
-        latencyText(rec.candidate_latency_p99_ms) +
-        esc(latencyChange(rec.candidate_latency_p99_ms, rec.incumbent_latency_p99_ms)) +
+        latencyText(candidateP99) +
+        esc(latencyChange(candidateP99, rec.incumbent_latency_p99_ms)) +
         "</td></tr></tbody></table></div>" +
     (breakdown ? '<div class="comparison"><span class="sub">Experiment spend by model</span>' +
       "<table><tbody>" + breakdown + "</tbody></table></div>" : "") +
+    (trials ? '<div class="comparison"><span class="sub">Every candidate considered</span>' +
+      "<table><thead><tr><th>model</th><th>result</th><th class='num'>quality</th>" +
+      "<th>median</th><th>p95</th><th class='num'>projected cost</th>" +
+      "<th class='num'>test spend</th><th>why</th></tr></thead><tbody>" + trials +
+      "</tbody></table></div>" : "") +
     '<div class="note">Confidence: ' + esc(rec.grade) + " from " +
       esc(rec.label_source) + ". " + esc(rec.experiment_cost_note || "") +
       " Recommendations are evidence; Valuemaxx never changes production " +
       "automatically.</div></div>";
+}
+
+function renderContinuousCycle(cycle) {
+  const el = document.getElementById("auto-result");
+  if (!cycle) {
+    el.innerHTML = '<div class="result-card"><p class="empty">No cycle report returned.</p></div>';
+    return;
+  }
+  if (cycle.state === "failed") {
+    el.innerHTML = '<div class="result-card"><div class="result-head"><div><h3>' +
+      'Optimization check failed</h3><div class="sub">' + esc(cycle.decision_reason) +
+      '</div></div><span class="tag warn">failed</span></div></div>';
+    return;
+  }
+  if (!cycle.recommendation) {
+    const observed = cycle.observation || {};
+    el.innerHTML = '<div class="result-card"><div class="result-head"><div><h3>' +
+      'Current configuration retained</h3><div class="sub">' +
+      esc(cycle.decision_reason) + '</div></div><span class="tag exact">no spend</span>' +
+      '</div><div class="result-grid"><div class="result-metric"><span>Observed calls</span><b>' +
+      esc(cycle.observed_event_count) + '</b></div><div class="result-metric">' +
+      '<span>New calls</span><b>' + esc(cycle.new_event_count) + '</b></div>' +
+      '<div class="result-metric"><span>Current median</span><b>' +
+      latencyText(observed.latency_p50_ms) + '</b></div><div class="result-metric">' +
+      '<span>Experiment spend</span><b>$0</b></div></div></div>';
+    return;
+  }
+  renderAutomaticResult({ ...cycle.recommendation, found: true }, []);
+}
+
+function renderContinuousStatus(report) {
+  const el = document.getElementById("auto-history");
+  if (!report || report.__error || report.configured !== true) {
+    el.innerHTML = "";
+    return;
+  }
+  const policy = report.policy;
+  const rows = (report.cycles || []).slice().reverse().map((cycle) =>
+    "<tr><td>" + esc(new Date(cycle.checked_at).toLocaleString()) + "</td><td>" +
+    esc(cycle.state) + "</td><td>" + esc(cycle.trigger || "no trigger") +
+    "</td><td class='num'>" + esc(cycle.new_event_count) + "</td><td class='num'>" +
+    (cycle.experiment_cost_usd === null || cycle.experiment_cost_usd === undefined
+      ? "$0" : "$" + esc(cycle.experiment_cost_usd)) + "</td><td>" +
+    esc(cycle.decision_reason) + "</td></tr>").join("");
+  el.innerHTML = '<div class="result-card"><div class="result-head"><div><h3>' +
+    'Continuous checks enabled</h3><div class="sub">Retest after ' +
+    esc(policy.minimum_new_calls) + ' new calls, with a ' + esc(policy.cooldown_hours) +
+    '-hour minimum interval. Model and pricebook changes also trigger review.</div></div>' +
+    '<span class="tag exact">monitoring</span></div>' +
+    (rows ? '<div class="comparison"><table><thead><tr><th>checked</th><th>state</th>' +
+      '<th>trigger</th><th class="num">new calls</th><th class="num">test spend</th>' +
+      '<th>decision</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '') +
+    '</div>';
 }
 
 document.getElementById("auto-run").addEventListener("click", async () => {
@@ -867,38 +964,54 @@ document.getElementById("auto-run").addEventListener("click", async () => {
   const incumbent = document.getElementById("auto-incumbent").value;
   const latencyBudgetPct = Number(document.getElementById("auto-latency-budget").value);
   const maxCandidates = Number(document.getElementById("auto-max-candidates").value);
-  const providerSecretRefs = {};
+  const providerKeyRefs = [];
   document.querySelectorAll(".provider-toggle:checked").forEach((toggle) => {
     const ref = toggle.closest(".provider-card").querySelector(".provider-ref").value.trim();
-    if (ref) providerSecretRefs[toggle.dataset.provider] = ref;
+    if (ref) providerKeyRefs.push({ provider: toggle.dataset.provider, secret_ref: ref });
   });
+  const callSite = document.getElementById("auto-call-site").value.trim();
+  const minimumNewCalls = Number(document.getElementById("auto-min-calls").value);
+  const cooldownHours = Number(document.getElementById("auto-cooldown").value);
 
   if (!incumbent) { status.textContent = "Capture traffic before starting an experiment."; return; }
+  if (!callSite) { status.textContent = "Enter the stable call site to optimize."; return; }
   if (!Number.isFinite(latencyBudgetPct) || latencyBudgetPct < 0) {
     status.textContent = "Enter a non-negative latency budget."; return;
   }
-  if (Object.keys(providerSecretRefs).length === 0) {
+  if (!Number.isInteger(minimumNewCalls) || minimumNewCalls < 1 ||
+      !Number.isFinite(cooldownHours) || cooldownHours < 0) {
+    status.textContent = "Enter a valid evidence threshold and cooldown."; return;
+  }
+  if (providerKeyRefs.length === 0) {
     status.textContent = "Select at least one configured provider."; return;
   }
 
   btn.disabled = true;
   document.getElementById("auto-result").innerHTML = "";
-  status.textContent = "Finding cheaper candidates on your observed token mix…";
-  const callSite = document.getElementById("auto-call-site").value.trim();
-  const discovered = await call("discover_switch_candidates", {
+  status.textContent = "Saving the continuous optimization policy…";
+  const configured = await call("configure_continuous_optimization", {
+    call_site_id: callSite,
     incumbent_model: incumbent,
-    call_site_id: callSite || null,
-    limit: Math.max(maxCandidates * 4, maxCandidates),
-  });
-  status.textContent = "Replaying your workload and measuring quality, cost, and latency…";
-  const submitted = await call("run_automatic_eval_funnel", {
-    incumbent_model: incumbent,
-    provider_secret_refs: providerSecretRefs,
-    label_source: "outcome_label",
-    call_site_id: callSite || null,
-    criterion: document.getElementById("auto-criterion").value.trim(),
+    provider_key_refs: providerKeyRefs,
+    updated_at: new Date().toISOString(),
+    enabled: true,
+    mode: "approve",
+    minimum_new_calls: minimumNewCalls,
+    cooldown_hours: cooldownHours,
     max_latency_factor: 1 + latencyBudgetPct / 100,
     max_candidates: maxCandidates,
+    criterion: document.getElementById("auto-criterion").value.trim(),
+  });
+  if (configured.__error) {
+    status.innerHTML = '<span class="bad">Could not save policy: ' +
+      esc(configured.__error) + "</span>";
+    btn.disabled = false;
+    return;
+  }
+  status.textContent = "Running the first evidence check and bounded model experiment…";
+  const submitted = await call("run_continuous_optimization", {
+    call_site_id: callSite,
+    force: true,
   });
   if (submitted.__error || !submitted.job_id) {
     status.innerHTML = '<span class="bad">Could not start the experiment: ' +
@@ -915,9 +1028,11 @@ document.getElementById("auto-run").addEventListener("click", async () => {
     btn.disabled = false;
     return;
   }
-  const rec = await call("get_recommendation", { incumbent_model: incumbent });
-  renderAutomaticResult(rec, discovered.candidates || []);
-  status.innerHTML = '<span class="ok">Experiment complete</span> — result shown below.';
+  renderContinuousCycle(job.result?.cycle);
+  const report = await call("get_continuous_optimization_status", { call_site_id: callSite });
+  renderContinuousStatus(report);
+  status.innerHTML = '<span class="ok">Continuous optimization enabled</span> — ' +
+    'ValueMaxx will keep checking evidence and only spend when a trigger warrants it.';
   btn.disabled = false;
 });
 

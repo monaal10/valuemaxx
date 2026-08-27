@@ -323,6 +323,52 @@ review_queue = Table(
 )
 
 
+optimization_policy = Table(
+    "valuemaxx_optimization_policy",
+    metadata,
+    Column("id", String(), primary_key=True),
+    _tenant_id_column(),
+    Column("call_site_id", String(), nullable=False),
+    Column("enabled", Boolean(), nullable=False),
+    Column("updated_at", DateTime(timezone=True), nullable=False),
+    Column("payload", jsonb(), nullable=False),
+    UniqueConstraint(
+        "tenant_id",
+        "call_site_id",
+        name="uq_valuemaxx_optimization_policy_call_site",
+    ),
+    Index("ix_valuemaxx_optimization_policy_tenant", "tenant_id"),
+)
+
+
+optimization_cycle = Table(
+    "valuemaxx_optimization_cycle",
+    metadata,
+    Column("id", String(), primary_key=True),
+    _tenant_id_column(),
+    Column("policy_id", String(), nullable=False),
+    Column("call_site_id", String(), nullable=False),
+    Column("state", String(), nullable=False),
+    Column("checked_at", DateTime(timezone=True), nullable=False),
+    Column("payload", jsonb(), nullable=False),
+    Index("ix_valuemaxx_optimization_cycle_tenant", "tenant_id"),
+    Index(
+        "ix_valuemaxx_optimization_cycle_call_site",
+        "tenant_id",
+        "call_site_id",
+        "checked_at",
+    ),
+    Index(
+        "uq_valuemaxx_optimization_cycle_running_call_site",
+        "tenant_id",
+        "call_site_id",
+        unique=True,
+        postgresql_where=text("state = 'running'"),
+        sqlite_where=text("state = 'running'"),
+    ),
+)
+
+
 optimization_baseline = Table(
     "valuemaxx_optimization_baseline",
     metadata,
@@ -439,10 +485,12 @@ __all__ = [
     "eval_recommendation",
     "metadata",
     "optimization_baseline",
+    "optimization_cycle",
     "optimization_deployment",
     "optimization_experiment",
     "optimization_finding",
     "optimization_frontier",
+    "optimization_policy",
     "outcome_event",
     "raw_record",
     "reconciliation_record",

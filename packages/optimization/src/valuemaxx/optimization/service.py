@@ -11,10 +11,10 @@ from valuemaxx.optimization.linter import lint_traffic
 from valuemaxx.optimization.search import prefilter_by_cost, successive_halving
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
     from datetime import datetime
 
-    from valuemaxx.core import TenantId
+    from valuemaxx.core import EvalRecommendation, TenantId
     from valuemaxx.core.optimization import (
         ApplicationPolicy,
         CandidateMetrics,
@@ -22,12 +22,17 @@ if TYPE_CHECKING:
         LinterFinding,
         OptimizationConfig,
         OptimizationConstraints,
+        OptimizationControlPolicy,
+        OptimizationCycle,
         OptimizationDeployment,
+        OptimizationObservation,
     )
     from valuemaxx.core.optimization_repositories import (
         DeploymentRepository,
         FindingRepository,
         FrontierRepository,
+        OptimizationCycleRepository,
+        OptimizationPolicyRepository,
     )
     from valuemaxx.optimization.frontier import FrontierCandidate
     from valuemaxx.optimization.linter import TrafficCall
@@ -38,14 +43,26 @@ if TYPE_CHECKING:
 class OptimizationService:
     """Coordinates pure algorithms through tenant-scoped repository ports."""
 
-    findings: FindingRepository
-    frontiers: FrontierRepository
-    deployments: DeploymentRepository
+    findings: FindingRepository | None
+    frontiers: FrontierRepository | None
+    deployments: DeploymentRepository | None
+    policies: OptimizationPolicyRepository | None = None
+    cycles: OptimizationCycleRepository | None = None
+    observe: (
+        Callable[[TenantId, OptimizationControlPolicy, datetime], OptimizationObservation] | None
+    ) = None
+    run_automatic: Callable[[OptimizationControlPolicy], EvalRecommendation | None] | None = None
+    catalog_revision: str = "unknown"
+    price_revision: str = "unknown"
+    clock: Callable[[], datetime] | None = None
+    cycle_id: Callable[[], str] | None = None
 
     def lint_call_site(
         self, *, tenant_id: TenantId, call_site_id: str, calls: Sequence[TrafficCall]
     ) -> tuple[LinterFinding, ...]:
         found = lint_traffic(tenant_id=tenant_id, call_site_id=call_site_id, calls=calls)
+        if self.findings is None:
+            raise RuntimeError("finding repository is not configured")
         for finding in found:
             self.findings.upsert(tenant_id, finding)
         return found
@@ -75,10 +92,14 @@ class OptimizationService:
         candidates: Sequence[FrontierCandidate],
     ) -> tuple[FrontierEntry, ...]:
         entries = build_frontier(baseline=baseline, constraints=constraints, candidates=candidates)
+        if self.frontiers is None:
+            raise RuntimeError("frontier repository is not configured")
         self.frontiers.replace_for_call_site(tenant_id, call_site_id, entries)
         return entries
 
     def get_frontier(self, *, tenant_id: TenantId, call_site_id: str) -> tuple[FrontierEntry, ...]:
+        if self.frontiers is None:
+            raise RuntimeError("frontier repository is not configured")
         return tuple(self.frontiers.list_for_call_site(tenant_id, call_site_id))
 
     def authorize_deployment(
@@ -95,6 +116,8 @@ class OptimizationService:
         """Persist a deployment only through the core's explicit opt-in invariant."""
         from valuemaxx.core.optimization import OptimizationDeployment
 
+        if self.deployments is None:
+            raise RuntimeError("deployment repository is not configured")
         deployment = OptimizationDeployment(
             tenant_id=tenant_id,
             id=deployment_id,
@@ -110,18 +133,253 @@ class OptimizationService:
     def get_active_deployment(
         self, *, tenant_id: TenantId, call_site_id: str
     ) -> OptimizationDeployment | None:
+        if self.deployments is None:
+            raise RuntimeError("deployment repository is not configured")
         return self.deployments.get_active(tenant_id, call_site_id)
 
     def activate_kill_switch(
         self, *, tenant_id: TenantId, call_site_id: str
     ) -> OptimizationDeployment:
         """Activate the rollback flag on the active deployment."""
+        if self.deployments is None:
+            raise RuntimeError("deployment repository is not configured")
         active = self.deployments.get_active(tenant_id, call_site_id)
         if active is None:
             raise ValueError(f"no active deployment for call site {call_site_id!r}")
         killed = active.model_copy(update={"kill_switch_active": True})
         self.deployments.upsert(tenant_id, killed)
         return killed
+
+    def save_control_policy(
+        self, *, tenant_id: TenantId, policy: OptimizationControlPolicy
+    ) -> OptimizationControlPolicy:
+        """Create or replace the explicit continuous-control policy for a call site."""
+        if self.policies is None:
+            raise RuntimeError("optimization policy repository is not configured")
+        if tenant_id != policy.tenant_id:
+            raise ValueError("policy tenant does not match repository tenant")
+        self.policies.upsert(tenant_id, policy)
+        return policy
+
+    def get_control_policy(
+        self, *, tenant_id: TenantId, call_site_id: str
+    ) -> OptimizationControlPolicy | None:
+        if self.policies is None:
+            raise RuntimeError("optimization policy repository is not configured")
+        return self.policies.get_for_call_site(tenant_id, call_site_id)
+
+    def list_control_policies(
+        self, *, tenant_id: TenantId
+    ) -> tuple[OptimizationControlPolicy, ...]:
+        if self.policies is None:
+            raise RuntimeError("optimization policy repository is not configured")
+        return tuple(self.policies.list_for_tenant(tenant_id))
+
+    def list_control_cycles(
+        self, *, tenant_id: TenantId, call_site_id: str
+    ) -> tuple[OptimizationCycle, ...]:
+        if self.cycles is None:
+            raise RuntimeError("optimization cycle repository is not configured")
+        return tuple(self.cycles.list_for_call_site(tenant_id, call_site_id))
+
+    def tick(
+        self, *, tenant_id: TenantId, call_site_id: str, force: bool = False
+    ) -> OptimizationCycle:
+        """Observe one call site and run an automatic eval only when evidence warrants it."""
+        from datetime import timedelta
+
+        from valuemaxx.core.optimization import (
+            OptimizationCycle,
+            OptimizationCycleState,
+            OptimizationTrigger,
+        )
+
+        if self.policies is None or self.cycles is None:
+            raise RuntimeError("continuous optimization repositories are not configured")
+        if self.observe is None or self.clock is None or self.cycle_id is None:
+            raise RuntimeError("continuous optimization runtime is not configured")
+        policy = self.policies.get_for_call_site(tenant_id, call_site_id)
+        if policy is None:
+            raise ValueError(f"no optimization policy for call site {call_site_id!r}")
+
+        now = self.clock()
+        observation = self.observe(tenant_id, policy, now)
+        history = self.cycles.list_for_call_site(tenant_id, call_site_id)
+        previous = next((item for item in reversed(history) if item.trigger is not None), None)
+        prior_count = previous.observed_event_count if previous is not None else 0
+        new_count = max(0, observation.event_count - prior_count)
+
+        trigger: OptimizationTrigger | None = None
+        reason: str | None = None
+        if not policy.enabled:
+            reason = "policy_disabled"
+        elif force:
+            trigger = OptimizationTrigger.MANUAL
+        elif previous is None:
+            if observation.event_count >= policy.minimum_new_calls:
+                trigger = OptimizationTrigger.INITIAL_EVIDENCE
+            else:
+                reason = "insufficient_new_evidence"
+        elif policy.updated_at > previous.checked_at:
+            trigger = OptimizationTrigger.POLICY_CHANGED
+        elif (
+            previous.baseline_config_identity is not None
+            and observation.baseline_config_identity is not None
+            and previous.baseline_config_identity != observation.baseline_config_identity
+        ):
+            trigger = OptimizationTrigger.BASELINE_CHANGED
+        elif previous.catalog_revision != self.catalog_revision:
+            trigger = OptimizationTrigger.CATALOG_CHANGED
+        elif previous.price_revision != self.price_revision:
+            trigger = OptimizationTrigger.PRICE_CHANGED
+        elif _performance_regressed(
+            previous.observation,
+            observation,
+            factor=policy.performance_regression_factor,
+        ):
+            trigger = OptimizationTrigger.PERFORMANCE_REGRESSION
+        elif new_count >= policy.minimum_new_calls:
+            trigger = OptimizationTrigger.NEW_EVIDENCE
+        else:
+            reason = "insufficient_new_evidence"
+
+        if (
+            trigger is not None
+            and trigger
+            not in {
+                OptimizationTrigger.MANUAL,
+                OptimizationTrigger.POLICY_CHANGED,
+                OptimizationTrigger.BASELINE_CHANGED,
+                OptimizationTrigger.PERFORMANCE_REGRESSION,
+            }
+            and previous is not None
+            and previous.completed_at is not None
+            and now < previous.completed_at + timedelta(hours=policy.cooldown_hours)
+        ):
+            trigger = None
+            reason = "cooldown_active"
+
+        latest = history[-1] if history else None
+        # Scheduled checks can be frequent. Keep one rolling no-action row between
+        # material decisions instead of manufacturing unbounded heartbeat history.
+        current_cycle_id = (
+            latest.id
+            if trigger is None
+            and latest is not None
+            and latest.state is OptimizationCycleState.NO_ACTION
+            else self.cycle_id()
+        )
+        if trigger is None:
+            cycle = OptimizationCycle(
+                tenant_id=tenant_id,
+                id=current_cycle_id,
+                policy_id=policy.id,
+                call_site_id=call_site_id,
+                state=OptimizationCycleState.NO_ACTION,
+                observed_event_count=observation.event_count,
+                new_event_count=new_count,
+                baseline_config_identity=observation.baseline_config_identity,
+                catalog_revision=self.catalog_revision,
+                price_revision=self.price_revision,
+                checked_at=now,
+                completed_at=now,
+                decision_reason=reason or "no_trigger",
+                observation=observation,
+            )
+            self.cycles.upsert(tenant_id, cycle)
+            return cycle
+
+        running = OptimizationCycle(
+            tenant_id=tenant_id,
+            id=current_cycle_id,
+            policy_id=policy.id,
+            call_site_id=call_site_id,
+            state=OptimizationCycleState.RUNNING,
+            trigger=trigger,
+            observed_event_count=observation.event_count,
+            new_event_count=new_count,
+            baseline_config_identity=observation.baseline_config_identity,
+            catalog_revision=self.catalog_revision,
+            price_revision=self.price_revision,
+            checked_at=now,
+            decision_reason="experiment_running",
+            observation=observation,
+        )
+        self.cycles.upsert(tenant_id, running)
+        if self.run_automatic is None:
+            failed = running.model_copy(
+                update={
+                    "state": OptimizationCycleState.FAILED,
+                    "completed_at": now,
+                    "decision_reason": "automatic_eval_runner_not_configured",
+                }
+            )
+            self.cycles.upsert(tenant_id, failed)
+            return failed
+
+        try:
+            recommendation = self.run_automatic(policy)
+        except Exception as exc:
+            failed = running.model_copy(
+                update={
+                    "state": OptimizationCycleState.FAILED,
+                    "completed_at": self.clock(),
+                    "decision_reason": f"{type(exc).__name__}: {exc}",
+                }
+            )
+            self.cycles.upsert(tenant_id, failed)
+            return failed
+
+        completed = running.model_copy(
+            update={
+                "state": OptimizationCycleState.COMPLETED,
+                "completed_at": self.clock(),
+                "candidate_model": (
+                    recommendation.candidate_model if recommendation is not None else None
+                ),
+                "recommended_model": (
+                    recommendation.recommended_model if recommendation is not None else None
+                ),
+                "decision_reason": (
+                    recommendation.decision_reason
+                    if recommendation is not None
+                    else "no_eligible_candidate"
+                ),
+                "experiment_cost_usd": (
+                    recommendation.experiment_cost_usd if recommendation is not None else None
+                ),
+                "recommendation": recommendation,
+            }
+        )
+        self.cycles.upsert(tenant_id, completed)
+        return completed
+
+
+def _performance_regressed(
+    previous: OptimizationObservation | None,
+    current: OptimizationObservation,
+    *,
+    factor: Decimal,
+) -> bool:
+    """Detect material incumbent cost/call or p95 deterioration on comparable evidence."""
+    if previous is None:
+        return False
+    if (
+        previous.latency_p95_ms is not None
+        and current.latency_p95_ms is not None
+        and Decimal(str(current.latency_p95_ms)) > Decimal(str(previous.latency_p95_ms)) * factor
+    ):
+        return True
+    if (
+        previous.total_cost_usd is not None
+        and current.total_cost_usd is not None
+        and previous.event_count > 0
+        and current.event_count > 0
+    ):
+        old_per_call = previous.total_cost_usd / previous.event_count
+        new_per_call = current.total_cost_usd / current.event_count
+        return new_per_call > old_per_call * factor
+    return False
 
 
 __all__ = ["OptimizationService"]

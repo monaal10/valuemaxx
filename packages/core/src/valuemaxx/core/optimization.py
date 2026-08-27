@@ -14,6 +14,7 @@ from enum import IntEnum, StrEnum
 
 from pydantic import Field, computed_field, model_validator
 from valuemaxx.core.base import StrictModel, TenantScopedModel
+from valuemaxx.core.eval.models import EvalRecommendation, ProviderKeyRef
 
 _Hash = str
 _RAMP = (1, 5, 25, 100)
@@ -79,6 +80,28 @@ class ExperimentState(StrEnum):
     COMPLETED = "completed"
     ROLLED_BACK = "rolled_back"
     INVALIDATED = "invalidated"
+
+
+class OptimizationCycleState(StrEnum):
+    """Durable state of one continuous-control check or experiment run."""
+
+    NO_ACTION = "no_action"
+    RUNNING = "running"
+    COMPLETED = "completed"
+    FAILED = "failed"
+
+
+class OptimizationTrigger(StrEnum):
+    """Evidence change that justified spending money on a new experiment."""
+
+    MANUAL = "manual"
+    INITIAL_EVIDENCE = "initial_evidence"
+    NEW_EVIDENCE = "new_evidence"
+    BASELINE_CHANGED = "baseline_changed"
+    CATALOG_CHANGED = "catalog_changed"
+    PRICE_CHANGED = "price_changed"
+    PERFORMANCE_REGRESSION = "performance_regression"
+    POLICY_CHANGED = "policy_changed"
 
 
 class RollbackSignal(StrEnum):
@@ -219,6 +242,127 @@ class ApplicationPolicy(TenantScopedModel):
         return self
 
 
+class OptimizationControlPolicy(TenantScopedModel):
+    """Persistent rule for when and how one stable call site may be optimized.
+
+    Provider credentials remain references to server-side secrets. The policy never
+    stores key material, and it describes one call site rather than a per-request
+    routing policy.
+    """
+
+    id: str = Field(min_length=1)
+    call_site_id: str = Field(min_length=1)
+    incumbent_model: str = Field(min_length=1)
+    enabled: bool
+    mode: ApplicationMode
+    provider_key_refs: tuple[ProviderKeyRef, ...]
+    minimum_new_calls: int = Field(gt=0)
+    cooldown_hours: int = Field(ge=0)
+    max_latency_factor: Decimal = Field(gt=Decimal(0))
+    max_candidates: int = Field(gt=0, le=10)
+    performance_regression_factor: Decimal = Field(default=Decimal("1.20"), gt=Decimal(1))
+    criterion: str = ""
+    updated_at: datetime
+
+    @property
+    def provider_secret_refs(self) -> dict[str, str]:
+        """Return the ephemeral runner mapping without exposing secret values."""
+        return {ref.provider: ref.secret_ref for ref in self.provider_key_refs}
+
+    @model_validator(mode="after")
+    def _provider_refs_are_unique(self) -> OptimizationControlPolicy:
+        providers = [ref.provider for ref in self.provider_key_refs]
+        if len(providers) != len(set(providers)):
+            raise ValueError("each provider key ref must be unique")
+        if self.enabled and not self.provider_key_refs:
+            raise ValueError("an enabled optimization policy requires a provider key ref")
+        return self
+
+
+class OptimizationObservation(StrictModel):
+    """Aggregate evidence observed for one incumbent call-site configuration."""
+
+    event_count: int = Field(ge=0)
+    priced_event_count: int = Field(ge=0)
+    total_cost_usd: Decimal | None = Field(default=None, ge=Decimal(0))
+    cost_complete: bool
+    latency_sample_count: int = Field(ge=0)
+    latency_p50_ms: float | None = Field(default=None, ge=0)
+    latency_p95_ms: float | None = Field(default=None, ge=0)
+    latency_p99_ms: float | None = Field(default=None, ge=0)
+    cache_read_tokens: int = Field(ge=0)
+    total_input_tokens: int = Field(ge=0)
+    baseline_config_identity: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    observed_at: datetime
+
+    @model_validator(mode="after")
+    def _observation_is_internally_complete(self) -> OptimizationObservation:
+        if self.priced_event_count > self.event_count:
+            raise ValueError("priced event count cannot exceed event count")
+        if self.cost_complete != (
+            self.event_count > 0 and self.priced_event_count == self.event_count
+        ):
+            raise ValueError("cost completeness must match priced event coverage")
+        latencies = (self.latency_p50_ms, self.latency_p95_ms, self.latency_p99_ms)
+        if any(value is None for value in latencies) != all(value is None for value in latencies):
+            raise ValueError("latency percentiles must be all measured or all unknown")
+        if (self.latency_sample_count == 0) != all(value is None for value in latencies):
+            raise ValueError("latency sample count must match percentile availability")
+        if self.cache_read_tokens > self.total_input_tokens:
+            raise ValueError("cache reads cannot exceed total input")
+        return self
+
+
+class OptimizationCycle(TenantScopedModel):
+    """Retained result of one continuous optimization decision and optional run."""
+
+    id: str = Field(min_length=1)
+    policy_id: str = Field(min_length=1)
+    call_site_id: str = Field(min_length=1)
+    state: OptimizationCycleState
+    trigger: OptimizationTrigger | None = None
+    observed_event_count: int = Field(ge=0)
+    new_event_count: int = Field(ge=0)
+    baseline_config_identity: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    catalog_revision: str = Field(min_length=1)
+    price_revision: str = Field(default="unknown", min_length=1)
+    checked_at: datetime
+    completed_at: datetime | None = None
+    candidate_model: str | None = None
+    recommended_model: str | None = None
+    decision_reason: str = Field(min_length=1)
+    experiment_cost_usd: Decimal | None = Field(default=None, ge=Decimal(0))
+    observation: OptimizationObservation | None = None
+    recommendation: EvalRecommendation | None = None
+
+    @model_validator(mode="after")
+    def _state_matches_completion(self) -> OptimizationCycle:
+        terminal = self.state in {
+            OptimizationCycleState.NO_ACTION,
+            OptimizationCycleState.COMPLETED,
+            OptimizationCycleState.FAILED,
+        }
+        if terminal != (self.completed_at is not None):
+            raise ValueError("completed_at must be present exactly for terminal cycle states")
+        if self.state is OptimizationCycleState.RUNNING and self.trigger is None:
+            raise ValueError("a running optimization cycle requires a trigger")
+        if self.new_event_count > self.observed_event_count:
+            raise ValueError("new event count cannot exceed observed event count")
+        if (
+            self.observation is not None
+            and self.observation.event_count != self.observed_event_count
+        ):
+            raise ValueError("cycle event count must match its observation")
+        if self.recommendation is not None:
+            if self.recommendation.tenant_id != self.tenant_id:
+                raise ValueError("cycle and recommendation tenant must match")
+            if self.recommendation.candidate_model != self.candidate_model:
+                raise ValueError("cycle candidate must match its recommendation")
+            if self.recommendation.recommended_model != self.recommended_model:
+                raise ValueError("cycle winner must match its recommendation")
+        return self
+
+
 class OptimizationExperiment(TenantScopedModel):
     """One candidate change tested exclusively against one retained baseline."""
 
@@ -282,7 +426,12 @@ __all__ = [
     "LinterFindingKind",
     "OptimizationConfig",
     "OptimizationConstraints",
+    "OptimizationControlPolicy",
+    "OptimizationCycle",
+    "OptimizationCycleState",
     "OptimizationDeployment",
     "OptimizationExperiment",
+    "OptimizationObservation",
+    "OptimizationTrigger",
     "RollbackSignal",
 ]

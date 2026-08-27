@@ -10,12 +10,14 @@ from weakref import WeakKeyDictionary
 
 from pydantic import BaseModel, Field
 from valuemaxx.capabilities import Mode, Surface, capability
-from valuemaxx.core import AtmError, TenantId
+from valuemaxx.core import AtmError, ProviderKeyRef, TenantId
 from valuemaxx.core.optimization import (
     ApplicationMode,
     ApplicationPolicy,
     FrontierEntry,
     OptimizationConfig,
+    OptimizationControlPolicy,
+    OptimizationCycle,
 )
 from valuemaxx.optimization.linter import PromptBlock, TrafficCall
 from valuemaxx.optimization.search import SearchCandidate
@@ -145,6 +147,53 @@ class ActivateKillSwitchInput(BaseModel):
 class ActivateKillSwitchOutput(BaseModel):
     deployment_id: str
     activated: bool
+
+
+class ProviderSecretRefInput(BaseModel):
+    provider: str = Field(min_length=1)
+    secret_ref: str = Field(min_length=1)
+
+
+class ConfigureContinuousOptimizationInput(BaseModel):
+    tenant_id: str
+    call_site_id: str = Field(min_length=1)
+    incumbent_model: str = Field(min_length=1)
+    provider_key_refs: tuple[ProviderSecretRefInput, ...]
+    updated_at: datetime
+    enabled: bool = True
+    mode: ApplicationMode = ApplicationMode.APPROVE
+    minimum_new_calls: int = Field(default=20, gt=0)
+    cooldown_hours: int = Field(default=168, ge=0)
+    max_latency_factor: Decimal = Field(default=Decimal("1.05"), gt=Decimal(0))
+    max_candidates: int = Field(default=3, gt=0, le=10)
+    performance_regression_factor: Decimal = Field(default=Decimal("1.20"), gt=Decimal(1))
+    criterion: str = ""
+
+
+class ConfigureContinuousOptimizationOutput(BaseModel):
+    policy: OptimizationControlPolicy
+
+
+class RunContinuousOptimizationInput(BaseModel):
+    tenant_id: str
+    call_site_id: str = Field(min_length=1)
+    force: bool = False
+
+
+class RunContinuousOptimizationOutput(BaseModel):
+    cycle: OptimizationCycle
+
+
+class GetContinuousOptimizationStatusInput(BaseModel):
+    tenant_id: str
+    call_site_id: str = Field(min_length=1)
+
+
+class GetContinuousOptimizationStatusOutput(BaseModel):
+    configured: bool
+    policy: OptimizationControlPolicy | None = None
+    latest_cycle: OptimizationCycle | None = None
+    cycles: tuple[OptimizationCycle, ...] = ()
 
 
 class _Holder:
@@ -284,6 +333,59 @@ def register(registry: Registry) -> None:
         )
         return ActivateKillSwitchOutput(deployment_id=deployment.id, activated=True)
 
+    def configure_continuous_handler(
+        request: ConfigureContinuousOptimizationInput,
+    ) -> ConfigureContinuousOptimizationOutput:
+        tenant = _tenant(request.tenant_id)
+        policy = OptimizationControlPolicy(
+            tenant_id=tenant,
+            id=f"continuous:{request.call_site_id}",
+            call_site_id=request.call_site_id,
+            incumbent_model=request.incumbent_model,
+            enabled=request.enabled,
+            mode=request.mode,
+            provider_key_refs=tuple(
+                ProviderKeyRef(provider=item.provider, secret_ref=item.secret_ref)
+                for item in request.provider_key_refs
+            ),
+            minimum_new_calls=request.minimum_new_calls,
+            cooldown_hours=request.cooldown_hours,
+            max_latency_factor=request.max_latency_factor,
+            max_candidates=request.max_candidates,
+            performance_regression_factor=request.performance_regression_factor,
+            criterion=request.criterion,
+            updated_at=request.updated_at,
+        )
+        holder.require().save_control_policy(tenant_id=tenant, policy=policy)
+        return ConfigureContinuousOptimizationOutput(policy=policy)
+
+    def run_continuous_handler(
+        request: RunContinuousOptimizationInput,
+    ) -> RunContinuousOptimizationOutput:
+        cycle = holder.require().tick(
+            tenant_id=_tenant(request.tenant_id),
+            call_site_id=request.call_site_id,
+            force=request.force,
+        )
+        return RunContinuousOptimizationOutput(cycle=cycle)
+
+    def continuous_status_handler(
+        request: GetContinuousOptimizationStatusInput,
+    ) -> GetContinuousOptimizationStatusOutput:
+        tenant = _tenant(request.tenant_id)
+        policy = holder.require().get_control_policy(
+            tenant_id=tenant, call_site_id=request.call_site_id
+        )
+        cycles = holder.require().list_control_cycles(
+            tenant_id=tenant, call_site_id=request.call_site_id
+        )
+        return GetContinuousOptimizationStatusOutput(
+            configured=policy is not None,
+            policy=policy,
+            latest_cycle=cycles[-1] if cycles else None,
+            cycles=cycles,
+        )
+
     registry.register(
         capability(
             name="lint_call_site",
@@ -412,6 +514,71 @@ def register(registry: Registry) -> None:
             ),
         )
     )
+    registry.register(
+        capability(
+            name="configure_continuous_optimization",
+            input_model=ConfigureContinuousOptimizationInput,
+            output_model=ConfigureContinuousOptimizationOutput,
+            handler=configure_continuous_handler,
+            description=(
+                "Configure one stable call site for evidence-triggered model experiments, "
+                "including the quality objective, spend cadence, and latency constraint."
+            ),
+            surfaces=_SURFACES,
+            mode=Mode.REQUEST_RESPONSE,
+            examples=(
+                ConfigureContinuousOptimizationInput(
+                    tenant_id="00000000-0000-0000-0000-000000000000",
+                    call_site_id="support.reply",
+                    incumbent_model="deepseek-v4-pro",
+                    provider_key_refs=(
+                        ProviderSecretRefInput(provider="deepseek", secret_ref="DEEPSEEK_API_KEY"),
+                    ),
+                    updated_at=datetime(2026, 8, 27),
+                ),
+            ),
+        )
+    )
+    registry.register(
+        capability(
+            name="run_continuous_optimization",
+            input_model=RunContinuousOptimizationInput,
+            output_model=RunContinuousOptimizationOutput,
+            handler=run_continuous_handler,
+            description=(
+                "Check new evidence and automatically run the bounded multi-model eval only "
+                "when policy triggers warrant it; retain the full decision and experiment cost."
+            ),
+            surfaces=_SURFACES,
+            mode=Mode.ASYNC_JOB,
+            examples=(
+                RunContinuousOptimizationInput(
+                    tenant_id="00000000-0000-0000-0000-000000000000",
+                    call_site_id="support.reply",
+                ),
+            ),
+        )
+    )
+    registry.register(
+        capability(
+            name="get_continuous_optimization_status",
+            input_model=GetContinuousOptimizationStatusInput,
+            output_model=GetContinuousOptimizationStatusOutput,
+            handler=continuous_status_handler,
+            description=(
+                "Return the policy and retained run history, including triggers, no-ops, "
+                "quality, cost, median/tail latency, experiment spend, and final decisions."
+            ),
+            surfaces=_SURFACES,
+            mode=Mode.REQUEST_RESPONSE,
+            examples=(
+                GetContinuousOptimizationStatusInput(
+                    tenant_id="00000000-0000-0000-0000-000000000000",
+                    call_site_id="support.reply",
+                ),
+            ),
+        )
+    )
 
 
 def bind_runtime(registry: Registry, service: OptimizationService) -> None:
@@ -453,14 +620,21 @@ __all__ = [
     "ActivateKillSwitchOutput",
     "AuthorizeDeploymentInput",
     "AuthorizeDeploymentOutput",
+    "ConfigureContinuousOptimizationInput",
+    "ConfigureContinuousOptimizationOutput",
     "GetActiveDeploymentInput",
     "GetActiveDeploymentOutput",
+    "GetContinuousOptimizationStatusInput",
+    "GetContinuousOptimizationStatusOutput",
     "GetFrontierInput",
     "GetFrontierOutput",
     "LintCallSiteInput",
     "LintCallSiteOutput",
     "OptimizationNotWiredError",
     "PromptBlockInput",
+    "ProviderSecretRefInput",
+    "RunContinuousOptimizationInput",
+    "RunContinuousOptimizationOutput",
     "SearchCandidateInput",
     "SearchConfigurationsInput",
     "SearchConfigurationsOutput",
