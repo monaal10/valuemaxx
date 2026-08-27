@@ -88,7 +88,9 @@ uses sessions, the gateway and SDKs use `x-vmx-key`.
       configuration frontier and the check history in ONE view (the user's own
       "these could be one screen with a picker" call). Rendering it against real
       data found the denominator bug below.
-- [ ] Outcome drill-down (from a row on Outcomes)
+- [x] Outcome drill-down — trend + where the money goes, from a row on Outcomes
+- [x] Attribution — what could not be bound, and why
+- [x] Capture health — and it no longer says "alive" over total silence
 - [x] `issue_ingest_key` wired end to end (store + resolver + assembly)
 
 ### 2b. Customer provider keys
@@ -162,7 +164,7 @@ unblocks `fly/gateway`.
 - [x] Secrets documented in `.env.example` and the fly.toml comments
 
 ### 5. Docs
-- [ ] README rewritten as a hosted product — no Apache-2.0, PyPI, npm, docker run, self-host
+- [x] README rewritten as a hosted product — no Apache-2.0, PyPI, npm, docker run, self-host
 
 ## Frontend layout
 
@@ -172,6 +174,25 @@ member glob, and a directory there without a `pyproject.toml` breaks every uv co
 - `web/landing` — static HTML/CSS/JS. No framework: it is a marketing page with one
   canvas figure and some CSS motion, and shipping React to render that would be silly.
 - `web/console` — Vite + React 19 + TS strict. The SPA behind sign-in.
+
+## Never-run paths, now run
+
+The pattern of the last few sessions: every serious bug came from driving real
+data through a path nobody had ever executed, not from the test suite (green
+throughout at 2000+ tests).
+
+- **Signing back IN.** Every test signed UP. A returning user was sent to create a
+  SECOND workspace with their real data invisible behind the first — Better Auth
+  hangs `activeOrganizationId` off the session, not the user. Day-two retention
+  was zero. The backend was already correct; only the console's routing was wrong.
+- **Onboarding step 3.** It polled `capture_healthcheck().alive` — hardcoded true —
+  and announced "a call came through and was priced" before any traffic existed,
+  at the one moment whose job is to confirm the integration works.
+- **Gateway → backend → dashboard.** Now run with both images on one network: a
+  provider error passes through verbatim and still becomes an attempt.
+- **Streaming through the gateway image.** Frames reach the client at 0.08 / 0.12 /
+  0.17 / 0.22s rather than in one burst, and the terminal usage block prices to
+  $0.018452 — exactly 4321 in + 765 out at gpt-4o rates.
 
 ## Verified end to end
 
