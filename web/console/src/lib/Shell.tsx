@@ -23,7 +23,10 @@ const NAV: readonly NavEntry[] = [
   { group: "Optimize", items: [{ label: "Workloads", to: "/workloads" }] },
   {
     group: "Operate",
-    items: [{ label: "Capture health" }, { label: "Settings", to: "/settings" }],
+    items: [
+      { label: "Capture health", to: "/capture" },
+      { label: "Settings", to: "/settings" },
+    ],
   },
 ];
 

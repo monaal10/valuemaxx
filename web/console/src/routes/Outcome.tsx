@@ -19,6 +19,7 @@ import {
   outcomeTrend,
 } from "../lib/api";
 import { Shell } from "../lib/Shell";
+import { Trend } from "../lib/Trend";
 
 function money(raw: string | null): string {
   if (raw === null) return "—";
@@ -26,31 +27,6 @@ function money(raw: string | null): string {
   if (!Number.isFinite(value)) return "—";
   if (value === 0) return "0";
   return value >= 1 ? `$${value.toFixed(2)}` : `$${value.toPrecision(4).replace(/0+$/, "")}`;
-}
-
-function Trend({ points }: { readonly points: readonly TrendPoint[] }): React.ReactElement {
-  const values = points.map((p) => Number(p.costEach ?? 0));
-  const peak = Math.max(...values, 0);
-  return (
-    <div className="trend">
-      {points.map((point, index) => {
-        const value = values[index] ?? 0;
-        // A floor of 2% so a real but tiny value is still a visible mark rather
-        // than an empty slot that reads as "no data".
-        const height = peak > 0 ? Math.max((value / peak) * 100, 2) : 0;
-        return (
-          <div className="trend-col" key={point.bucket}>
-            <div
-              className="trend-bar tip"
-              style={{ height: `${height}%` }}
-              data-tip={`${point.bucket} · ${money(point.costEach)} each · ${point.outcomes ?? 0} outcomes`}
-            />
-            <span className="trend-label m">{point.bucket.slice(5)}</span>
-          </div>
-        );
-      })}
-    </div>
-  );
 }
 
 export function Outcome(props: {
@@ -159,7 +135,13 @@ export function Outcome(props: {
               <span className="lab">billing-grade only</span>
             </div>
             <div className="panel-body">
-              <Trend points={trend} />
+              <Trend
+                bars={trend.map((point) => ({
+                  bucket: point.bucket,
+                  value: Number(point.costEach ?? 0),
+                  tip: `${point.bucket} · ${money(point.costEach)} each · ${point.outcomes ?? 0} outcomes`,
+                }))}
+              />
             </div>
           </section>
         </>

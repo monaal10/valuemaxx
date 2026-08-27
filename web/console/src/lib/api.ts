@@ -274,3 +274,42 @@ export async function outcomeByCallSite(outcomeName: string): Promise<readonly C
     minimumTier: cell.confidence?.minimum_tier ?? null,
   }));
 }
+
+/* ---- capture health ---------------------------------------------------------
+ *
+ * The operational question: is anything still arriving, at what fidelity, and
+ * from where. If capture stops, every other number on every other screen is
+ * quietly stale — so this page has to be able to say so. */
+
+export function costSources(): Promise<{ readonly sources: readonly string[] }> {
+  return capability("list_cost_sources", {});
+}
+
+export interface SpendRow {
+  readonly key: string;
+  readonly spend: string | null;
+  readonly outcomes: number | null;
+}
+
+async function spendGrouped(dimension: string, name: string): Promise<readonly SpendRow[]> {
+  const result = await capability<MetricResult>("run_metric", {
+    name,
+    numerator: "total_cost_usd",
+    denominator: "verified_outcome_count",
+    filters: {},
+    group_by: [dimension],
+  });
+  return result.cells.map((cell) => ({
+    key: Object.fromEntries(cell.group_key)[dimension] ?? "—",
+    spend: cell.numerator_value,
+    outcomes: cell.denominator_value === null ? null : Number(cell.denominator_value),
+  }));
+}
+
+export function spendByModel(): Promise<readonly SpendRow[]> {
+  return spendGrouped("model", "spend_by_model");
+}
+
+export function spendByDay(): Promise<readonly SpendRow[]> {
+  return spendGrouped("day", "spend_by_day");
+}

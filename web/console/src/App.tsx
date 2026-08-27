@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from "react";
 import { type Session, getSession, signOut } from "./lib/auth";
 import { useRoute } from "./lib/router";
 import { Onboarding } from "./routes/Onboarding";
+import { CaptureHealth } from "./routes/CaptureHealth";
 import { Outcome } from "./routes/Outcome";
 import { Outcomes } from "./routes/Outcomes";
 import { Settings } from "./routes/Settings";
@@ -83,6 +84,10 @@ export function App(): React.ReactElement {
 
   if (path === "/settings") {
     return <Settings navigate={navigate} onSignOut={onSignOut} />;
+  }
+
+  if (path === "/capture") {
+    return <CaptureHealth navigate={navigate} onSignOut={onSignOut} />;
   }
 
   if (path === "/workloads") {
