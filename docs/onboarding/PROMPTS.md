@@ -124,10 +124,19 @@ exact base URL to use for each:
     generativelanguage.googleapis.com/v1beta ->  <GATEWAY>/gemini/v1beta
     openrouter.ai/api/v1                     ->  <GATEWAY>/openrouter/v1
 
-Note OpenRouter: its host already ends in `/api`, so the route replaces that and
-the base URL is `/openrouter/v1`, NOT `/openrouter/api/v1`. Any provider not in
-this list has no route — leave it pointed where it is and tell me it is uncaptured
-rather than inventing a prefix for it.
+Read those rows as HOST mappings, then re-attach whatever path YOUR client already
+uses — check the installed SDK rather than trusting the row, because two of them
+bite:
+
+- **Anthropic.** The row maps a bare host, but most SDKs default to
+  `https://api.anthropic.com/v1` and append only `/messages`. Then the answer is
+  `<GATEWAY>/anthropic/v1`, NOT `<GATEWAY>/anthropic` — the bare form 404s every
+  Claude call, which is usually the main model rather than a fallback.
+- **OpenRouter.** Its host already ends in `/api`, so the route REPLACES that:
+  `<GATEWAY>/openrouter/v1`, NOT `<GATEWAY>/openrouter/api/v1`.
+
+Any provider not in this list has no route — leave it pointed where it is and tell
+me it is uncaptured rather than inventing a prefix for it.
 
 Headers on every proxied call:
 
@@ -211,6 +220,12 @@ spend and ZERO outcomes is a wrong run id until proven otherwise**, and so is a
 non-zero `uncosted_excluded_count`. Both mean the same thing from opposite sides —
 some of the money and the outcome it produced are not wearing the same id, and the
 headline number is understated in the direction that flatters me.
+
+An EMPTY rollup is a failure, not "no data yet". If a real unit has completed and
+the numbers come back with no rows at all, capture is not working — the proxy can
+return 200 on every call while the gateway drops every span it recorded, and that
+looks identical to success from the app's side. Say so rather than reporting a
+clean run.
 
 A green proxy proves nothing here. The call succeeding and the cost landing on the
 right unit are separate facts, and only the second one is the product.
