@@ -110,7 +110,7 @@ export function Onboarding({
     });
   }
 
-  const gatewayUrl = issued?.gateway_url ?? "https://gw.valuemaxx.com";
+  const gatewayUrl = issued?.gateway_url ?? "https://valuemaxx-gw.fly.dev";
   const issuedKey = issued?.key ?? "vmx_…";
   const snippet =
     language === "python"

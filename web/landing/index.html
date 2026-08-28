@@ -23,10 +23,8 @@
       <a class="ln" href="#loop">How it works</a>
       <a class="ln" href="#confidence">Confidence</a>
       <a class="ln" href="#enforcement">Enforcement</a>
-      <a class="ln" href="#pricing">Pricing</a>
-      <a class="ln" href="https://docs.valuemaxx.com">Docs</a>
-      <a class="ln" href="https://app.valuemaxx.com/sign-in" style="color: var(--vmx-faint);">Sign in</a>
-      <a class="btn btn-sm" href="https://app.valuemaxx.com/sign-up"><span>Start free</span></a>
+      <a class="ln" href="https://valuemaxx-app.fly.dev/sign-in" style="color: var(--vmx-faint);">Sign in</a>
+      <a class="btn btn-sm" href="https://valuemaxx-app.fly.dev/sign-up"><span>Start free</span></a>
     </nav>
   </div>
 </header>
@@ -47,7 +45,7 @@
       <p class="lead r r3">valuemaxx prices every call, binds it to the business outcome it produced, proves a cheaper configuration holds that outcome &mdash; then enforces the decision in production on a ramp you can stop mid&#8209;sentence.</p>
 
       <div class="r r4" style="display: flex; align-items: center; gap: 13px; flex-wrap: wrap;">
-        <a class="btn btn-solid btn-lg" href="https://app.valuemaxx.com/sign-up">
+        <a class="btn btn-solid btn-lg" href="https://valuemaxx-app.fly.dev/sign-up">
           <span>Start free</span>
           <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </a>
@@ -241,7 +239,7 @@
           </div>
           <div class="code" style="color: #b9b0a6;">
             <div><span style="color: #6f665e;">client = </span>OpenAI(</div>
-            <div style="padding-left: 22px;"><span style="color: #d9b45e;">base_url</span>=<span style="color: #7fc9a0;">"https://gw.valuemaxx.com/openai/v1"</span>,</div>
+            <div style="padding-left: 22px;"><span style="color: #d9b45e;">base_url</span>=<span style="color: #7fc9a0;">"https://valuemaxx-gw.fly.dev/openai/v1"</span>,</div>
             <div style="padding-left: 22px;"><span style="color: #d9b45e;">default_headers</span>={</div>
             <div style="padding-left: 44px;"><span style="color: #7fc9a0;">"x-vmx-key"</span>: <span style="color: #7fc9a0;">"vmx_..."</span>,</div>
             <div style="padding-left: 44px;"><span style="color: #7fc9a0;">"x-vmx-run-id"</span>: order_id,</div>
@@ -258,7 +256,7 @@
             <h3 class="m" style="font-size: 14px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--vmx-paper);">Tell us when it worked</h3>
           </div>
           <div class="code" style="color: #b9b0a6;">
-            <div><span style="color: #d9b45e;">POST</span> gw.valuemaxx.com/v1/outcome</div>
+            <div><span style="color: #d9b45e;">POST</span> valuemaxx-gw.fly.dev/v1/outcome</div>
             <div>{</div>
             <div style="padding-left: 22px;"><span style="color: #7fc9a0;">"name"</span>: <span style="color: #7fc9a0;">"order_fulfilled"</span>,</div>
             <div style="padding-left: 22px;"><span style="color: #7fc9a0;">"run_id"</span>: order_id,</div>
@@ -400,47 +398,8 @@
 
       <div style="display: flex; align-items: baseline; gap: 20px; padding-top: 22px; border-top: 1px solid var(--vmx-rule);">
         <span class="lab" style="white-space: nowrap;">Compliance</span>
-        <p class="note" style="max-width: 80ch;"><span class="placeholder">[SOC 2 STATUS &mdash; fill in]</span> &middot; <span class="placeholder">[DATA RESIDENCY]</span> &middot; <span class="placeholder">[RETENTION WINDOW]</span> &mdash; ask us for the current security overview at <a class="ln" href="mailto:security@valuemaxx.com">security@valuemaxx.com</a>.</p>
+        <p class="note" style="max-width: 80ch;"><span class="placeholder">[SOC 2 STATUS &mdash; fill in]</span> &middot; <span class="placeholder">[DATA RESIDENCY]</span> &middot; <span class="placeholder">[RETENTION WINDOW]</span> &mdash; ask us for the current security overview at <a class="ln" href="mailto:monaalsanghvi1998@gmail.com">monaalsanghvi1998@gmail.com</a>.</p>
       </div>
-    </div>
-  </div>
-</section>
-
-<!-- ============ PRICING ============ -->
-<section id="pricing" class="section">
-  <div class="wrap section-grid">
-    <div style="display: flex; flex-direction: column; gap: 8px;">
-      <span class="lab" style="color: var(--vmx-ink);">&sect;&thinsp;07</span>
-      <span class="lab">Pricing</span>
-    </div>
-    <div style="display: flex; flex-direction: column; gap: 30px;">
-      <div style="display: flex; align-items: end; justify-content: space-between; gap: 40px; flex-wrap: wrap;">
-        <h2 style="max-width: 20ch;">Priced against what we save you</h2>
-        <p class="note" style="max-width: 42ch;">If we are not finding you money, you should not be paying us.</p>
-      </div>
-
-      <div class="price-grid">
-        <div class="price">
-          <span class="lab">Free</span>
-          <span class="price-figure">$0</span>
-          <p style="font-size: 15px; line-height: 1.6; color: var(--vmx-muted);">Capture, cost per outcome, and the full confidence model. Up to <span class="placeholder">[N]</span> tracked calls a month.</p>
-          <a class="btn btn-md" href="https://app.valuemaxx.com/sign-up" style="margin-top: auto;"><span>Start free</span></a>
-        </div>
-        <div class="price">
-          <span class="lab">Team</span>
-          <span class="price-figure"><span class="placeholder">[$X]</span><span style="font-size: 15px; color: var(--vmx-faint);">/mo</span></span>
-          <p style="font-size: 15px; line-height: 1.6; color: var(--vmx-muted);">Adds the optimization loop: candidate search, replay evals, recommendations and the enforcement ramp.</p>
-          <a class="btn btn-md btn-solid" href="https://app.valuemaxx.com/sign-up" style="margin-top: auto;"><span>Start free trial</span></a>
-        </div>
-        <div class="price">
-          <span class="lab">Enterprise</span>
-          <span class="price-figure" style="font-size: 26px;">Talk to us</span>
-          <p style="font-size: 15px; line-height: 1.6; color: var(--vmx-muted);">SSO, audit logs, private networking, and a support agreement that names a person.</p>
-          <a class="btn btn-md" href="mailto:sales@valuemaxx.com" style="margin-top: auto;"><span>Book a call</span></a>
-        </div>
-      </div>
-
-      <p class="note" style="font-size: 15px;">Evaluation runs spend money on your own provider keys, never ours &mdash; you see the exact cost of every experiment before and after it runs.</p>
     </div>
   </div>
 </section>
@@ -454,17 +413,17 @@
         <h2 style="font-size: 62px; line-height: 1.02; max-width: 16ch;">Find out what one outcome <em>costs you</em></h2>
         <p style="font-size: 18px; line-height: 1.55; color: var(--vmx-muted); max-width: 52ch; text-wrap: pretty;">One changed base URL. Your first cost&#8209;per&#8209;outcome figure, with its confidence, in about five minutes.</p>
         <div style="display: flex; align-items: center; gap: 14px; padding-top: 4px; flex-wrap: wrap;">
-          <a class="btn btn-solid btn-lg" href="https://app.valuemaxx.com/sign-up">
+          <a class="btn btn-solid btn-lg" href="https://valuemaxx-app.fly.dev/sign-up">
             <span>Start free</span>
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </a>
-          <a class="btn btn-lg" href="mailto:sales@valuemaxx.com"><span>Book a demo</span></a>
+          <a class="btn btn-lg" href="mailto:monaalsanghvi1998@gmail.com"><span>Contact us</span></a>
         </div>
       </div>
       <div class="m panel steps">
         <span style="color: var(--vmx-fainter);">1. sign in</span>
         <span>2. copy your vmx_ key</span>
-        <span>3. point base_url at gw.valuemaxx.com</span>
+        <span>3. point base_url at valuemaxx-gw.fly.dev</span>
         <span style="color: var(--vmx-pass);">4. watch the first call land</span>
       </div>
     </div>
@@ -479,12 +438,10 @@
       <span class="lab">&copy; 2026 valuemaxx</span>
     </div>
     <div class="footer-links">
-      <a class="ln lab" href="https://docs.valuemaxx.com">Docs</a>
-      <a class="ln lab" href="#pricing">Pricing</a>
       <a class="ln lab" href="/security">Security</a>
       <a class="ln lab" href="/privacy">Privacy</a>
       <a class="ln lab" href="/terms">Terms</a>
-      <a class="ln lab" href="https://app.valuemaxx.com/sign-in">Sign in</a>
+      <a class="ln lab" href="https://valuemaxx-app.fly.dev/sign-in">Sign in</a>
     </div>
   </div>
 </footer>

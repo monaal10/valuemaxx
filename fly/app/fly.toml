@@ -23,6 +23,11 @@ primary_region = "iad"   # keep this next to the Neon project's region
   VALUEMAXX_CONSOLE_DIST = "/home/valuemaxx/console"
   # The release_command above owns migrations; a booting machine must not re-run them.
   VALUEMAXX_RUN_MIGRATIONS = "false"
+  # The gateway base URL handed to a customer with a newly issued ingest key, and
+  # baked into the copy-paste onboarding prompt. The code default is the eventual
+  # production domain; until that DNS exists this must name the host that answers,
+  # or every customer copies a prompt pointing at nothing.
+  VALUEMAXX_GATEWAY_URL = "https://valuemaxx-gw.fly.dev"
 
 [http_service]
   internal_port = 8080
