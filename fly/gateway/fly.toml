@@ -13,7 +13,10 @@ primary_region = "iad"
   dockerfile = "Dockerfile"
 
 [env]
-  VALUEMAXX_GATEWAY_HOST = "0.0.0.0"
+  # `::`, not `0.0.0.0` — see valuemaxx.core.serving. Fly's `.internal` network is
+  # IPv6-only and the edge proxy arrives over IPv4; a single-family bind serves one
+  # and silently refuses the other.
+  VALUEMAXX_GATEWAY_HOST = "::"
   VALUEMAXX_GATEWAY_PORT = "8080"
   # api.valuemaxx.com does not exist yet, and even once it does, going out to the
   # public internet and back for our own telemetry would be a waste. .internal is

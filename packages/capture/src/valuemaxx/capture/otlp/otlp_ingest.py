@@ -173,6 +173,7 @@ def span_to_cost_event(
         provenance_warnings=warnings,
         occurred_at=clock.now(),
         latency_ms=_optional_int_attr(attrs, semconv.AI_MARGIN_LATENCY_MS),
+        agent_name=_str_attr(attrs, semconv.AI_MARGIN_AGENT_NAME) or None,
         call_site_id=_str_attr(attrs, semconv.AI_MARGIN_CALL_SITE_ID) or None,
         system_hash=_str_attr(attrs, semconv.AI_MARGIN_SYSTEM_HASH) or None,
         tools_hash=_str_attr(attrs, semconv.AI_MARGIN_TOOLS_HASH) or None,

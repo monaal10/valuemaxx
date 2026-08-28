@@ -1,5 +1,6 @@
 {
   "keys": [
+    "ai_margin.agent_name",
     "ai_margin.app",
     "ai_margin.attempt_id",
     "ai_margin.call_site_id",

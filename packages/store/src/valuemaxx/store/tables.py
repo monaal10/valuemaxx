@@ -175,6 +175,7 @@ cost_event = Table(
     Column("latency_ms", Integer(), nullable=True),
     # Gateway-derived continuous-optimization stamp. All columns are nullable so
     # legacy/SDK events remain valid; the core model enforces hash completeness.
+    Column("agent_name", String(), nullable=True),
     Column("call_site_id", String(), nullable=True),
     Column("system_hash", String(), nullable=True),
     Column("tools_hash", String(), nullable=True),

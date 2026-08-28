@@ -42,6 +42,11 @@ class CostEvent(TenantScopedModel):
     latency_ms: int | None = None
     # Gateway-computed request configuration. Optional for legacy/SDK spans, but an
     # observed stamp is complete so attribution never mixes partial identities.
+    # Which agent made THIS attempt. Also on the run, but the run holds one value and
+    # every span upserts it, so a unit of work spanning two agents keeps only whichever
+    # wrote last — and then all of its spend groups under that one arbitrary label.
+    # Recording it per attempt is what lets a phase breakdown stay truthful.
+    agent_name: str | None = None
     call_site_id: str | None = None
     system_hash: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     tools_hash: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")

@@ -56,6 +56,11 @@ AI_MARGIN_EXPERIMENT = "ai_margin.experiment"
 AI_MARGIN_VARIANT = "ai_margin.variant"
 """Which arm of that comparison."""
 
+AI_MARGIN_AGENT_NAME = "ai_margin.agent_name"
+"""Which agent made the call. Recorded per ATTEMPT as well as on the run: a run whose
+spans carry different agents is one unit of work spanning phases, and the run row can
+only hold the last one written."""
+
 AI_MARGIN_APP = "ai_margin.app"
 """Which of the tenant's apps/surfaces made the call."""
 
@@ -125,6 +130,7 @@ ALL_KEYS: frozenset[str] = frozenset(
         AI_MARGIN_LATENCY_MS,
         AI_MARGIN_EXPERIMENT,
         AI_MARGIN_VARIANT,
+        AI_MARGIN_AGENT_NAME,
         AI_MARGIN_APP,
         AI_MARGIN_CALL_SITE_ID,
         AI_MARGIN_SYSTEM_HASH,
@@ -150,6 +156,7 @@ def generate_semconv_fixture(path: Path) -> None:
 
 
 __all__ = [
+    "AI_MARGIN_AGENT_NAME",
     "AI_MARGIN_APP",
     "AI_MARGIN_ATTEMPT_ID",
     "AI_MARGIN_CACHE_READ",

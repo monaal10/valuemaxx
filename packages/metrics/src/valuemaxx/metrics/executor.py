@@ -199,9 +199,14 @@ def _cost_group_key(
 ) -> tuple[tuple[str, str], ...]:
     """The group key for a cost event over the plan's cost-keyed dimensions.
 
-    ``agent_by_run`` maps a cost event's ``run_id`` to the agent it was resolved to
-    (already defaulted to ``"unknown"`` for a missing/agent-less run), so the
-    ``agent_name`` dimension is honoured without the executor importing the store.
+    The ``agent_name`` dimension prefers the agent recorded on the ATTEMPT, falling
+    back to ``agent_by_run`` — the run's own agent, already defaulted to ``"unknown"``
+    for a missing/agent-less run — so the executor honours it without importing the
+    store. The order is what makes a multi-phase unit truthful: the run row holds one
+    agent and every span overwrites it, so grouping by the run alone reports all of a
+    unit's spend under whichever phase happened to report last. Spans captured before
+    the attempt-level column existed carry ``None`` and degrade to exactly that older
+    behaviour rather than to ``"unknown"``.
     ``tenant_value`` is the scoped tenant id (every event shares it — the query is
     already tenant-scoped), so a ``tenant`` group_by yields one cell honestly rather
     than being silently dropped.
@@ -213,7 +218,9 @@ def _cost_group_key(
         elif dimension == Dimension.MODEL:
             parts.append((dimension, event.model))
         elif dimension == Dimension.AGENT_NAME:
-            parts.append((dimension, agent_by_run.get(event.run_id, _UNKNOWN_AGENT)))
+            parts.append(
+                (dimension, event.agent_name or agent_by_run.get(event.run_id, _UNKNOWN_AGENT))
+            )
         elif dimension == Dimension.CALL_SITE_ID:
             # Most traffic carries no call site until someone declares one, and that
             # spend is precisely what a workload view is for: the pool of work not
