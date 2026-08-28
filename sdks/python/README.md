@@ -42,8 +42,8 @@ Every number valuemaxx produces carries its trustworthiness — cost provenance 
 
 ## Self-hosting
 
-The SDK ships telemetry over OTLP/HTTP to a valuemaxx backend you run (a container + Postgres; SQLite for local dev). The SDK itself holds nothing and needs no database. See the [main repo](https://github.com/monaal10/valuemaxx) for the backend, the TypeScript SDK (`npm i valuemaxx`), and the onboarding flow that wires outcomes for you.
+The SDK ships telemetry over OTLP/HTTP to valuemaxx. It holds nothing itself and needs no database. Sign in at [app.valuemaxx.com](https://app.valuemaxx.com) to get an ingest key.
 
 ## License
 
-Apache-2.0
+Proprietary. See [`LICENSE`](../../LICENSE).

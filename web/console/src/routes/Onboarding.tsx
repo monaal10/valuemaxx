@@ -13,6 +13,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { capability, capturedAttempts } from "../lib/api";
+import { agentPrompt, pythonSnippet, typescriptSnippet } from "../lib/integration";
 import { createOrganization, setActiveOrganization } from "../lib/auth";
 
 interface IssuedKey {
@@ -36,6 +37,7 @@ export function Onboarding({
   const [issued, setIssued] = useState<IssuedKey | null>(null);
   const [captured, setCaptured] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
+  const [language, setLanguage] = useState<"python" | "typescript">("python");
 
   async function createOrg(event: React.FormEvent): Promise<void> {
     event.preventDefault();
@@ -108,15 +110,13 @@ export function Onboarding({
     });
   }
 
-  const gateway = issued?.gateway_url ?? "https://gw.valuemaxx.com";
-  const snippet = `client = OpenAI(
-    base_url="${gateway}/openai/v1",
-    default_headers={
-        "x-vmx-key": "${issued?.key ?? "vmx_..."}",
-        "x-vmx-run-id": order_id,
-        "x-vmx-agent": "support-bot",
-    },
-)`;
+  const gatewayUrl = issued?.gateway_url ?? "https://gw.valuemaxx.com";
+  const issuedKey = issued?.key ?? "vmx_…";
+  const snippet =
+    language === "python"
+      ? pythonSnippet(gatewayUrl, issuedKey)
+      : typescriptSnippet(gatewayUrl, issuedKey);
+  const prompt = agentPrompt(gatewayUrl, issuedKey);
 
   return (
     <div className="onboard grid-bg">
@@ -193,8 +193,8 @@ export function Onboarding({
         {step === 2 && (
           <section className="panel panel-strong onboard-card">
             <div className="panel-head">
-              <span className="panel-title">Point your client at us</span>
-              <span className="lab">three lines</span>
+              <span className="panel-title">Wire it up</span>
+              <span className="lab">hand it to an agent, or do it yourself</span>
             </div>
             <div className="panel-body onboard-form">
               <div className="keyline">
@@ -213,8 +213,48 @@ export function Onboarding({
                 can read &mdash; we keep a hash, not the key.
               </p>
 
-              <pre className="code-block m">{snippet}</pre>
-              <div className="onboard-actions">
+              {/* The agent path leads. Most people wiring this up will hand it to
+                * Claude Code or Cursor rather than edit by hand, and the prompt is
+                * self-contained — their key and gateway are already in it, and it
+                * names the four things that silently produce wrong numbers when
+                * missed. Doing it yourself is offered, not hidden. */}
+              <div className="handoff">
+                <div className="handoff-head">
+                  <span className="panel-title">Onboard with your coding agent</span>
+                  <span className="lab">paste into Claude Code, Cursor, or similar</span>
+                </div>
+                <p className="handoff-note">
+                  It asks you what a unit of work is before it edits anything, finds
+                  where your outcomes become true, and gives you one reviewable diff.
+                </p>
+                <button
+                  type="button"
+                  className="btn btn-solid btn-md handoff-copy"
+                  onClick={() => copy("agent", prompt)}
+                >
+                  <span>{copied === "agent" ? "Copied — paste it to your agent" : "Copy the prompt"}</span>
+                </button>
+                <details className="handoff-peek">
+                  <summary className="lab">See what it says</summary>
+                  <pre className="code-block m">{prompt}</pre>
+                </details>
+              </div>
+
+              <details className="handoff-manual">
+                <summary className="lab">Or wire it yourself</summary>
+                <div className="tabs">
+                  {(["python", "typescript"] as const).map((lang) => (
+                    <button
+                      type="button"
+                      key={lang}
+                      className={`tab${language === lang ? " tab-active" : ""}`}
+                      onClick={() => setLanguage(lang)}
+                    >
+                      {lang === "python" ? "Python" : "TypeScript"}
+                    </button>
+                  ))}
+                </div>
+                <pre className="code-block m">{snippet}</pre>
                 <button
                   type="button"
                   className="btn btn-sm"
@@ -222,12 +262,15 @@ export function Onboarding({
                 >
                   <span>{copied === "snippet" ? "Copied" : "Copy snippet"}</span>
                 </button>
+              </details>
+
+              <div className="onboard-actions">
                 <button
                   type="button"
                   className="btn btn-solid btn-md"
                   onClick={() => setStep(3)}
                 >
-                  <span>I&rsquo;ve done that</span>
+                  <span>Done &mdash; watch for my first call</span>
                 </button>
               </div>
             </div>

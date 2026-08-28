@@ -119,4 +119,4 @@ terminal value it has and flags `ai_margin.partial_recovered`, never a silent ze
 
 ## License
 
-Apache-2.0
+Proprietary. See [`LICENSE`](../../LICENSE).

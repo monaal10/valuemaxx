@@ -746,3 +746,74 @@ fieldset.field {
 }
 
 .check-row .btn { padding: 7px 14px; }
+
+/* ---- the agent hand-off -------------------------------------------------- */
+
+/* The primary path, so it gets the weight: a bordered block with one filled
+ * button, above the fold of the step. Wiring it by hand is a disclosure below,
+ * not a competing column. */
+.handoff {
+  border: var(--vmx-border) solid var(--vmx-ink);
+  border-radius: var(--vmx-radius);
+  padding: 18px;
+  display: grid;
+  gap: 10px;
+}
+
+.handoff-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.handoff-note {
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--vmx-ink-2);
+  max-width: 62ch;
+}
+
+.handoff-copy { justify-self: start; }
+
+.handoff-peek summary,
+.handoff-manual summary {
+  cursor: pointer;
+  padding: 6px 0;
+}
+
+.handoff-manual {
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: var(--vmx-border) solid var(--vmx-rule);
+}
+
+.handoff-peek .code-block,
+.handoff-manual .code-block {
+  max-height: 340px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin: 8px 0 10px;
+}
+
+.tab {
+  border: var(--vmx-border) solid var(--vmx-rule);
+  border-radius: var(--vmx-radius);
+  background: transparent;
+  padding: 5px 11px;
+  font-family: var(--vmx-font-mono);
+  font-size: 11.5px;
+  color: var(--vmx-ink-2);
+  cursor: pointer;
+}
+
+.tab-active {
+  border-color: var(--vmx-ink);
+  color: var(--vmx-ink);
+}
