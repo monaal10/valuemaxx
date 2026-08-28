@@ -131,12 +131,24 @@ a pre-commit gate, do not bypass it; tell me if it fails.
 **Capture.** Point my LLM client at the gateway and add three headers. My provider
 key keeps working exactly as it does now — it passes through untouched.
 
+Make the whole thing **inert until the key is configured**. With no valuemaxx key
+set, every URL and header must be byte-for-byte what it is today and no outcome may
+be posted. That way the diff is safe to merge before I am ready to turn it on, and a
+mistake in it cannot take my app down on a Friday. Put the key wherever this repo
+already keeps secrets — never in a tracked file, and never inline in source.
+
     base URL:  ${gateway}/openai/v1
                (also /anthropic, /gemini, /deepseek, /openrouter)
 
     x-vmx-key:     ${key}
     x-vmx-run-id:  <my durable id for the unit of work - NOT a fresh uuid>
     x-vmx-agent:   <which agent this is>
+
+Gemini is the one provider that puts its API key in the query string rather than a
+header, so on that route the key transits the gateway in the URL. The gateway
+forwards it untouched and redacts it out of its own access logs, so proxying Google
+traffic does not put my provider key into anyone's log storage. You do not need to
+route Gemini around the gateway to keep it safe.
 
 Two optional headers worth setting now:
 
@@ -175,12 +187,13 @@ Each silently produces wrong numbers when missed:
   egress proxy). Only one thing can own the base URL, and I need to choose which.
   Check whether it also INJECTS the provider key: if my app sends no key of its
   own, repointing it does not degrade the setup, it 401s outright.
-- **Routing my inference through the gateway makes it a hard dependency.** Say
-  that out loud rather than letting me discover it in an incident, and wire the
-  fallback: if the gateway is unreachable or fails to connect, send the call to
-  the provider's real base URL and lose the measurement, not the work. A gap in a
-  chart is an inconvenience; a failed run is an outage. Never let this integration
-  sit on the critical path without a way past it.
+- **Routing my inference through the gateway makes it a hard dependency.** Say that
+  out loud rather than letting me find out in an incident, and OFFER me the fallback
+  rather than building it unasked — tell me roughly what it costs in code and let me
+  choose. If I say yes: re-issue against the provider's real base URL with the vmx
+  headers stripped, so I lose the measurement and not the work. Retry only on a
+  CONNECTION failure, never on a gateway 5xx — a 5xx means the request may already
+  have reached the provider, so re-sending it bills me twice for one completion.
 - **Machine-generated events land in the same table as human ones** — synthetic
   users, personas, replay traffic, seeded demo rows. If an outcome counts those,
   it counts a model reacting to a model as if it were a customer, and every ratio
@@ -191,5 +204,13 @@ Each silently produces wrong numbers when missed:
 
 On the branch, uncommitted. Tell me what changed, why, and what you did NOT do. Do
 not change how my app behaves, do not echo any secrets, and never label a fuzzy
-match as high-confidence.`;
+match as high-confidence.
+
+Be as careful with the verification claim as with the code. Do not tell me a suite
+passed unless you read that run to the end — a run you started and never looked at
+is not evidence. Run one suite at a time: stacking full-suite runs against the same
+working tree corrupts the results AND makes my machine unusable while you work. If
+a test fails, check whether it fails on the untouched branch too before blaming
+your diff. If you abandoned a run, say so and call it unverified rather than
+letting it round up to a pass.`;
 }

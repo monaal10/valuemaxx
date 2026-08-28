@@ -25,53 +25,172 @@ Two placeholders appear throughout. Both come from the console.
 
 ## Prompt 1 — Full guided integration (recommended)
 
-> Integrate **valuemaxx** into this codebase so I can see what each AI agent run
-> costs and what business outcome it earned.
->
-> Everything you need is in this message — there is no valuemaxx package, SDK or
-> config file to find in my repo.
->
-> **Work through this WITH me, not at me.** There are two points below where you
-> stop and wait. Do not scan-then-implement in one pass: what a "unit of work" is,
-> and which outcomes are worth money, are things only I know, and getting either
-> wrong quietly distorts every number I will later trust. Present findings as
-> OPTIONS I can pick from — numbered, each with the file and line you found it in.
-> Never ask me an open question you could have answered by reading my code.
->
-> **Step 1 — scan, then STOP.** Find every place an LLM is called, every durable id
-> in scope there, and every place a business fact becomes TRUE (a status flip, an
-> ORM save, a payment/CRM/calendar call, a webhook handler). Then come back with a
-> numbered list of candidate *units of work* and candidate *outcomes*, each with
-> its path and line, and wait for me to pick. Note that the id I want a cost per is
-> often not the id at the call site — a form, a customer, a job opening each span
-> many sessions — and say which outcomes can bind deterministically versus which
-> will only ever be a guess.
->
-> **Step 2 — propose the exact edits, then STOP again.** Give me the precise change
-> list: which file and line gets the base-URL swap and headers, which line gets the
-> outcome POST and why that is where the fact becomes true, and anything from the
-> caveat list below that applies. Do not write a file until I say yes.
->
-> **Step 3 — only now, write it.** New branch first. Do not commit. Use
-> `<GATEWAY>/openai/v1` (or `/anthropic`, `/gemini`, `/deepseek`, `/openrouter`)
-> with `x-vmx-key: <KEY>`, `x-vmx-run-id` set to my durable id — not a fresh uuid —
-> and `x-vmx-agent`. Add `x-vmx-call-site` and `x-vmx-entity-<name>` where step 1
-> found a durable thing above the session: those are how I later ask what one form
-> or customer costs, and they cannot be backfilled. Put the outcome POST at the
-> confirmed line, wrapped with a timeout and swallowing its failure, with a stable
-> `identifier` so a retry cannot count it twice.
->
-> **Step 4 — flag these in step 2, not later.** I stream from OpenAI (needs
-> `stream_options={"include_usage": true}`, and tell me rather than doing it
-> silently); the same work is known by different ids at different stages (needs
-> `POST <GATEWAY>/v1/alias`); an outcome can land more than 35 days later (omit
-> `occurred_at`); a provider here is request-signed and cannot be proxied; or
-> something already sits in front of my models and only one thing can own the base
-> URL.
->
-> **Step 5 — show me the diff.** On the branch, uncommitted. Tell me what changed,
-> why, and what you did NOT do. Never label a fuzzy match as high-confidence, and
-> if my repo has a pre-commit gate, do not bypass it.
+Paste this whole message to your coding agent. It is the same text the console
+hands you, with the two placeholders left for you to fill in.
+
+```text
+Integrate valuemaxx into this codebase so I can see what each AI agent run
+costs and what business outcome it earned.
+
+Everything you need is in this message — there is no valuemaxx package, SDK or
+config file to find in my repo. The whole integration is a base-URL swap plus
+headers, and one HTTP call where a business outcome becomes true.
+
+**Work through this WITH me, not at me.** There are two points below where you stop
+and wait for my answer. Do not scan-then-implement in one pass: what a "unit of
+work" is, and which outcomes are worth money, are things only I know, and getting
+either wrong quietly distorts every number I will later trust. If I have not
+answered, you are not unblocked.
+
+Present findings as OPTIONS I can pick from — numbered, each with the file and line
+you found it in. Never ask me an open question you could have answered by reading
+my code first.
+
+---
+
+## Step 1 — Scan, then STOP and ask
+
+Read the repo. Work out:
+
+- Where the model spend happens. Report the CLIENTS, not an inventory — "N call
+  sites, all built in <path>" is the useful answer, not a table of every call.
+- Every durable id in scope there — ids that mean something to my business, not
+  framework request ids.
+- Every place a business fact becomes TRUE: a status flip, an ORM save, a payment,
+  CRM or calendar call, a webhook handler, a job dispatch.
+
+Then come back with a RECOMMENDATION I can accept in one word, and WAIT:
+
+    You spend on models in N places, all through <the M clients, with paths>.
+
+    I'd bill this per <thing> (id `<idName>`, <path>:<line>) and track
+    "<outcome>" (becomes true at <path>:<line>) — because <one line>.
+    Reply "go" and I will write exactly that.
+
+    If I picked wrong, the next best units are:
+      1. <thing> - id `<idName>` (<path>:<line>)
+    and the other outcomes worth money are:
+      1. <outcome> - becomes true at <path>:<line>
+
+    <anything from step 4 that changes the pick>
+
+**One recommendation, then at most three other units and four other outcomes**,
+best first. If the repo has more, finish with "there are N others — ask if you
+want the full list." Twenty options is the same as no answer: I cannot pick, so
+I stall and the integration never happens. Deciding what is most likely right is
+your job, not mine — you have read the code and I have not.
+
+Two things to get right in that list. The id I want a cost per is often NOT the id
+at the call site — a form, a customer, a job opening each span many sessions, so
+name the durable thing even where the code only has the session in hand. And say
+which outcomes can bind to work deterministically versus which will only ever be a
+guess, because that changes what I am allowed to trust.
+
+## Step 2 — Propose the exact edits, then STOP again
+
+Once I have answered, come back with the precise change list and WAIT:
+
+    Capture - <path>:<line>: point the client's base URL at the gateway and add the
+    headers. <one line on why this file>.
+
+    Outcome "<name>" - <path>:<line>: add the POST here, because that is the line
+    where <the fact> becomes true.
+
+    Things I need to flag: <whichever of step 4 actually apply>.
+
+Do not write a file until I say yes to this list.
+
+## Step 3 — Only now, write it
+
+Create a new branch first. Do not commit — I want to read the diff. If my repo has
+a pre-commit gate, do not bypass it; tell me if it fails.
+
+**Capture.** Point my LLM client at the gateway and add three headers. My provider
+key keeps working exactly as it does now — it passes through untouched.
+
+Make the whole thing **inert until the key is configured**. With no valuemaxx key
+set, every URL and header must be byte-for-byte what it is today and no outcome may
+be posted. That way the diff is safe to merge before I am ready to turn it on, and a
+mistake in it cannot take my app down on a Friday. Put the key wherever this repo
+already keeps secrets — never in a tracked file, and never inline in source.
+
+    base URL:  <GATEWAY>/openai/v1
+               (also /anthropic, /gemini, /deepseek, /openrouter)
+
+    x-vmx-key:     <KEY>
+    x-vmx-run-id:  <my durable id for the unit of work - NOT a fresh uuid>
+    x-vmx-agent:   <which agent this is>
+
+Gemini is the one provider that puts its API key in the query string rather than a
+header, so on that route the key transits the gateway in the URL. The gateway
+forwards it untouched and redacts it out of its own access logs, so proxying Google
+traffic does not put my provider key into anyone's log storage. You do not need to
+route Gemini around the gateway to keep it safe.
+
+Two optional headers worth setting now:
+
+    x-vmx-call-site:      <a stable name for this prompt/agent>
+    x-vmx-entity-<name>:  <a durable id the unit is ABOUT>
+
+The entity headers are how I later ask "what does one <form / customer / job>
+cost", across many sessions. If step 1 turned up a durable thing above the session,
+send it — it costs nothing now and cannot be backfilled.
+
+**Outcomes.** At the line I confirmed:
+
+    POST <GATEWAY>/v1/outcome
+    x-vmx-key: <KEY>
+    { "name": "<outcome>", "run_id": <the same durable id>,
+      "identifier": <a stable event id>, "entity": { "<name>": <id> } }
+
+Wrap it: recording an outcome must never break a working feature. Give it a timeout
+and swallow its failure. Make `identifier` stable per unit, so a retry cannot count
+the same outcome twice and inflate the denominator every number divides by.
+
+## Step 4 — Flag these in step 2, not later
+
+Each silently produces wrong numbers when missed:
+
+- **I stream from OpenAI.** Set `stream_options={"include_usage": true}` on those
+  calls, and tell me rather than doing it silently — it changes the request.
+- **The same work is known by different ids at different stages** (an anonymous
+  session that becomes a known lead). I need `POST <GATEWAY>/v1/alias`.
+- **An outcome can land more than 35 days after the work.** Omit `occurred_at`.
+- **A provider here cannot be proxied.** Either it signs its own requests (Bedrock,
+  Vertex) or it is a platform binding with no URL at all (Workers AI `env.AI.run`,
+  a stdio subprocess). Tell me what fraction of my spend that is — if most of it
+  cannot be reached, I want to know that before you write anything, not after.
+- **Something already sits in front of my models** (an AI gateway, LiteLLM, an
+  egress proxy). Only one thing can own the base URL, and I need to choose which.
+  Check whether it also INJECTS the provider key: if my app sends no key of its
+  own, repointing it does not degrade the setup, it 401s outright.
+- **Routing my inference through the gateway makes it a hard dependency.** Say that
+  out loud rather than letting me find out in an incident, and OFFER me the fallback
+  rather than building it unasked — tell me roughly what it costs in code and let me
+  choose. If I say yes: re-issue against the provider's real base URL with the vmx
+  headers stripped, so I lose the measurement and not the work. Retry only on a
+  CONNECTION failure, never on a gateway 5xx — a 5xx means the request may already
+  have reached the provider, so re-sending it bills me twice for one completion.
+- **Machine-generated events land in the same table as human ones** — synthetic
+  users, personas, replay traffic, seeded demo rows. If an outcome counts those,
+  it counts a model reacting to a model as if it were a customer, and every ratio
+  built on it flatters me. Tell me the column that separates them, or that there
+  is not one.
+
+## Step 5 — Show me the diff
+
+On the branch, uncommitted. Tell me what changed, why, and what you did NOT do. Do
+not change how my app behaves, do not echo any secrets, and never label a fuzzy
+match as high-confidence.
+
+Be as careful with the verification claim as with the code. Do not tell me a suite
+passed unless you read that run to the end — a run you started and never looked at
+is not evidence. Run one suite at a time: stacking full-suite runs against the same
+working tree corrupts the results AND makes my machine unusable while you work. If
+a test fails, check whether it fails on the untouched branch too before blaming
+your diff. If you abandoned a run, say so and call it unverified rather than
+letting it round up to a pass.
+```
 
 ---
 
