@@ -137,8 +137,22 @@ be posted. That way the diff is safe to merge before I am ready to turn it on, a
 mistake in it cannot take my app down on a Friday. Put the key wherever this repo
 already keeps secrets — never in a tracked file, and never inline in source.
 
-    base URL:  ${gateway}/openai/v1
-               (also /anthropic, /gemini, /deepseek, /openrouter)
+The rule is: keep the provider's own path, put my route in front of its host. Do
+not guess this — a wrong prefix 404s on the first call. The five routes, with the
+exact base URL to use for each:
+
+    api.openai.com/v1                        ->  ${gateway}/openai/v1
+    api.deepseek.com/v1                      ->  ${gateway}/deepseek/v1
+    api.anthropic.com                        ->  ${gateway}/anthropic
+    generativelanguage.googleapis.com/v1beta ->  ${gateway}/gemini/v1beta
+    openrouter.ai/api/v1                     ->  ${gateway}/openrouter/v1
+
+Note OpenRouter: its host already ends in \`/api\`, so the route replaces that and
+the base URL is \`/openrouter/v1\`, NOT \`/openrouter/api/v1\`. Any provider not in
+this list has no route — leave it pointed where it is and tell me it is uncaptured
+rather than inventing a prefix for it.
+
+Headers on every proxied call:
 
     x-vmx-key:     ${key}
     x-vmx-run-id:  <my durable id for the unit of work - NOT a fresh uuid>
@@ -149,6 +163,12 @@ header, so on that route the key transits the gateway in the URL. The gateway
 forwards it untouched and redacts it out of its own access logs, so proxying Google
 traffic does not put my provider key into anyone's log storage. You do not need to
 route Gemini around the gateway to keep it safe.
+
+A call with no \`x-vmx-run-id\` is accepted, not rejected — the gateway mints one, so
+that spend is measured but unattributed. Send calls you cannot tie to a unit of work
+anyway: unattributed cost I can see beats cost I cannot, and beats cost falsely
+pinned to a unit it had nothing to do with. Do not route those paths around the
+gateway to be safe.
 
 Two optional headers worth setting now:
 
