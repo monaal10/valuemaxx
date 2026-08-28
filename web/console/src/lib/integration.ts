@@ -56,11 +56,21 @@ Everything you need is below — do not look for a valuemaxx package, SDK or con
 file in this repo. The integration is a base-URL swap plus headers, and one HTTP
 call where a business outcome becomes true.
 
+## 0. Work on a new branch
+
+Create one before you touch a file, and do not commit to it — I want to read the
+diff before anything lands.
+
 ## 1. Ask me first, before editing anything
 
-What is one "unit of work" here — the thing I want a cost *per*? And which durable
-id of mine identifies it? Nothing in the code answers this, and getting it wrong
-quietly distorts every number. Wait for my answer.
+Two questions, and wait for both answers:
+
+- What is one "unit of work" here — the thing I want a cost *per*? And which
+  durable id of mine identifies it? Nothing in the code answers this, and getting
+  it wrong quietly distorts every number.
+- Which business outcomes do I actually want to optimise for? Scan the repo first
+  and come back with the candidates you found and where each becomes true, so I am
+  choosing from real options rather than inventing a list.
 
 ## 2. Capture: swap the base URL
 
@@ -104,7 +114,8 @@ Each one silently produces wrong numbers if it is missed:
 - **My provider cannot be proxied** (Bedrock or Vertex, which are request-signed).
   Then say so — that path needs an in-process SDK instead, not this.
 
-## 5. Give me one reviewable diff
+## 5. Show me the diff
 
-Do not commit. Show me what changed and why.`;
+On the branch, uncommitted. Tell me what changed and why. If my repo has a
+pre-commit gate, do not bypass it — tell me instead.`;
 }
