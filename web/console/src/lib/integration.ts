@@ -75,25 +75,33 @@ my code first.
 
 Read the repo. Work out:
 
-- Every place an LLM is called, and which agent or workflow each belongs to.
+- Where the model spend happens. Report the CLIENTS, not an inventory — "N call
+  sites, all built in <path>" is the useful answer, not a table of every call.
 - Every durable id in scope there — ids that mean something to my business, not
   framework request ids.
 - Every place a business fact becomes TRUE: a status flip, an ORM save, a payment,
   CRM or calendar call, a webhook handler, a job dispatch.
 
-Then come back with something shaped like this and WAIT:
+Then come back with a RECOMMENDATION I can accept in one word, and WAIT:
 
-    I found N places you spend on models: <list with paths>.
+    You spend on models in N places, all through <the M clients, with paths>.
 
-    What do you want a cost PER? Candidates:
-      1. <thing> - id \`<idName>\` (<path>:<line>), used in <n> places
-      2. <thing> - id \`<idName>\` (<path>:<line>)
+    I'd bill this per <thing> (id \`<idName>\`, <path>:<line>) and track
+    "<outcome>" (becomes true at <path>:<line>) — because <one line>.
+    Reply "go" and I will write exactly that.
 
-    Which of these are outcomes worth money to you?
+    If I picked wrong, the next best units are:
+      1. <thing> - id \`<idName>\` (<path>:<line>)
+    and the other outcomes worth money are:
       1. <outcome> - becomes true at <path>:<line>
-      2. <outcome> - becomes true at <path>:<line>
 
-    Pick one unit and any number of outcomes, or tell me I have missed the real one.
+    <anything from step 4 that changes the pick>
+
+**One recommendation, then at most three other units and four other outcomes**,
+best first. If the repo has more, finish with "there are N others — ask if you
+want the full list." Twenty options is the same as no answer: I cannot pick, so
+I stall and the integration never happens. Deciding what is most likely right is
+your job, not mine — you have read the code and I have not.
 
 Two things to get right in that list. The id I want a cost per is often NOT the id
 at the call site — a form, a customer, a job opening each span many sessions, so
@@ -159,11 +167,25 @@ Each silently produces wrong numbers when missed:
 - **The same work is known by different ids at different stages** (an anonymous
   session that becomes a known lead). I need \`POST ${gateway}/v1/alias\`.
 - **An outcome can land more than 35 days after the work.** Omit \`occurred_at\`.
-- **A provider here cannot be proxied** (Bedrock, Vertex — they sign requests).
-  Say so; that one needs an in-process SDK instead.
+- **A provider here cannot be proxied.** Either it signs its own requests (Bedrock,
+  Vertex) or it is a platform binding with no URL at all (Workers AI \`env.AI.run\`,
+  a stdio subprocess). Tell me what fraction of my spend that is — if most of it
+  cannot be reached, I want to know that before you write anything, not after.
 - **Something already sits in front of my models** (an AI gateway, LiteLLM, an
-  egress proxy). Say so before changing anything — only one thing can own the base
-  URL, and I need to choose which.
+  egress proxy). Only one thing can own the base URL, and I need to choose which.
+  Check whether it also INJECTS the provider key: if my app sends no key of its
+  own, repointing it does not degrade the setup, it 401s outright.
+- **Routing my inference through the gateway makes it a hard dependency.** Say
+  that out loud rather than letting me discover it in an incident, and wire the
+  fallback: if the gateway is unreachable or fails to connect, send the call to
+  the provider's real base URL and lose the measurement, not the work. A gap in a
+  chart is an inconvenience; a failed run is an outage. Never let this integration
+  sit on the critical path without a way past it.
+- **Machine-generated events land in the same table as human ones** — synthetic
+  users, personas, replay traffic, seeded demo rows. If an outcome counts those,
+  it counts a model reacting to a model as if it were a customer, and every ratio
+  built on it flatters me. Tell me the column that separates them, or that there
+  is not one.
 
 ## Step 5 — Show me the diff
 

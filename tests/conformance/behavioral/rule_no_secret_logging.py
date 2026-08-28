@@ -112,7 +112,44 @@ def _foundation_subject() -> object:
         root.setLevel(previous_level)
     # ONBOARDING side: scan→propose→diff over a sentinel-planted fixture; the produced
     # artifacts are appended to the sink dump and must never carry the sentinel.
-    return handler.dump + _onboarding_sink_dump()
+    return handler.dump + _onboarding_sink_dump() + _gateway_access_log_dump()
+
+
+def _gateway_access_log_dump() -> list[str]:
+    """Run the gateway's access-log path with the sentinel as a query-string key.
+
+    Most providers take the API key in a header, which never reaches an access log.
+    Gemini takes ``?key=<secret>`` in the URL, and uvicorn writes the full request
+    line to stdout by default — so before redaction existed, proxying a single
+    Google call wrote a customer's provider credential into our own logs.
+
+    This exercises the real filter through the real installer, so deleting the
+    install call fails the rule rather than only failing a grep.
+    """
+    from valuemaxx.gateway.__main__ import install_access_log_redaction
+
+    access = logging.getLogger("uvicorn.access")
+    handler = _CapturingHandler()
+    previous_filters = list(access.filters)
+    previous_level = access.level
+    access.filters = []
+    access.addHandler(handler)
+    access.setLevel(logging.INFO)
+    try:
+        install_access_log_redaction()
+        access.info(
+            '%s - "%s %s HTTP/%s" %d',
+            "1.2.3.4:5678",
+            "POST",
+            f"/gemini/v1beta/models/gemini-3.5-flash:generateContent?key={SENTINEL}",
+            "1.1",
+            200,
+        )
+    finally:
+        access.removeHandler(handler)
+        access.filters = previous_filters
+        access.setLevel(previous_level)
+    return handler.dump
 
 
 def _onboarding_sink_dump() -> list[str]:
