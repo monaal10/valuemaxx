@@ -109,6 +109,37 @@ was asked. The executor's ``handled_filters()`` is held equal to this set by a
 parity test, so widening one without the other fails loudly."""
 ALLOWED_DIMENSIONS: Final[frozenset[str]] = frozenset({dimension.value for dimension in Dimension})
 
+ENTITY_PREFIX: Final = "entity:"
+"""Grouping by one of the CUSTOMER's own durable ids — ``entity:form_id``.
+
+The fixed dimensions are ours and can be an enum. Entity names are the customer's
+vocabulary — a form, a lead, an order — so they cannot be, and pretending otherwise
+would mean shipping a release every time someone tracked something new.
+
+The closed allowlist survives where it does the work. The ``entity:`` prefix is a
+membership check exactly like the other dimensions, and the name after it must be a
+plain lowercase token, so nothing a caller writes reaches a query as anything but a
+value compared against stored data.
+"""
+
+_ENTITY_NAME = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
+
+
+def entity_dimension_name(token: str) -> str | None:
+    """The entity name in ``entity:<name>``, or ``None`` if this is not one."""
+    if not token.startswith(ENTITY_PREFIX):
+        return None
+    name = token[len(ENTITY_PREFIX) :]
+    return name if _ENTITY_NAME.match(name) else None
+
+
+def is_allowed_dimension(token: str) -> bool:
+    """True for a fixed dimension, or a well-formed entity dimension."""
+    if token in ALLOWED_DIMENSIONS:
+        return True
+    return token.startswith(ENTITY_PREFIX) and entity_dimension_name(token) is not None
+
+
 # A cost-over-outcomes ratio (``total_cost_usd`` numerator) is the headline
 # cost-per-outcome metric; it must use the billing-grade denominator so advisory
 # (candidate/likely) and retracted outcomes never inflate it (§3.1 H8).
@@ -194,10 +225,11 @@ def _validate_filters(filters: Mapping[str, str]) -> None:
 def _validate_group_by(group_by: tuple[str, ...]) -> None:
     for dimension in group_by:
         _reject_free_text(dimension, where="group_by dimension")
-        if dimension not in ALLOWED_DIMENSIONS:
+        if not is_allowed_dimension(dimension):
             raise MetricGrammarError(
                 f"group_by dimension {dimension!r} is not allowed; "
-                f"choose one of {sorted(ALLOWED_DIMENSIONS)}"
+                f"choose one of {sorted(ALLOWED_DIMENSIONS)}, or "
+                f"{ENTITY_PREFIX}<name> for one of your own entity keys"
             )
 
 
@@ -224,8 +256,11 @@ __all__ = [
     "ALLOWED_DIMENSIONS",
     "ALLOWED_FILTER_FIELDS",
     "DENOMINATOR_TOKENS",
+    "ENTITY_PREFIX",
     "NUMERATOR_TOKENS",
     "Dimension",
     "Measure",
+    "entity_dimension_name",
+    "is_allowed_dimension",
     "validate_definition",
 ]

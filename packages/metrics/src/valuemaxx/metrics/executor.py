@@ -33,7 +33,11 @@ from typing import TYPE_CHECKING
 
 from valuemaxx.core import BindingTier, RollupConfidence, SignalClass
 from valuemaxx.core.alias import EntityAlias, resolve_aliases
-from valuemaxx.metrics.grammar import Dimension, Measure
+from valuemaxx.metrics.grammar import (
+    Dimension,
+    Measure,
+    entity_dimension_name,
+)
 from valuemaxx.metrics.propagation import (
     denominator_outcomes,
     is_billing_grade,
@@ -89,7 +93,8 @@ restricting it further would drop an outcome whose run predates the window inste
 of placing it as honestly as we can.
 """
 
-_UNASSIGNED_CALL_SITE = "unassigned"
+_UNASSIGNED = "unassigned"
+_UNASSIGNED_CALL_SITE = _UNASSIGNED
 """The bucket for spend that names no call site — visible, never dropped."""
 
 _TIME_DIMENSIONS: frozenset[Dimension] = frozenset({Dimension.DAY, Dimension.WEEK, Dimension.MONTH})
@@ -190,6 +195,7 @@ def _cost_group_key(
     group_by: tuple[str, ...],
     agent_by_run: Mapping[RunId, str],
     tenant_value: str,
+    entity_by_run: Mapping[RunId, Mapping[str, str]] = MappingProxyType({}),
 ) -> tuple[tuple[str, str], ...]:
     """The group key for a cost event over the plan's cost-keyed dimensions.
 
@@ -219,6 +225,15 @@ def _cost_group_key(
             parts.append((dimension, tenant_value))
         elif dimension in _TIME_DIMENSIONS:
             parts.append((dimension, _bucket_label(Dimension(dimension), event.occurred_at)))
+        else:
+            name = entity_dimension_name(dimension)
+            if name is not None:
+                # Same call as an unnamed call site: work that never carried this
+                # entity is exactly what a per-entity view is missing, so it is
+                # bucketed and visible rather than dropped.
+                parts.append(
+                    (dimension, entity_by_run.get(event.run_id, {}).get(name, _UNASSIGNED))
+                )
     return tuple(parts)
 
 
@@ -300,12 +315,13 @@ class MetricExecutor:
         # denominator counting all of them.
         outcomes = [o for o in outcomes if _outcome_matches_filters(o, plan.filters)]
         agent_by_run = self._resolve_agents(tenant_id, plan, events)
+        entity_by_run = self._resolve_entities(tenant_id, plan, events)
         tenant_value = str(tenant_id)
         # Derived from the events already in hand — no extra reads — so an outcome
         # can be bucketed by the time of the run that earned it.
         run_starts = _run_buckets(events)
         group_keys = self._group_keys(
-            plan, events, outcomes, agent_by_run, tenant_value, run_starts
+            plan, events, outcomes, agent_by_run, tenant_value, run_starts, entity_by_run
         )
 
         share_by_run = _attribution_shares(plan, outcomes, self._run_repo, tenant_id, aliases)
@@ -326,6 +342,7 @@ class MetricExecutor:
                 share_by_run,
                 overlapping,
                 run_starts,
+                entity_by_run,
             )
             if cell.retracted_excluded_count > 0:
                 requires_reemit = True
@@ -361,6 +378,26 @@ class MetricExecutor:
             )
         return resolved
 
+    def _resolve_entities(
+        self, tenant_id: TenantId, plan: QueryPlan, events: Sequence[CostEvent]
+    ) -> dict[RunId, Mapping[str, str]]:
+        """Each run's entity keys, for grouping by one of the customer's own ids.
+
+        Only fetched when an ``entity:`` dimension is grouped on, the same way agent
+        names are — the common metric needs no run join at all, and paying for one
+        on every query to support a dimension nobody asked for would be a tax on the
+        fast path.
+        """
+        if not any(entity_dimension_name(d) is not None for d in plan.group_by):
+            return {}
+        if self._run_repo is None:
+            return {}
+        resolved: dict[RunId, Mapping[str, str]] = {}
+        for run_id in {event.run_id for event in events}:
+            run = self._run_repo.get(tenant_id, run_id)
+            resolved[run_id] = dict(run.entity_keys) if run is not None else {}
+        return resolved
+
     def _group_keys(
         self,
         plan: QueryPlan,
@@ -369,6 +406,7 @@ class MetricExecutor:
         agent_by_run: Mapping[RunId, str],
         tenant_value: str,
         run_starts: Mapping[RunId, datetime],
+        entity_by_run: Mapping[RunId, Mapping[str, str]],
     ) -> list[tuple[tuple[str, str], ...]]:
         """The ordered, de-duplicated set of group keys present (empty key if ungrouped)."""
         if not plan.group_by:
@@ -376,7 +414,7 @@ class MetricExecutor:
         keys: list[tuple[tuple[str, str], ...]] = []
         seen: set[tuple[tuple[str, str], ...]] = set()
         for event in events:
-            key = _cost_group_key(event, plan.group_by, agent_by_run, tenant_value)
+            key = _cost_group_key(event, plan.group_by, agent_by_run, tenant_value, entity_by_run)
             if key and key not in seen:
                 seen.add(key)
                 keys.append(key)
@@ -400,11 +438,14 @@ class MetricExecutor:
         share_by_run: Mapping[RunId, Decimal],
         overlapping: Mapping[RunId, int],
         run_starts: Mapping[RunId, datetime],
+        entity_by_run: Mapping[RunId, Mapping[str, str]],
     ) -> MetricCell:
         cell_events = [
             e
             for e in events
-            if _matches_key(_cost_group_key(e, plan.group_by, agent_by_run, tenant_value), key)
+            if _matches_key(
+                _cost_group_key(e, plan.group_by, agent_by_run, tenant_value, entity_by_run), key
+            )
         ]
         cell_outcomes = [
             o

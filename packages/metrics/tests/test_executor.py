@@ -1671,3 +1671,97 @@ def test_a_partial_recovery_that_did_recover_usage_still_counts() -> None:
     result = executor.run(_TENANT, compile_plan_cost_per_outcome(), _WINDOW, produced)
 
     assert result.cells[0].value == Decimal("6.00")
+
+
+# ---- grouping by a customer's own entity ---------------------------------------------
+#
+# "What does one form cost?" is the first question a real customer asked, and it
+# could not be answered. The gateway already carries `x-vmx-entity-form_id` onto
+# every span and the Run stores it — but there was no dimension to group by, so
+# the data went in and nothing could read it back out.
+#
+# Entity names are the CUSTOMER's vocabulary, so this cannot be an enum. The
+# closed allowlist is preserved where it matters: the `entity:` prefix is a
+# membership check, and the name after it is charset-validated, so nothing
+# user-supplied reaches a query as anything but a compared value.
+
+
+def _plan_by_entity(name: str = "entity:form_id"):  # noqa: ANN202 — QueryPlan, inferred
+    from valuemaxx.core import MetricDefinition
+
+    return compile_plan(
+        MetricDefinition(
+            name="cost_per_form",
+            numerator="total_cost_usd",
+            denominator="verified_outcome_count",
+            filters={},
+            group_by=(name,),
+        )
+    )
+
+
+def test_cost_splits_by_the_customers_own_entity() -> None:
+    executor, costs, _outcomes, runs = _executor()
+    runs.upsert(
+        _TENANT,
+        _run("run-a", agent_name=None).model_copy(
+            update={"entity_keys": frozenset({("form_id", "fdef_alpha")})}
+        ),
+    )
+    runs.upsert(
+        _TENANT,
+        _run("run-b", agent_name=None).model_copy(
+            update={"entity_keys": frozenset({("form_id", "fdef_beta")})}
+        ),
+    )
+    costs.upsert(_TENANT, _cost("run-a", usd="6.00"))
+    costs.upsert(_TENANT, _cost("run-b", usd="2.00"))
+    produced = [
+        _confirmed_outcome("run-a", when=_MONDAY),
+        _confirmed_outcome("run-b", when=_MONDAY),
+    ]
+
+    result = executor.run(_TENANT, _plan_by_entity(), _WINDOW, produced)
+
+    by_form = {dict(c.group_key)["entity:form_id"]: c for c in result.cells}
+    assert by_form["fdef_alpha"].value == Decimal("6.00")
+    assert by_form["fdef_beta"].value == Decimal("2.00")
+
+
+def test_spend_carrying_no_such_entity_is_surfaced_not_dropped() -> None:
+    """Same call as `call_site_id`: work that never named a form is exactly what a
+    per-form view is missing, so hiding it would make the page look complete."""
+    executor, costs, _outcomes, runs = _executor()
+    runs.upsert(
+        _TENANT,
+        _run("run-a", agent_name=None).model_copy(
+            update={"entity_keys": frozenset({("form_id", "fdef_alpha")})}
+        ),
+    )
+    costs.upsert(_TENANT, _cost("run-a", usd="6.00"))
+    costs.upsert(_TENANT, _cost("run-b", usd="2.00"))
+
+    result = executor.run(_TENANT, _plan_by_entity(), _WINDOW, ())
+
+    by_form = {dict(c.group_key)["entity:form_id"] for c in result.cells}
+    assert by_form == {"fdef_alpha", "unassigned"}
+
+
+def test_an_entity_name_that_is_not_a_plain_token_is_refused() -> None:
+    """The value space is customer data; the NAME space is not. Anything outside a
+    plain token would be a caller shaping the query rather than filtering it."""
+    import pytest
+    from valuemaxx.metrics.errors import MetricGrammarError
+
+    for bad in ("entity:", "entity:Form Id", "entity:form-id;drop", "entity:" + "x" * 64):
+        with pytest.raises(MetricGrammarError):
+            _plan_by_entity(bad)
+
+
+def test_a_fixed_dimension_is_unaffected() -> None:
+    executor, costs, _outcomes, _runs = _executor()
+    costs.upsert(_TENANT, _cost("run-a", usd="6.00", model="opus"))
+
+    result = executor.run(_TENANT, compile_plan_cost_per_outcome([Dimension.MODEL]), _WINDOW, ())
+
+    assert dict(result.cells[0].group_key)["model"] == "opus"
