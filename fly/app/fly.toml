@@ -18,7 +18,15 @@ primary_region = "iad"   # keep this next to the Neon project's region
   release_command = "python -m valuemaxx.server.migrate"
 
 [env]
-  VALUEMAXX_HOST = "0.0.0.0"
+  # `::`, not `0.0.0.0`. Fly's `.internal` private network is IPv6-ONLY, and
+  # `0.0.0.0` binds IPv4 only — so the gateway's telemetry POSTs to
+  # `valuemaxx-app.internal:8080` were refused at the TCP level while the public
+  # edge path kept working, because the Fly proxy reaches the machine over IPv4.
+  # Every span and every outcome was silently dropped and nothing alerted: the
+  # gateway swallows telemetry transport errors by design, and its health check
+  # deliberately does not depend on the backend. `bindv6only` is 0 on these
+  # machines, so `::` is dual-stack and the edge path is unaffected.
+  VALUEMAXX_HOST = "::"
   VALUEMAXX_PORT = "8080"
   VALUEMAXX_CONSOLE_DIST = "/home/valuemaxx/console"
   # The release_command above owns migrations; a booting machine must not re-run them.
