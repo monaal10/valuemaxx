@@ -44,7 +44,7 @@ primary_region = "iad"   # keep this next to the Neon project's region
   interval = "30s"
   method = "GET"
   timeout = "5s"
-  path = "/capture_healthcheck"
+  path = "/healthz"
 
 [[vm]]
   size = "shared-cpu-1x"

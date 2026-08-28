@@ -37,6 +37,13 @@ class _NoSessions:
         return None
 
 
+async def _healthz() -> dict[str, str]:
+    """Is this process up. Deliberately touches nothing else — not the database,
+    not the identity provider. A liveness check that fails on a dependency outage
+    turns someone else's problem into an outage of our own."""
+    return {"status": "ok"}
+
+
 def build_app(
     registry: Registry,
     *,
@@ -81,6 +88,11 @@ def build_app(
         directory=directory,
     )
     jobs = JobStore()
+    # Liveness, before anything else claims a path. A platform health check is a
+    # GET with no credential; every capability route is POST-only, so pointing a
+    # check at one 405s forever and the machine is held out of rotation while
+    # serving perfectly well.
+    app.add_api_route("/healthz", _healthz, methods=["GET"], include_in_schema=False)
     mount_capabilities(
         app,
         registry,

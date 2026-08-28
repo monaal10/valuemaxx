@@ -1,7 +1,7 @@
 # The marketing site. Static assets on Fly's edge; cheap enough to run in more
 # than one region if it ever matters.
 
-app = "valuemaxx-web"
+app = "valuemaxx-landing"
 primary_region = "iad"
 
 [build]
