@@ -63,12 +63,22 @@ export function costPerOutcome(): Promise<MetricResult> {
   });
 }
 
-/** Outcomes over attempts — the denominator behind "work with no bound outcome". */
+/** Outcomes RECORDED over outcomes that bound billing-grade.
+ *
+ * This used to divide the outcome count by the ATTEMPT count, which are
+ * different units: one is model calls, the other is units of work. A workload
+ * making two calls per session read as "50% unattributed" however perfectly
+ * every session bound — the number was a function of chattiness, not of
+ * attribution. Found by pointing a real application at it.
+ *
+ * Recorded-versus-bound is the comparison that answers the question: an outcome
+ * we were told about that could not be tied to its work at billing grade is
+ * exactly what the review queue holds. */
 export function outcomeVolume(): Promise<MetricResult> {
   return capability<MetricResult>("run_metric", {
     name: "outcome_volume",
     numerator: "outcome_count",
-    denominator: "attempt_count",
+    denominator: "verified_outcome_count",
     filters: {},
     group_by: ["outcome_name"],
   });

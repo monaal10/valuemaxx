@@ -46,7 +46,11 @@ class _Upstream:
         chunks: tuple[bytes, ...] = (b'{"usage":{"prompt_tokens":10,"completion_tokens":4}}',),
         content_type: str = "application/json",
         raises: bool = False,
+        content_encoding: str | None = "gzip",
     ) -> None:
+        # Real providers compress: the client we forward through advertises gzip
+        # even after we strip the caller's own accept-encoding.
+        self.content_encoding = content_encoding
         self.status = status
         self.chunks = chunks
         self.content_type = content_type
@@ -70,7 +74,10 @@ class _Upstream:
             for chunk in self.chunks:
                 yield chunk
 
-        return self.status, {"content-type": self.content_type}, stream()
+        headers = {"content-type": self.content_type}
+        if self.content_encoding is not None:
+            headers["content-encoding"] = self.content_encoding
+        return self.status, headers, stream()
 
 
 class _Reports:
@@ -538,3 +545,37 @@ def test_a_bug_in_our_own_logic_costs_the_span_and_not_the_request(
     assert up.calls == 1
     # The provider still saw the host's request, unchanged.
     assert up.seen_body == b'{"model":"gpt-5.5"}'
+
+
+# ---- compression ------------------------------------------------------------------
+#
+# The gateway strips `accept-encoding` on the way UP so it can read the body to
+# count tokens. But the HTTP client it forwards through adds its own, so the
+# provider compresses anyway — and the client transparently DECODES what it
+# yields. Copying the upstream `content-encoding` header onto that already-decoded
+# body tells the caller to gunzip plain JSON.
+#
+# Every real SDK accepts gzip, so every real call failed:
+#
+#     Decompression error: ZlibError
+#     AI_APICallError: Failed to process successful response
+#
+# Not one synthetic test caught it, because the fake providers in this file never
+# compressed anything. It took pointing a real application at the gateway.
+
+
+def test_a_content_encoding_header_is_not_forwarded() -> None:
+    """The body we yield is already decoded, so announcing an encoding on it is a
+    promise the bytes do not keep."""
+    up = _Upstream(chunks=(b'{"ok":true}',))
+    up.content_type = "application/json"
+    response = _client(up, _Reports()).post("/openai/v1/chat", content=b"{}")
+
+    assert "content-encoding" not in {k.lower() for k in response.headers}
+
+
+def test_the_body_still_arrives_intact() -> None:
+    up = _Upstream(chunks=(b'{"ok":', b"true}"))
+    response = _client(up, _Reports()).post("/openai/v1/chat", content=b"{}")
+
+    assert response.content == b'{"ok":true}'

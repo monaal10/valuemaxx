@@ -86,12 +86,13 @@ export function Outcomes(props: {
 
   const rows = cpo?.cells ?? [];
   const uncosted = rows.reduce((n, c) => n + Number(c.uncosted_excluded_count ?? 0), 0);
-  const attempts = (volume?.cells ?? []).reduce(
-    (n, c) => n + Number(c.denominator_value ?? 0),
-    0,
-  );
+  // Outcomes we were TOLD about, versus those that tied to their work at billing
+  // grade. Both are counts of the same thing, which the previous version was not:
+  // it divided outcomes by ATTEMPTS, so a workload making two model calls per unit
+  // read 50% unattributed however perfectly it bound.
+  const recorded = (volume?.cells ?? []).reduce((n, c) => n + Number(c.numerator_value ?? 0), 0);
   const bound = rows.reduce((n, c) => n + Number(c.denominator_value ?? 0), 0);
-  const unbound = attempts > 0 ? Math.round(((attempts - bound) / attempts) * 100) : null;
+  const unbound = recorded > 0 ? Math.round(((recorded - bound) / recorded) * 100) : null;
 
   return (
     <Shell
@@ -159,9 +160,9 @@ export function Outcomes(props: {
                 <div className="tile panel">
                   <span
                     className="lab tip"
-                    data-tip="A share of attempts, never dollars — every cost measure narrows to attributed runs, so a dollar figure here would be invented."
+                    data-tip="Outcomes you reported that could not be tied to their work at billing grade — they sit in Attribution and are out of every denominator. A share of outcomes, never dollars: every cost measure narrows to attributed runs, so a dollar figure here would be invented."
                   >
-                    Work with no bound outcome
+                    Outcomes not bound
                   </span>
                   <span className="tile-figure m num warn">
                     {unbound === null ? "—" : `${unbound}%`}

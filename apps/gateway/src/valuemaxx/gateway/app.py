@@ -96,7 +96,21 @@ ROUTES: tuple[ProviderRoute, ...] = (
 # Response headers we must not copy: they describe OUR framing of the body, and
 # Starlette recomputes them. Forwarding the upstream's would promise a length the
 # streamed response does not have.
-_STRIP_RESPONSE = frozenset({"content-length", "transfer-encoding", "connection"})
+_STRIP_RESPONSE = frozenset(
+    {
+        "content-length",
+        "transfer-encoding",
+        "connection",
+        # The body we yield is ALREADY DECODED. We strip `accept-encoding` on the
+        # way up so we can read the response to count tokens, but the HTTP client
+        # we forward through adds its own, so the provider compresses anyway and
+        # the client transparently decodes what it hands us. Forwarding the
+        # provider's `content-encoding` onto those plain bytes tells the caller to
+        # gunzip JSON, and every SDK that accepts compression — which is all of
+        # them — dies with a decompression error on a 200.
+        "content-encoding",
+    }
+)
 
 
 def build_gateway(
