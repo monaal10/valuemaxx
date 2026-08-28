@@ -72,6 +72,46 @@ fly certs add -a valuemaxx-app     api.valuemaxx.com
 fly certs add -a valuemaxx-gw      gw.valuemaxx.com
 ```
 
+## Social sign-in
+
+Providers are enabled in the **Neon console** (project → Auth → Providers), not in
+this repo — nothing here holds a client id or secret. Two separate things have to
+be true before anyone can sign in at all:
+
+1. **The origin must be trusted.** Add every origin the console is served from
+   (`https://valuemaxx-app.fly.dev`, later `https://app.valuemaxx.com`) to Neon
+   Auth's trusted origins. Until then EVERY method fails, email sign-up included —
+   the error is `INVALID_ORIGIN`, which reads like an OAuth problem and is not.
+2. **The provider must be enabled**, with credentials from an OAuth app you own.
+   A provider that is off returns `PROVIDER_NOT_SUPPORTED`.
+
+### Registering the GitHub OAuth app
+
+github.com/settings/developers → OAuth Apps → New OAuth App:
+
+| Field | Value |
+|---|---|
+| Homepage URL | `https://valuemaxx-app.fly.dev` |
+| Authorization callback URL | `<NEON_AUTH_BASE_URL>/callback/github` |
+
+`NEON_AUTH_BASE_URL` is the Neon Auth endpoint in `.env` — the callback belongs to
+**Neon's** Better Auth instance, not to us. That is why moving to
+`app.valuemaxx.com` needs no change here: a GitHub OAuth app allows exactly one
+callback URL, and ours never moves.
+
+Then generate a client secret (shown once) and paste the id and secret into the
+Neon console.
+
+To check what is actually wired, ask the deployed app rather than the dashboard:
+
+```bash
+curl -s -X POST https://valuemaxx-app.fly.dev/api/auth/sign-in/social \
+  -H 'content-type: application/json' -H 'Origin: https://valuemaxx-app.fly.dev' \
+  -d '{"provider":"github","callbackURL":"https://valuemaxx-app.fly.dev/"}'
+```
+
+A configured provider answers with `{"url": …, "redirect": true}`.
+
 ## After the domain is live
 
 Neon refuses any origin it does not trust, so sign-in fails until the console's
