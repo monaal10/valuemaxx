@@ -817,3 +817,28 @@ fieldset.field {
   border-color: var(--vmx-ink);
   color: var(--vmx-ink);
 }
+
+/* The concentration line — where a unit's money actually goes.
+ *
+ * Sits between the tiles and the cost table, and is a button because the whole
+ * point is that it names the one workload worth opening. A number nobody can act
+ * on does not deserve this much of the fold. */
+.concentration {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+  text-align: left;
+  padding: 14px 16px;
+  border-bottom: 0;
+}
+
+.concentration-figure {
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+
+.concentration-figure .num {
+  font-size: 26px;
+  color: var(--vmx-advisory);
+}

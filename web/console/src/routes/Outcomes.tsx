@@ -10,10 +10,12 @@
 
 import { useEffect, useState } from "react";
 import {
+  type CallSiteRow,
   type CaptureHealth,
   type MetricCell,
   type MetricResult,
   captureHealth,
+  costByCallSite,
   costPerOutcome,
   outcomeVolume,
 } from "../lib/api";
@@ -55,6 +57,29 @@ function groupName(cell: MetricCell): string {
   return cell.group_key.map(([, v]) => v).join(" / ") || "(all)";
 }
 
+/* Where a unit's money actually goes.
+ *
+ * The total alone is inert: nobody knows whether $0.04 a unit is good without a
+ * benchmark they do not have. A SHARE needs no benchmark — "89% of every unit is
+ * this one call" tells you what to open on your first login, which the headline
+ * never does.
+ *
+ * Computed from SPEND, never from the per-outcome `costEach` column. Each cell
+ * divides by the outcomes its own spend produced, so two cells can carry different
+ * denominators and their unit costs do not sum — a share taken from them reads
+ * plausible and is wrong. (Measured: 93% from unit costs against 89% from spend,
+ * on the same data.)
+ */
+function topCallSiteShare(
+  rows: readonly CallSiteRow[] | null,
+): { readonly callSiteId: string; readonly pct: number } | null {
+  if (rows === null || rows.length < 2) return null;
+  const total = rows.reduce((n, r) => n + Number(r.spend ?? 0), 0);
+  if (total <= 0) return null;
+  const top = rows.reduce((best, r) => (Number(r.spend ?? 0) > Number(best.spend ?? 0) ? r : best));
+  return { callSiteId: top.callSiteId, pct: Math.round((Number(top.spend ?? 0) / total) * 100) };
+}
+
 export function Outcomes(props: {
   readonly navigate: (to: string) => void;
   readonly onSignOut: () => void;
@@ -63,17 +88,24 @@ export function Outcomes(props: {
   const [cpo, setCpo] = useState<MetricResult | null>(null);
   const [volume, setVolume] = useState<MetricResult | null>(null);
   const [health, setHealth] = useState<CaptureHealth | null>(null);
+  const [callSites, setCallSites] = useState<readonly CallSiteRow[] | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       try {
-        const [a, b, h] = await Promise.all([costPerOutcome(), outcomeVolume(), captureHealth()]);
+        const [a, b, h, w] = await Promise.all([
+          costPerOutcome(),
+          outcomeVolume(),
+          captureHealth(),
+          costByCallSite(),
+        ]);
         if (!cancelled) {
           setCpo(a);
           setVolume(b);
           setHealth(h);
+          setCallSites(w);
         }
       } catch {
         if (!cancelled) setFailed(true);
@@ -93,6 +125,7 @@ export function Outcomes(props: {
   const recorded = (volume?.cells ?? []).reduce((n, c) => n + Number(c.numerator_value ?? 0), 0);
   const bound = rows.reduce((n, c) => n + Number(c.denominator_value ?? 0), 0);
   const unbound = recorded > 0 ? Math.round(((recorded - bound) / recorded) * 100) : null;
+  const concentration = topCallSiteShare(callSites);
 
   return (
     <Shell
@@ -169,6 +202,24 @@ export function Outcomes(props: {
                   </span>
                 </div>
               </div>
+
+              {concentration !== null && (
+                <button
+                  type="button"
+                  className="panel row-button concentration"
+                  onClick={() => navigate("/workloads")}
+                >
+                  <span className="lab">Where the money goes</span>
+                  <span className="concentration-figure">
+                    <span className="m num">{concentration.pct}%</span> of every unit is{" "}
+                    <code className="m">{concentration.callSiteId}</code>
+                  </span>
+                  <span className="empty-note">
+                    Share of captured spend, not of the unit costs below — those divide by
+                    different denominators and do not sum. Open it in Workloads.
+                  </span>
+                </button>
+              )}
 
               <section className="panel">
                 <div className="panel-head">

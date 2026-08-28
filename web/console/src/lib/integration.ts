@@ -196,8 +196,14 @@ Each silently produces wrong numbers when missed:
 
 - **I stream from OpenAI.** Set \`stream_options={"include_usage": true}\` on those
   calls, and tell me rather than doing it silently — it changes the request.
-- **The same work is known by different ids at different stages** (an anonymous
-  session that becomes a known lead). I need \`POST ${gateway}/v1/alias\`.
+- **Every call in one unit of work carries the same \`x-vmx-run-id\`.** If the code
+  mints a second id partway through — a workflow dispatched from a session, a job
+  that spans phases — thread the unit's id through rather than letting each stage
+  use whatever id its own context happens to carry. Two ids for one unit means the
+  expensive half of the work shows up as spend with no outcome against it.
+- **A unit known by an id you could NOT have had at capture time** (an anonymous
+  session that becomes a CRM lead days later) is a different problem — say so and
+  stop rather than inventing a join. Do not collapse those ids yourself.
 - **An outcome can land more than 35 days after the work.** Omit \`occurred_at\`.
 - **A provider here cannot be proxied.** Either it signs its own requests (Bedrock,
   Vertex) or it is a platform binding with no URL at all (Workers AI \`env.AI.run\`,
@@ -220,7 +226,19 @@ Each silently produces wrong numbers when missed:
   built on it flatters me. Tell me the column that separates them, or that there
   is not one.
 
-## Step 5 — Show me the diff
+## Step 5 — Check the numbers before you show me the diff
+
+Once one real unit has run end to end, read the rollup back and check two things
+before you tell me it works. Group cost by agent and by call site: **any row with
+spend and ZERO outcomes is a wrong run id until proven otherwise**, and so is a
+non-zero \`uncosted_excluded_count\`. Both mean the same thing from opposite sides —
+some of the money and the outcome it produced are not wearing the same id, and the
+headline number is understated in the direction that flatters me.
+
+A green proxy proves nothing here. The call succeeding and the cost landing on the
+right unit are separate facts, and only the second one is the product.
+
+## Step 6 — Show me the diff
 
 On the branch, uncommitted. Tell me what changed, why, and what you did NOT do. Do
 not change how my app behaves, do not echo any secrets, and never label a fuzzy
