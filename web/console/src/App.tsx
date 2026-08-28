@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   type Organization,
   type Session,
+  completeSocialSignIn,
   getSession,
   listOrganizations,
   setActiveOrganization,
@@ -35,6 +36,9 @@ export function App(): React.ReactElement {
 
   const refresh = useCallback(async (): Promise<Session | null> => {
     try {
+      // Redeem an OAuth return before asking who is signed in — until the verifier
+      // is exchanged there is no session to find, and the user bounces to sign-in.
+      await completeSocialSignIn();
       const next = await getSession();
       if (next === null) {
         setSession(null);

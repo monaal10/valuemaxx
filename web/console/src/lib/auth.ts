@@ -64,6 +64,40 @@ async function call<T>(path: string, body?: unknown, method = "POST"): Promise<T
 }
 
 /** The current session, or null when signed out. */
+/* Neon Auth's OAuth return.
+ *
+ * The provider round trip does NOT come back with a session cookie. It comes back
+ * to our callbackURL with a one-time verifier in the query string, and the session
+ * only exists once that verifier is presented to `get-session` on OUR origin — that
+ * request is what turns Neon's Set-Cookie into a first-party cookie here.
+ *
+ * Miss this and the flow looks like it worked: the provider says yes, the browser
+ * lands back on the console, and the user is anonymous, so they are shown sign-in
+ * again with no error anywhere to explain it. */
+export const SESSION_VERIFIER_PARAM = "neon_auth_session_verifier";
+
+export async function completeSocialSignIn(): Promise<void> {
+  const url = new URL(window.location.href);
+  const verifier = url.searchParams.get(SESSION_VERIFIER_PARAM);
+  if (verifier === null) return;
+
+  try {
+    await call(
+      `/get-session?${SESSION_VERIFIER_PARAM}=${encodeURIComponent(verifier)}`,
+      undefined,
+      "GET",
+    );
+  } catch {
+    // A spent or expired verifier just means no session; the app will show
+    // sign-in. Throwing here would replace that with a blank error screen.
+  } finally {
+    // The verifier is single-use. Leaving it in the URL means a refresh replays a
+    // spent token, which fails and reads to the user as a broken account.
+    url.searchParams.delete(SESSION_VERIFIER_PARAM);
+    window.history.replaceState({}, "", url.toString());
+  }
+}
+
 export async function getSession(): Promise<Session | null> {
   const raw = await call<{
     user?: AuthUser;

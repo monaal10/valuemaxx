@@ -151,3 +151,49 @@ def test_traversal_in_the_path_cannot_escape_the_auth_base(path: str) -> None:
     _app(up).post(f"/api/auth/{path}", json={})
 
     assert up.seen_url is None or up.seen_url.startswith(UPSTREAM)
+
+
+# ---- the OAuth return -----------------------------------------------------------------
+#
+# Neon Auth's social flow does NOT come back with a session cookie. It comes back to
+# the callback URL with a one-time verifier in the query string, and the session only
+# exists once that verifier is presented to `get-session` THROUGH this proxy, carrying
+# the session-challenge cookie the sign-in call set on our origin.
+#
+# Both halves have to survive the hop. Found live: the provider said yes, the browser
+# came back, and the user was shown sign-in again with no error anywhere.
+
+
+def test_the_oauth_verifier_reaches_the_upstream() -> None:
+    """Dropped here, the exchange cannot happen and sign-in silently fails."""
+    up = _FakeUpstream()
+    _app(up).get("/api/auth/get-session?neon_auth_session_verifier=tok-123")
+
+    assert up.seen_url == f"{UPSTREAM}/get-session?neon_auth_session_verifier=tok-123"
+
+
+def test_the_session_challenge_cookie_reaches_the_upstream() -> None:
+    """The upstream refuses the exchange without it: SESSION_CHALLENGE_COOKIE_NOT_FOUND."""
+    up = _FakeUpstream()
+    _app(up).get(
+        "/api/auth/get-session?neon_auth_session_verifier=tok-123",
+        headers={"cookie": "__Secure-neon-auth.session_challenge=chal-abc"},
+    )
+
+    assert "chal-abc" in up.seen_headers.get("cookie", "")
+
+
+def test_the_session_cookie_from_the_exchange_is_returned_first_party() -> None:
+    """The exchange's Set-Cookie is the whole point: it is what makes the Neon
+    session a cookie on OUR origin."""
+    up = _FakeUpstream(
+        set_cookies=(
+            "better-auth.session_token=live; Domain=ep-test.neonauth.example.com;"
+            " Path=/; HttpOnly; Secure; SameSite=Lax",
+        )
+    )
+    response = _app(up).get("/api/auth/get-session?neon_auth_session_verifier=tok-123")
+
+    cookies = [v for k, v in response.headers.raw if k.lower() == b"set-cookie"]
+    assert cookies, "the exchange returned no cookie, so no session is established"
+    assert b"Domain=" not in cookies[0]
