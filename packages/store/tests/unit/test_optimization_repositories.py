@@ -130,6 +130,9 @@ def _deployment(
         authorized_by="operator@example.com",
         authorized_at=_AT,
         kill_switch_active=killed,
+        stopped_by="operator@example.com" if killed else None,
+        stopped_at=_AT if killed else None,
+        stop_reason="conversion dropped" if killed else None,
     )
 
 

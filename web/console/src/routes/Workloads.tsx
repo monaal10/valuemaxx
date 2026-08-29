@@ -15,18 +15,21 @@ import { useCallback, useEffect, useState } from "react";
 import {
   type ActiveDeployment,
   type CallSiteRow,
+  type DeploymentHistory,
   type FrontierEntry,
   type OptimizationStatus,
   type Recommendation,
-  activateKillSwitch,
   activeDeployment,
   costByCallSite,
+  deploymentHistory,
   optimizationFrontier,
   optimizationStatus,
   recommendationFor,
   runOptimizationCheck,
+  stopDeployment,
 } from "../lib/api";
 import { Shell } from "../lib/Shell";
+import { getSession } from "../lib/auth";
 import { StartOptimizing } from "./StartOptimizing";
 
 const EVIDENCE_TIP: Record<string, string> = {
@@ -75,6 +78,11 @@ export function Workloads(props: {
   const [status, setStatus] = useState<OptimizationStatus | null>(null);
   const [frontier, setFrontier] = useState<readonly FrontierEntry[] | null>(null);
   const [deployment, setDeployment] = useState<ActiveDeployment | null>(null);
+  const [history, setHistory] = useState<DeploymentHistory | null>(null);
+  const [stopReason, setStopReason] = useState("");
+  // Stopping production traffic is attributed. Falling back to a literal keeps the
+  // button working when the session read fails rather than blocking an incident.
+  const [actor, setActor] = useState("unknown operator");
   const [failed, setFailed] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [stopped, setStopped] = useState(false);
@@ -102,18 +110,26 @@ export function Workloads(props: {
     };
   }, []);
 
+  useEffect(() => {
+    void getSession().then((session) => {
+      if (session !== null) setActor(session.user.email);
+    });
+  }, []);
+
   const load = useCallback(async (callSiteId: string) => {
     // Settled, not all-or-nothing: a workload with no policy yet still has a
     // frontier worth showing, and one failing call should not blank the page.
-    const [s, f, d] = await Promise.allSettled([
+    const [s, f, d, h] = await Promise.allSettled([
       optimizationStatus(callSiteId),
       optimizationFrontier(callSiteId),
       activeDeployment(callSiteId),
+      deploymentHistory(callSiteId),
     ]);
     const resolved = s.status === "fulfilled" ? s.value : null;
     setStatus(resolved);
     setFrontier(f.status === "fulfilled" ? f.value.entries : null);
     setDeployment(d.status === "fulfilled" ? d.value : null);
+    setHistory(h.status === "fulfilled" ? h.value : null);
 
     // A verdict only exists once there is an incumbent to have beaten.
     const incumbent = resolved?.policy?.incumbent_model;
@@ -147,11 +163,12 @@ export function Workloads(props: {
   );
 
   const stop = useCallback(
-    async (callSiteId: string) => {
+    async (callSiteId: string, actor: string, reason: string) => {
       setStopping(true);
       try {
-        const result = await activateKillSwitch(callSiteId);
-        setStopped(result.activated);
+        const result = await stopDeployment(callSiteId, actor, reason);
+        setStopped(result.on_baseline);
+        setStopReason("");
         await load(callSiteId);
       } finally {
         // No error banner on purpose: if this failed the operator needs to try
@@ -282,16 +299,55 @@ export function Workloads(props: {
             {deployment?.found === true && deployment.kill_switch_active !== true && (
               <div className="banner banner-warn stop-row">
                 <span>
-                  A configuration change is live on this call site&rsquo;s traffic.
+                  A configuration change is live on{" "}
+                  <strong>{deployment.ramp_percentage ?? 0}%</strong> of this call
+                  site&rsquo;s traffic.
                 </span>
+                {/* The reason is required. Stopping is rare, it happens during an
+                  * incident, and the person who has to explain it a week later is
+                  * usually not the person who pressed the button. */}
+                <input
+                  className="stop-reason"
+                  type="text"
+                  value={stopReason}
+                  placeholder="Why are you stopping this?"
+                  onChange={(e) => setStopReason(e.target.value)}
+                />
                 <button
                   className="btn"
                   type="button"
-                  disabled={stopping}
-                  onClick={() => void stop(selected)}
+                  disabled={stopping || stopReason.trim() === ""}
+                  onClick={() =>
+                    void stop(selected, actor, stopReason.trim())
+                  }
                 >
-                  {stopping ? "Stopping…" : "Stop and revert"}
+                  {stopping ? "Stopping…" : "Stop and revert to baseline"}
                 </button>
+              </div>
+            )}
+
+            {history !== null && history.entries.length > 0 && (
+              <div className="deploy-history">
+                <span className="lab">Deployment history</span>
+                <ul>
+                  {history.entries.map((entry) => (
+                    <li key={entry.deployment_id}>
+                      <span className="m">{entry.target_model}</span>
+                      <span className="deploy-state">
+                        {entry.active
+                          ? `live at ${entry.ramp_percentage}%`
+                          : entry.stopped
+                            ? "stopped"
+                            : "superseded"}
+                      </span>
+                      <span className="deploy-note">
+                        {entry.stopped && entry.stop_reason !== null
+                          ? `${entry.stopped_by ?? "someone"}: ${entry.stop_reason}`
+                          : `authorized by ${entry.authorized_by}`}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
 

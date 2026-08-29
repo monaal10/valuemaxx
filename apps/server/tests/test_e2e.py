@@ -117,7 +117,7 @@ def test_optimization_linter_is_wired_to_persistence(client: TestClient) -> None
     assert response.json()["finding_count"] == 1
 
 
-def test_optimization_deployment_and_kill_switch_round_trip(client: TestClient) -> None:
+def test_optimization_deployment_and_stop_round_trip(client: TestClient) -> None:
     authorized = post_json(
         client,
         path="/authorize_optimization_deployment",
@@ -137,13 +137,31 @@ def test_optimization_deployment_and_kill_switch_round_trip(client: TestClient) 
     assert authorized.status_code == 200, authorized.text
     assert authorized.json()["authorized"] is True
 
-    killed = post_json(
+    stopped = post_json(
         client,
-        path="/activate_optimization_kill_switch",
+        path="/stop_optimization_deployment",
+        api_key=KEY_A,
+        body={
+            "call_site_id": "support.reply",
+            "stopped_by": "user-2",
+            "reason": "conversion dropped",
+        },
+    )
+    assert stopped.status_code == 200, stopped.text
+    assert stopped.json()["on_baseline"] is True
+
+    history = post_json(
+        client,
+        path="/list_optimization_deployments",
         api_key=KEY_A,
         body={"call_site_id": "support.reply"},
     )
-    assert killed.status_code == 200, killed.text
+    assert history.status_code == 200, history.text
+    entries = history.json()["entries"]
+    assert [e["deployment_id"] for e in entries] == ["deploy-1"]
+    assert entries[0]["stop_reason"] == "conversion dropped"
+    assert entries[0]["stopped_by"] == "user-2"
+    assert history.json()["on_baseline"] is True
 
     active = post_json(
         client,

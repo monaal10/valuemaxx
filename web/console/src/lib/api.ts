@@ -248,6 +248,7 @@ export interface ActiveDeployment {
   readonly deployment_id: string | null;
   readonly target_model: string | null;
   readonly kill_switch_active: boolean;
+  readonly ramp_percentage: number | null;
 }
 
 export function activeDeployment(callSiteId: string): Promise<ActiveDeployment> {
@@ -428,10 +429,43 @@ export function configureOptimization(input: {
  * someone and the stop button is friction in the one moment it must not exist. A
  * mis-click reverts to the incumbent, which is the safe state and is undone by
  * re-authorising. */
-export function activateKillSwitch(
+export function stopDeployment(
   callSiteId: string,
-): Promise<{ readonly deployment_id: string; readonly activated: boolean }> {
-  return capability("activate_optimization_kill_switch", { call_site_id: callSiteId });
+  stoppedBy: string,
+  reason: string,
+): Promise<{ readonly stopped_deployment_ids: readonly string[]; readonly on_baseline: boolean }> {
+  return capability("stop_optimization_deployment", {
+    call_site_id: callSiteId,
+    stopped_by: stoppedBy,
+    reason,
+  });
+}
+
+export interface DeploymentHistoryEntry {
+  readonly deployment_id: string;
+  readonly target_model: string;
+  readonly target_provider: string;
+  readonly ramp_percentage: number;
+  readonly authorized_by: string;
+  readonly authorized_at: string;
+  readonly stopped: boolean;
+  readonly stopped_by: string | null;
+  readonly stopped_at: string | null;
+  readonly stop_reason: string | null;
+  readonly active: boolean;
+}
+
+export interface DeploymentHistory {
+  readonly entries: readonly DeploymentHistoryEntry[];
+  readonly on_baseline: boolean;
+}
+
+/** Every deployment this call site has had, newest first.
+ *
+ * Stop returns the call site to its BASELINE, not to the previous deployment, so
+ * the operator needs to see what they are leaving as well as what they are on. */
+export function deploymentHistory(callSiteId: string): Promise<DeploymentHistory> {
+  return capability("list_optimization_deployments", { call_site_id: callSiteId });
 }
 
 /** Run the optimization check for one call site now.

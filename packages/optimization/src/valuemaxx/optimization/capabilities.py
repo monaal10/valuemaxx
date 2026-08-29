@@ -138,17 +138,44 @@ class GetActiveDeploymentOutput(BaseModel):
     deployment_id: str | None = None
     target_model: str | None = None
     kill_switch_active: bool | None = None
+    ramp_percentage: int | None = None
     gateway_policy_json: str | None = None
 
 
-class ActivateKillSwitchInput(BaseModel):
+class StopDeploymentInput(BaseModel):
+    tenant_id: str
+    call_site_id: str
+    stopped_by: str
+    reason: str
+
+
+class StopDeploymentOutput(BaseModel):
+    stopped_deployment_ids: tuple[str, ...]
+    on_baseline: bool
+
+
+class ListDeploymentsInput(BaseModel):
     tenant_id: str
     call_site_id: str
 
 
-class ActivateKillSwitchOutput(BaseModel):
+class DeploymentHistoryEntry(BaseModel):
     deployment_id: str
-    activated: bool
+    target_model: str
+    target_provider: str
+    ramp_percentage: int
+    authorized_by: str
+    authorized_at: datetime
+    stopped: bool
+    stopped_by: str | None = None
+    stopped_at: datetime | None = None
+    stop_reason: str | None = None
+    active: bool
+
+
+class ListDeploymentsOutput(BaseModel):
+    entries: tuple[DeploymentHistoryEntry, ...]
+    on_baseline: bool
 
 
 STORED_SECRET_REF: Final = "vmx:stored"
@@ -375,14 +402,46 @@ def register(registry: Registry) -> None:
             deployment_id=deployment.id,
             target_model=deployment.target_config.model,
             kill_switch_active=deployment.kill_switch_active,
+            ramp_percentage=deployment.ramp_percentage,
             gateway_policy_json=_gateway_policy_json(deployment),
         )
 
-    def kill_handler(request: ActivateKillSwitchInput) -> ActivateKillSwitchOutput:
-        deployment = holder.require().activate_kill_switch(
-            tenant_id=_tenant(request.tenant_id), call_site_id=request.call_site_id
+    def stop_handler(request: StopDeploymentInput) -> StopDeploymentOutput:
+        stopped = holder.require().stop_deployments(
+            tenant_id=_tenant(request.tenant_id),
+            call_site_id=request.call_site_id,
+            stopped_by=request.stopped_by,
+            reason=request.reason,
         )
-        return ActivateKillSwitchOutput(deployment_id=deployment.id, activated=True)
+        return StopDeploymentOutput(
+            stopped_deployment_ids=tuple(row.id for row in stopped), on_baseline=True
+        )
+
+    def list_deployments_handler(request: ListDeploymentsInput) -> ListDeploymentsOutput:
+        service = holder.require()
+        tenant = _tenant(request.tenant_id)
+        rows = service.list_deployments(tenant_id=tenant, call_site_id=request.call_site_id)
+        active = service.get_active_deployment(tenant_id=tenant, call_site_id=request.call_site_id)
+        active_id = active.id if active is not None else None
+        return ListDeploymentsOutput(
+            entries=tuple(
+                DeploymentHistoryEntry(
+                    deployment_id=row.id,
+                    target_model=row.target_config.model,
+                    target_provider=row.target_config.provider,
+                    ramp_percentage=row.ramp_percentage,
+                    authorized_by=row.authorized_by,
+                    authorized_at=row.authorized_at,
+                    stopped=row.kill_switch_active,
+                    stopped_by=row.stopped_by,
+                    stopped_at=row.stopped_at,
+                    stop_reason=row.stop_reason,
+                    active=row.id == active_id,
+                )
+                for row in rows
+            ),
+            on_baseline=active_id is None,
+        )
 
     def configure_continuous_handler(
         request: ConfigureContinuousOptimizationInput,
@@ -509,18 +568,40 @@ def register(registry: Registry) -> None:
     )
     registry.register(
         capability(
-            name="activate_optimization_kill_switch",
-            input_model=ActivateKillSwitchInput,
-            output_model=ActivateKillSwitchOutput,
-            handler=kill_handler,
+            name="stop_optimization_deployment",
+            input_model=StopDeploymentInput,
+            output_model=StopDeploymentOutput,
+            handler=stop_handler,
             description=(
-                "Activate the call-site kill switch so enforcement reverts to the host's "
-                "original configuration."
+                "Stop every live deployment at a call site so enforcement returns to the "
+                "host's original configuration, recording who stopped it and why."
             ),
             surfaces=_SURFACES,
             mode=Mode.REQUEST_RESPONSE,
             examples=(
-                ActivateKillSwitchInput(
+                StopDeploymentInput(
+                    tenant_id="00000000-0000-0000-0000-000000000000",
+                    call_site_id="support.reply",
+                    stopped_by="user-1",
+                    reason="conversion dropped after rollout",
+                ),
+            ),
+        )
+    )
+    registry.register(
+        capability(
+            name="list_optimization_deployments",
+            input_model=ListDeploymentsInput,
+            output_model=ListDeploymentsOutput,
+            handler=list_deployments_handler,
+            description=(
+                "List a call site's deployment history, newest first, so an operator can "
+                "see what is live, what preceded it, and why anything was stopped."
+            ),
+            surfaces=_SURFACES,
+            mode=Mode.REQUEST_RESPONSE,
+            examples=(
+                ListDeploymentsInput(
                     tenant_id="00000000-0000-0000-0000-000000000000",
                     call_site_id="support.reply",
                 ),
@@ -670,12 +751,11 @@ def _gateway_policy_json(deployment: OptimizationDeployment) -> str:
 
 
 __all__ = [
-    "ActivateKillSwitchInput",
-    "ActivateKillSwitchOutput",
     "AuthorizeDeploymentInput",
     "AuthorizeDeploymentOutput",
     "ConfigureContinuousOptimizationInput",
     "ConfigureContinuousOptimizationOutput",
+    "DeploymentHistoryEntry",
     "GetActiveDeploymentInput",
     "GetActiveDeploymentOutput",
     "GetContinuousOptimizationStatusInput",
@@ -684,6 +764,8 @@ __all__ = [
     "GetFrontierOutput",
     "LintCallSiteInput",
     "LintCallSiteOutput",
+    "ListDeploymentsInput",
+    "ListDeploymentsOutput",
     "OptimizationNotWiredError",
     "PromptBlockInput",
     "ProviderSecretRefInput",
@@ -692,6 +774,8 @@ __all__ = [
     "SearchCandidateInput",
     "SearchConfigurationsInput",
     "SearchConfigurationsOutput",
+    "StopDeploymentInput",
+    "StopDeploymentOutput",
     "TrafficCallInput",
     "bind_runtime",
     "register",

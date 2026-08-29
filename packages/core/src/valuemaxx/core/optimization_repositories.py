@@ -85,6 +85,12 @@ class DeploymentRepository(ABC):
     def get_active(self, tenant_id: TenantId, call_site_id: str) -> OptimizationDeployment | None:
         """Return the active deployment for a call site, if any."""
 
+    @abstractmethod
+    def list_for_call_site(
+        self, tenant_id: TenantId, call_site_id: str
+    ) -> Sequence[OptimizationDeployment]:
+        """Return every deployment for a call site, newest authorization first."""
+
 
 class OptimizationPolicyRepository(ABC):
     """Persistence for one continuous-control policy per call site."""

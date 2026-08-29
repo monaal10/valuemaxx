@@ -307,6 +307,21 @@ class PgDeploymentRepository(BaseRepository):
             return None
         return _load(OptimizationDeployment, as_row(row)["payload"])
 
+    async def list_for_call_site(
+        self, tenant_id: TenantId, call_site_id: str
+    ) -> Sequence[OptimizationDeployment]:
+        stmt = (
+            require_tenant(select(optimization_deployment), tenant_id, optimization_deployment)
+            .where(optimization_deployment.c.call_site_id == call_site_id)
+            .order_by(
+                optimization_deployment.c.authorized_at.desc(),
+                optimization_deployment.c.id.desc(),
+            )
+        )
+        async with self._sessions() as session:
+            rows = (await session.execute(stmt)).mappings().all()
+        return [_load(OptimizationDeployment, as_row(row)["payload"]) for row in rows]
+
 
 BaselineRepository.register(PgBaselineRepository)
 FindingRepository.register(PgFindingRepository)

@@ -11,13 +11,18 @@ import json
 from datetime import datetime
 from decimal import Decimal
 from enum import IntEnum, StrEnum
+from typing import Final
 
 from pydantic import Field, computed_field, model_validator
 from valuemaxx.core.base import StrictModel, TenantScopedModel
 from valuemaxx.core.eval.models import EvalRecommendation, ProviderKeyRef
 
 _Hash = str
-_RAMP = (1, 5, 25, 100)
+RAMP_STAGES: Final[tuple[int, ...]] = (1, 5, 25, 100)
+"""The fixed progressive rollout, smallest first. Percentages are not configurable;
+how long each one dwells is."""
+
+_RAMP = RAMP_STAGES
 
 
 class EvidenceTier(IntEnum):
@@ -234,6 +239,8 @@ class ApplicationPolicy(TenantScopedModel):
     mode: ApplicationMode
     enabled: bool = False
     ramp_percentages: tuple[int, ...] = _RAMP
+    ramp_stage_min_minutes: int = Field(default=60, ge=0)
+    ramp_stage_min_requests: int = Field(default=100, ge=0)
 
     @model_validator(mode="after")
     def _fixed_safe_ramp(self) -> ApplicationPolicy:
@@ -398,7 +405,12 @@ class OptimizationDeployment(TenantScopedModel):
     authorized_by: str = Field(min_length=1)
     authorized_at: datetime
     ramp_percentage: int = 1
+    ramp_entered_at: datetime | None = None
+    ramp_entered_event_count: int = Field(default=0, ge=0)
     kill_switch_active: bool = False
+    stopped_by: str | None = None
+    stopped_at: datetime | None = None
+    stop_reason: str | None = None
 
     @model_validator(mode="after")
     def _requires_explicit_matching_opt_in(self) -> OptimizationDeployment:
@@ -408,10 +420,13 @@ class OptimizationDeployment(TenantScopedModel):
             raise ValueError("deployment and policy tenant must match")
         if self.ramp_percentage not in _RAMP:
             raise ValueError("deployment ramp must be one of 1%, 5%, 25%, or 100%")
+        if self.kill_switch_active and (self.stopped_by is None or self.stopped_at is None):
+            raise ValueError("a stopped deployment must name who stopped it and when")
         return self
 
 
 __all__ = [
+    "RAMP_STAGES",
     "ApplicationMode",
     "ApplicationPolicy",
     "BaselineCause",

@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 from valuemaxx.optimization.frontier import build_frontier
 from valuemaxx.optimization.linter import lint_traffic
+from valuemaxx.optimization.ramp import next_ramp_percentage, ramp_stage_is_complete
 from valuemaxx.optimization.search import prefilter_by_cost, successive_halving
 
 if TYPE_CHECKING:
@@ -54,6 +55,13 @@ class OptimizationService:
         Callable[[TenantId, OptimizationControlPolicy, datetime], OptimizationObservation] | None
     ) = None
     run_automatic: Callable[[OptimizationControlPolicy], EvalRecommendation | None] | None = None
+    count_call_site_events: Callable[[TenantId, str], int] | None = None
+    """Cumulative event count for one call site, the ramp's traffic gate.
+
+    Deliberately narrower than `observe`: a deployment can exist at a call site with no
+    continuous-control policy, and making the ramp depend on one would stall it at the
+    first stage with nothing to show why.
+    """
     catalog_revision: str = "unknown"
     price_revision: str = "unknown"
     clock: Callable[[], datetime] | None = None
@@ -135,22 +143,100 @@ class OptimizationService:
     def get_active_deployment(
         self, *, tenant_id: TenantId, call_site_id: str
     ) -> OptimizationDeployment | None:
-        if self.deployments is None:
-            raise RuntimeError("deployment repository is not configured")
-        return self.deployments.get_active(tenant_id, call_site_id)
+        """Return the live deployment, advancing its ramp if the stage has completed.
 
-    def activate_kill_switch(
-        self, *, tenant_id: TenantId, call_site_id: str
-    ) -> OptimizationDeployment:
-        """Activate the rollback flag on the active deployment."""
+        The ramp advances here because there is no scheduler: this read is the one the
+        gateway already makes to learn its rollout percentage, so the rollout progresses
+        as traffic flows, which is the same thing the traffic gate measures. With no
+        observation seam wired the read still works and the ramp simply holds.
+        """
         if self.deployments is None:
             raise RuntimeError("deployment repository is not configured")
         active = self.deployments.get_active(tenant_id, call_site_id)
         if active is None:
+            return None
+        return self._advance_ramp(tenant_id=tenant_id, deployment=active)
+
+    def _advance_ramp(
+        self, *, tenant_id: TenantId, deployment: OptimizationDeployment
+    ) -> OptimizationDeployment:
+        if self.deployments is None or self.count_call_site_events is None or self.clock is None:
+            return deployment
+        target = next_ramp_percentage(deployment.ramp_percentage)
+        if target is None:
+            return deployment
+        now = self.clock()
+        entered_at = deployment.ramp_entered_at
+        if entered_at is None:
+            entered_at = deployment.authorized_at
+        event_count = self.count_call_site_events(tenant_id, deployment.policy.call_site_id)
+        complete = ramp_stage_is_complete(
+            entered_at=entered_at,
+            entered_event_count=deployment.ramp_entered_event_count,
+            min_minutes=deployment.policy.ramp_stage_min_minutes,
+            min_requests=deployment.policy.ramp_stage_min_requests,
+            now=now,
+            event_count=event_count,
+        )
+        if not complete:
+            return deployment
+        advanced = deployment.model_copy(
+            update={
+                "ramp_percentage": target,
+                "ramp_entered_at": now,
+                "ramp_entered_event_count": event_count,
+            }
+        )
+        self.deployments.upsert(tenant_id, advanced)
+        return advanced
+
+    def list_deployments(
+        self, *, tenant_id: TenantId, call_site_id: str
+    ) -> Sequence[OptimizationDeployment]:
+        """Return the call site's deployment history, newest authorization first."""
+        if self.deployments is None:
+            raise RuntimeError("deployment repository is not configured")
+        return self.deployments.list_for_call_site(tenant_id, call_site_id)
+
+    def stop_deployments(
+        self,
+        *,
+        tenant_id: TenantId,
+        call_site_id: str,
+        stopped_by: str,
+        reason: str,
+        stopped_at: datetime | None = None,
+    ) -> Sequence[OptimizationDeployment]:
+        """Return a call site to its baseline by stopping EVERY live deployment.
+
+        Stopping only the newest one does not mean baseline: `get_active` resolves to
+        the newest row that is not stopped, so the call site would silently fall back
+        to whichever optimizer config preceded it.
+        """
+        if self.deployments is None:
+            raise RuntimeError("deployment repository is not configured")
+        live = [
+            row
+            for row in self.deployments.list_for_call_site(tenant_id, call_site_id)
+            if not row.kill_switch_active
+        ]
+        if not live:
             raise ValueError(f"no active deployment for call site {call_site_id!r}")
-        killed = active.model_copy(update={"kill_switch_active": True})
-        self.deployments.upsert(tenant_id, killed)
-        return killed
+        at = stopped_at if stopped_at is not None else self.control_time()
+        stopped = [
+            row.model_copy(
+                update={
+                    "kill_switch_active": True,
+                    "stopped_by": stopped_by,
+                    "stopped_at": at,
+                    "stop_reason": reason,
+                }
+            )
+            for row in live
+        ]
+        for row in stopped:
+            self.deployments.upsert(tenant_id, row)
+        return stopped
 
     def save_control_policy(
         self, *, tenant_id: TenantId, policy: OptimizationControlPolicy

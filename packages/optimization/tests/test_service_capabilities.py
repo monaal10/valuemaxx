@@ -24,8 +24,6 @@ from valuemaxx.core.optimization_repositories import (
     OptimizationPolicyRepository,
 )
 from valuemaxx.optimization.capabilities import (
-    ActivateKillSwitchInput,
-    ActivateKillSwitchOutput,
     AuthorizeDeploymentInput,
     AuthorizeDeploymentOutput,
     ConfigureContinuousOptimizationInput,
@@ -44,6 +42,8 @@ from valuemaxx.optimization.capabilities import (
     SearchCandidateInput,
     SearchConfigurationsInput,
     SearchConfigurationsOutput,
+    StopDeploymentInput,
+    StopDeploymentOutput,
     TrafficCallInput,
     bind_runtime,
     register,
@@ -92,16 +92,41 @@ class Frontiers(FrontierRepository):
 
 
 class Deployments(DeploymentRepository):
+    """History-keeping fake.
+
+    This used to hold ONE deployment per call site, which is not what Postgres does
+    and is why the stop-falls-through-to-an-older-deployment bug was invisible to
+    unit tests. It now stores every row and resolves `get_active` exactly as
+    PgDeploymentRepository does: newest not-stopped wins.
+    """
+
     def __init__(self) -> None:
         self.rows: dict[tuple[TenantId, str], OptimizationDeployment] = {}
 
     @override
     def upsert(self, tenant_id: TenantId, deployment: OptimizationDeployment) -> None:
-        self.rows[(tenant_id, deployment.policy.call_site_id)] = deployment
+        self.rows[(tenant_id, deployment.id)] = deployment
+
+    def _for_call_site(
+        self, tenant_id: TenantId, call_site_id: str
+    ) -> list[OptimizationDeployment]:
+        found = [
+            row
+            for (scope, _), row in self.rows.items()
+            if scope == tenant_id and row.policy.call_site_id == call_site_id
+        ]
+        return sorted(found, key=lambda row: (row.authorized_at, row.id), reverse=True)
 
     @override
     def get_active(self, tenant_id: TenantId, call_site_id: str) -> OptimizationDeployment | None:
-        return self.rows.get((tenant_id, call_site_id))
+        live = [r for r in self._for_call_site(tenant_id, call_site_id) if not r.kill_switch_active]
+        return live[0] if live else None
+
+    @override
+    def list_for_call_site(
+        self, tenant_id: TenantId, call_site_id: str
+    ) -> Sequence[OptimizationDeployment]:
+        return self._for_call_site(tenant_id, call_site_id)
 
 
 class Policies(OptimizationPolicyRepository):
@@ -148,7 +173,11 @@ class Cycles(OptimizationCycleRepository):
         ]
 
 
-def _wired() -> tuple[Registry, Findings, Frontiers, Deployments]:
+def _wired(
+    *,
+    now: datetime = datetime(2026, 8, 27, tzinfo=UTC),
+    event_count: int = 0,
+) -> tuple[Registry, Findings, Frontiers, Deployments]:
     findings, frontiers, deployments = Findings(), Frontiers(), Deployments()
     policies, cycles = Policies(), Cycles()
     registry = Registry()
@@ -162,7 +191,7 @@ def _wired() -> tuple[Registry, Findings, Frontiers, Deployments]:
             policies=policies,
             cycles=cycles,
             observe=lambda _tenant, _policy, at: OptimizationObservation(
-                event_count=0,
+                event_count=event_count,
                 priced_event_count=0,
                 total_cost_usd=None,
                 cost_complete=False,
@@ -171,7 +200,8 @@ def _wired() -> tuple[Registry, Findings, Frontiers, Deployments]:
                 total_input_tokens=0,
                 observed_at=at,
             ),
-            clock=lambda: datetime(2026, 8, 27, tzinfo=UTC),
+            clock=lambda: now,
+            count_call_site_events=lambda _tenant, _site: event_count,
             cycle_id=lambda: "cycle-1",
         ),
     )
@@ -182,8 +212,9 @@ def test_registers_lint_search_and_frontier_on_all_request_surfaces() -> None:
     registry = Registry()
     register(registry)
     assert {spec.name for spec in registry.all()} == {
-        "activate_optimization_kill_switch",
         "authorize_optimization_deployment",
+        "list_optimization_deployments",
+        "stop_optimization_deployment",
         "configure_continuous_optimization",
         "get_continuous_optimization_status",
         "get_active_optimization_deployment",
@@ -305,7 +336,7 @@ def test_search_capability_prefilters_then_halves() -> None:
     assert out.survivor_models == ("6",)
 
 
-def test_authorize_get_and_kill_switch_are_separate_control_plane_operations() -> None:
+def test_authorize_get_and_stop_are_separate_control_plane_operations() -> None:
     registry, _, _, deployments = _wired()
     authorize = next(
         s.handler for s in registry.all() if s.name == "authorize_optimization_deployment"
@@ -348,15 +379,21 @@ def test_authorize_get_and_kill_switch_are_separate_control_plane_operations() -
         "patch": {"model": "cheap"},
     }
 
-    kill = next(s.handler for s in registry.all() if s.name == "activate_optimization_kill_switch")
-    killed = cast(
-        "ActivateKillSwitchOutput",
-        kill(ActivateKillSwitchInput(tenant_id=str(TENANT), call_site_id="site")),
+    stop = next(s.handler for s in registry.all() if s.name == "stop_optimization_deployment")
+    stopped = cast(
+        "StopDeploymentOutput",
+        stop(
+            StopDeploymentInput(
+                tenant_id=str(TENANT),
+                call_site_id="site",
+                stopped_by="user-2",
+                reason="conversion dropped",
+            )
+        ),
     )
-    assert killed.activated is True
-    stored = deployments.get_active(TENANT, "site")
-    assert stored is not None
-    assert stored.kill_switch_active is True
+    assert stopped.stopped_deployment_ids == ("deploy-1",)
+    assert stopped.on_baseline is True
+    assert deployments.get_active(TENANT, "site") is None
 
 
 def test_authorization_rejects_disabled_policy() -> None:
@@ -379,3 +416,82 @@ def test_authorization_rejects_disabled_policy() -> None:
                 authorized_at=datetime(2026, 8, 22, tzinfo=UTC),
             )
         )
+
+
+def _authorize(registry: Registry, deployment_id: str, at: datetime) -> None:
+    handler = next(
+        s.handler for s in registry.all() if s.name == "authorize_optimization_deployment"
+    )
+    handler(
+        AuthorizeDeploymentInput(
+            tenant_id=str(TENANT),
+            deployment_id=deployment_id,
+            call_site_id="site",
+            mode=ApplicationMode.APPROVE,
+            policy_enabled=True,
+            source_config_identity="a" * 64,
+            target_model="cheap",
+            target_provider="p",
+            authorized_by="user-1",
+            authorized_at=at,
+        )
+    )
+
+
+def test_stopping_returns_the_call_site_to_baseline_not_to_an_older_deployment() -> None:
+    """Stop means baseline. It must not silently re-activate a previous config."""
+    registry, _, _, deployments = _wired()
+    first = datetime(2026, 8, 22, tzinfo=UTC)
+    _authorize(registry, "deploy-1", first)
+    _authorize(registry, "deploy-2", datetime(2026, 8, 23, tzinfo=UTC))
+    assert deployments.get_active(TENANT, "site") is not None
+
+    stop = next(s.handler for s in registry.all() if s.name == "stop_optimization_deployment")
+    stop(
+        StopDeploymentInput(
+            tenant_id=str(TENANT),
+            call_site_id="site",
+            stopped_by="user-2",
+            reason="conversion dropped",
+        )
+    )
+
+    assert deployments.get_active(TENANT, "site") is None
+    history = deployments.list_for_call_site(TENANT, "site")
+    assert [row.id for row in history] == ["deploy-2", "deploy-1"]
+    assert all(row.kill_switch_active for row in history)
+    assert all(row.stop_reason == "conversion dropped" for row in history)
+
+
+def test_reading_the_active_deployment_advances_the_ramp_when_both_gates_pass() -> None:
+    """No scheduler exists, so the ramp advances on the read the gateway already makes."""
+    registry, _, _, deployments = _wired(event_count=500)
+    _authorize(registry, "deploy-1", datetime(2026, 8, 22, tzinfo=UTC))
+    live = deployments.get_active(TENANT, "site")
+    assert live is not None
+    assert live.ramp_percentage == 1
+
+    get_active = next(
+        s.handler for s in registry.all() if s.name == "get_active_optimization_deployment"
+    )
+    out = cast(
+        "GetActiveDeploymentOutput",
+        get_active(GetActiveDeploymentInput(tenant_id=str(TENANT), call_site_id="site")),
+    )
+    assert out.ramp_percentage == 5
+    stored = deployments.get_active(TENANT, "site")
+    assert stored is not None
+    assert stored.ramp_percentage == 5
+
+
+def test_a_stage_that_has_not_served_its_time_does_not_advance_on_read() -> None:
+    registry, _, _, _ = _wired(now=datetime(2026, 8, 22, 0, 1, tzinfo=UTC), event_count=500)
+    _authorize(registry, "deploy-1", datetime(2026, 8, 22, tzinfo=UTC))
+    get_active = next(
+        s.handler for s in registry.all() if s.name == "get_active_optimization_deployment"
+    )
+    out = cast(
+        "GetActiveDeploymentOutput",
+        get_active(GetActiveDeploymentInput(tenant_id=str(TENANT), call_site_id="site")),
+    )
+    assert out.ramp_percentage == 1

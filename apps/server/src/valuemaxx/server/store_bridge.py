@@ -551,6 +551,12 @@ class SyncDeploymentRepository(DeploymentRepository):
     def get_active(self, tenant_id: TenantId, call_site_id: str) -> OptimizationDeployment | None:
         return self._portal.call(self._repo.get_active, tenant_id, call_site_id)
 
+    @override
+    def list_for_call_site(
+        self, tenant_id: TenantId, call_site_id: str
+    ) -> Sequence[OptimizationDeployment]:
+        return self._portal.call(self._repo.list_for_call_site, tenant_id, call_site_id)
+
 
 class SyncOptimizationPolicyRepository(OptimizationPolicyRepository):
     """Sync facade over one continuous-control policy per call site."""

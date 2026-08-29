@@ -842,3 +842,43 @@ fieldset.field {
   font-size: 26px;
   color: var(--vmx-advisory);
 }
+
+/* Stop is deliberately two fields wide: a reason is required, so the input has to
+   sit in the row rather than behind a dialog nobody reads during an incident. */
+.stop-row .stop-reason {
+  flex: 1 1 220px;
+  min-width: 160px;
+  padding: 6px 9px;
+  font: inherit;
+  border: 1px solid var(--vmx-rule, #d8d2c7);
+  background: var(--vmx-paper, #fff);
+}
+
+.deploy-history {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 0 2px;
+}
+
+.deploy-history ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.deploy-history li {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--vmx-rule-hairline, #ece7dd);
+}
+
+.deploy-state { font-variant-numeric: tabular-nums; opacity: 0.85; }
+.deploy-note { opacity: 0.6; }

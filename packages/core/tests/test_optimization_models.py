@@ -307,3 +307,49 @@ def test_running_control_cycle_cannot_claim_a_completed_at_time() -> None:
             completed_at=datetime.now(UTC),
             decision_reason="experiment_running",
         )
+
+
+def test_a_stopped_deployment_must_name_who_stopped_it_and_why() -> None:
+    """Authorizing records an actor; stopping production traffic must too."""
+    policy = ApplicationPolicy(
+        tenant_id=TenantId(uuid4()),
+        call_site_id="site-1",
+        mode=ApplicationMode.APPROVE,
+        enabled=True,
+    )
+    with pytest.raises(ValidationError):
+        OptimizationDeployment(
+            tenant_id=policy.tenant_id,
+            id="deploy-1",
+            policy=policy,
+            source_config_identity="a" * 64,
+            target_config=_config(),
+            authorized_by="user-1",
+            authorized_at=datetime.now(UTC),
+            kill_switch_active=True,
+        )
+
+
+def test_a_stopped_deployment_records_its_actor_reason_and_time() -> None:
+    policy = ApplicationPolicy(
+        tenant_id=TenantId(uuid4()),
+        call_site_id="site-1",
+        mode=ApplicationMode.APPROVE,
+        enabled=True,
+    )
+    stopped_at = datetime.now(UTC)
+    deployment = OptimizationDeployment(
+        tenant_id=policy.tenant_id,
+        id="deploy-1",
+        policy=policy,
+        source_config_identity="a" * 64,
+        target_config=_config(),
+        authorized_by="user-1",
+        authorized_at=stopped_at,
+        kill_switch_active=True,
+        stopped_by="user-2",
+        stopped_at=stopped_at,
+        stop_reason="conversion dropped",
+    )
+    assert deployment.stopped_by == "user-2"
+    assert deployment.stop_reason == "conversion dropped"
