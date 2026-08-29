@@ -39,7 +39,11 @@ def upgrade() -> None:
     op.create_table(
         _TABLE,
         sa.Column("id", sa.String(), primary_key=True),
-        sa.Column("tenant_id", sa.Uuid(), nullable=False),
+        # Part of the primary key, like every other tenant-scoped table (§3.2).
+        # Without it this DDL would create a single-column key on any database where
+        # the table did not already exist, breaking ON CONFLICT (tenant_id, id) and
+        # dropping the guarantee that two tenants cannot collide on one id.
+        sa.Column("tenant_id", sa.Uuid(), nullable=False, primary_key=True),
         sa.Column("provider", sa.String(32), nullable=False),
         sa.Column("ciphertext", sa.String(), nullable=False),
         sa.Column("nonce", sa.String(), nullable=False),

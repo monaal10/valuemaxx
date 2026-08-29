@@ -42,7 +42,11 @@ def upgrade() -> None:
     op.create_table(
         _TABLE,
         sa.Column("id", sa.String(), primary_key=True),
-        sa.Column("tenant_id", sa.Uuid(), nullable=False),
+        # PART OF THE PRIMARY KEY, like every other tenant-scoped table (§3.2).
+        # Omitting primary_key here left the live table with a PK of (id) alone, which
+        # broke every upsert whose ON CONFLICT targets (tenant_id, id) and quietly
+        # dropped the structural guarantee that two tenants cannot collide on an id.
+        sa.Column("tenant_id", sa.Uuid(), nullable=False, primary_key=True),
         sa.Column("provider", sa.String(64), nullable=False),
         sa.Column("status", sa.String(16), nullable=False),
         # Unique GLOBALLY: resolving an inbound token is how a webhook learns which

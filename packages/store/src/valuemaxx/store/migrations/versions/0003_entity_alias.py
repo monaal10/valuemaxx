@@ -44,7 +44,11 @@ def upgrade() -> None:
         sa.Column("id", sa.String(), primary_key=True),
         # UUID, matching every other table's tenant_id — a String column here would
         # accept the value and then mismatch every tenant-scoped join.
-        sa.Column("tenant_id", sa.Uuid(), nullable=False),
+        # Part of the primary key, like every other tenant-scoped table (§3.2).
+        # Without it this DDL would create a single-column key on any database where
+        # the table did not already exist, breaking ON CONFLICT (tenant_id, id) and
+        # dropping the guarantee that two tenants cannot collide on one id.
+        sa.Column("tenant_id", sa.Uuid(), nullable=False, primary_key=True),
         sa.Column("source_type", sa.String(), nullable=False),
         sa.Column("source_value", sa.String(), nullable=False),
         sa.Column("target_type", sa.String(), nullable=False),
