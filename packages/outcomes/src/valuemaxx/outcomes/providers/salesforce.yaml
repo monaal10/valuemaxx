@@ -1,0 +1,30 @@
+# Salesforce — opportunities reaching Closed Won.
+#
+# Salesforce has no webhook. The route that needs no connection is a Flow with an HTTP
+# Callout: an admin builds a record-triggered Flow on Opportunity, fires it when
+# StageName becomes Closed Won, and POSTs a JSON body to the inbound URL. The admin
+# chooses that body, so it can carry exactly the fields below and nothing else.
+#
+# The shape assumed here is the one the console tells the admin to build:
+#
+#     { "id": "{!$Record.Id}", "amount": "{!$Record.Amount}",
+#       "stage": "{!$Record.StageName}" }
+#
+# Binding is by ENTITY at `candidate` tier. To reach `exact`, use the Opportunity Id AS
+# your `x-vmx-run-id` on the calls that work that opportunity — the same id then sits on
+# both sides and needs no window and no inference.
+#
+# Do NOT plan on a custom field to stamp a run id into. Creating one needs the Metadata
+# API, which needs "Modify Metadata Through Metadata API Functions" or "Modify All Data"
+# AND Enterprise, Unlimited or Developer edition; Professional needs a purchased API
+# add-on. Using their own Id costs nothing and clears all of that.
+outcomes:
+  - name: opportunity_won
+    match:
+      webhook: salesforce
+      event: "opportunity.stage_changed"
+      when: "data.stage == 'Closed Won'"
+    value: "data.amount"
+    bind:
+      opportunity_id: "data.id"
+    signal: outcome_confirmed

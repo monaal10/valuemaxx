@@ -271,13 +271,17 @@ options, in order:
    `candidate` tier, advisory, and stays OUT of the billing-grade denominator. Do not
    present it as equivalent.
 
-**Two provider traps worth knowing before you promise anything.** HubSpot's
-`propertyChange` webhook carries only the ONE changed property, so a stamped custom
-property does not arrive on the event and cannot be extracted without a follow-up
-fetch — which is why using the deal id as the run id is the answer there rather than
-a stamp. And a "meeting kept" is not observable in the Google Calendar API at all:
-`responseStatus: accepted` is an RSVP, and real attendance lives in a different,
-admin-gated API. Do not offer an outcome we cannot measure.
+**Read the integration guide for their app before you propose anything:**
+
+    https://docs.valuemaxx.com/integrations
+
+One section per app. Each answers the same question differently and the differences
+are not guessable — which id to send, whether stamping works at all, and what the
+customer has to do in their own admin UI. Two examples of why guessing fails:
+HubSpot's webhook carries only the ONE property that changed, so a stamped custom
+property never arrives on the event; and a "meeting kept" is not observable in the
+Google Calendar API at all. If you cannot fetch that page, say so and stop rather
+than inferring a recipe.
 
 **You cannot finish this step yourself.** Connecting the app needs OAuth, or a
 workspace admin pasting a URL into a settings page, and neither happens in a

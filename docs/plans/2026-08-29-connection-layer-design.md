@@ -58,6 +58,8 @@ connection is unusable — that is the honest consequence and it must surface as
 
 ## Inbound: two paths, because Nango does not route every provider
 
+Path B is built first and stands alone; see *Sequencing*.
+
 Verified from Nango's `providers.yaml`: `webhook_routing_script` exists for **hubspot,
 salesforce, shopify, linear, google-calendar** and does **not** exist for **stripe,
 zendesk, intercom**. Those three arrive with no envelope and no attribution. This is
@@ -154,15 +156,41 @@ without having read the id would be worse.
    answer "do you even need to stamp" with evidence. It also means reading a customer's
    CRM. Not in v1; if it happens it is stated and scoped, never quiet.
 
-## Sequencing
+## Sequencing — Path B first, and Path B alone is shippable
 
-1. Connection model, table, repository, capabilities (`create_connection_session`,
-   `list_connections`, `revoke_connection`).
-2. Path A ingest, with the unattributed-payload shape handled.
-3. Path B ingest with per-connection tokens — unblocks Stripe and Zendesk, the two
-   providers with the cleanest natural stamps.
-4. Programmatic webhook registration.
-5. `hydrate`, once a job runner exists to run it off the ingest path.
+**Path A cannot ship alone.** Nango does not route Stripe, Zendesk or Intercom, so an
+A-only build cannot receive from Stripe, the provider with the cleanest stamp field.
+Every complete solution contains B. The only question is whether it also contains A.
 
-Steps 1–3 deliver a working third-party outcome on their own. `hydrate` is last because
-it is the only one that needs infrastructure we do not have.
+**Path B alone is a complete solution**, which is not what the first draft of this
+document implied. The correction is about HubSpot. Hydrating a stamped custom property
+does need a token — but that is the wrong route for HubSpot anyway. Using the deal id
+AS the run id makes the thin webhook's `objectId` the run id directly: exact tier, no
+custom property, no fetch, no token. `hubspot.yaml` already said so in its header.
+
+What B-only actually gives up:
+
+| | Path B alone |
+|---|---|
+| Stripe, Zendesk, Shopify, Linear | native webhooks |
+| HubSpot, Salesforce | yes; Salesforce via admin-configured Outbound Messages |
+| Exact tier when the record exists before the model call | yes — their id becomes the run id |
+| Exact tier when the record is created after the call, thin-webhook provider | no — candidate tier, labelled |
+| Google Calendar | no — push notifications carry no body |
+| One-click setup, auto-registration | no — the customer pastes a URL |
+| Token expiry to manage | none, which is a feature |
+
+Google Calendar is the only provider B cannot serve at all, and a kept meeting is not
+observable through the Calendar API regardless, so it is not a reason to build A.
+
+The one real gap is exact tier for a record created AFTER the model call on a
+thin-webhook provider. That is narrow and specific, and it is what should trigger
+building A — ideally when a paying customer hits it, not before.
+
+1. Connection model, table, repository, token minting, capabilities.
+2. Path B ingest: per-connection URL, per-provider signature verification.
+3. Console connect panel: render the URL and the events to subscribe to, from the
+   provider template.
+4. Path A and Nango — when the post-hoc-record gap is worth money.
+5. Programmatic webhook registration (needs A).
+6. `hydrate` (needs A, and a job runner that does not exist yet).
