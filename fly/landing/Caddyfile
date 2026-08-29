@@ -13,11 +13,19 @@
 	# Extensionless URLs for the document pages: /privacy serves privacy.html.
 	# Without this the footer links 404, which on a page carrying a Privacy and a
 	# Terms link is not merely a broken link.
-	try_files {path} {path}.html
+	try_files {path} {path}.html {path}.md
 
 	file_server {
 		precompressed br zstd gzip
 	}
+
+	# Markdown as text/plain, not text/markdown: a browser DOWNLOADS the latter, and
+	# this page is read by people as often as by the onboarding agent that fetches it.
+	# Matches the REQUEST path, not the file try_files resolves to — so /integrations
+	# has to be named here as well as *.md, or it keeps Caddy's text/markdown and the
+	# browser downloads it instead of showing it.
+	@markdown path /integrations *.md
+	header @markdown Content-Type "text/plain; charset=utf-8"
 
 	header {
 		# A static marketing page needs no ambient authority.

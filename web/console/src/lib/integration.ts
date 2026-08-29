@@ -290,7 +290,7 @@ options, in order:
 
 **Read the integration guide for their app before you propose anything:**
 
-    https://docs.valuemaxx.com/integrations
+    https://valuemaxx-landing.fly.dev/integrations
 
 One section per app. Each answers the same question differently and the differences
 are not guessable — which id to send, whether stamping works at all, and what the

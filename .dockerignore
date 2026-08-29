@@ -16,5 +16,9 @@ sdks/typescript
 **/*.db
 .github
 docs
+# ...except the integration guide, which the landing image serves at /integrations so
+# an onboarding agent can fetch it. Kept as one copy in docs/ rather than duplicated
+# beside the landing page, where it would drift from the provider templates.
+!docs/onboarding/INTEGRATIONS.md
 **/tests
 **/test
