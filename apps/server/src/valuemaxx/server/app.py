@@ -424,11 +424,18 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
     # The closures read app.state at REQUEST time: the store bridge is opened in the
     # lifespan, after routes are mounted, so binding the repository here directly would
     # capture nothing.
+    # The store's engine lives on the blocking portal's event loop, not uvicorn's, so
+    # awaiting a repository directly from a request handler raises "attached to a
+    # different loop". `run_sync` hops to a worker thread and calls through the portal,
+    # which is what keeps the blocking call off the request loop — the same shape the
+    # ingest-key resolver uses on the same path.
     async def _resolve_connection(token_hash: str) -> ConnectionRecord | None:
         bridge: StoreBridge | None = getattr(app.state, "store_bridge", None)
         if bridge is None:
             return None
-        return await bridge.connections.resolve_by_token_hash(token_hash)
+        return await run_sync(
+            lambda: bridge.portal.call(bridge.connections.resolve_by_token_hash, token_hash)
+        )
 
     async def _handle_delivery(
         *, connection: ConnectionRecord, body: bytes, at: datetime
@@ -437,7 +444,16 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
         if bridge is not None:
             # Only the first one moves it; this is what turns "we minted a URL" into
             # "this connection is demonstrably wired".
-            await bridge.connections.mark_received(connection.tenant_id, connection.id, at=at)
+            await run_sync(
+                lambda: bridge.portal.call(
+                    partial(
+                        bridge.connections.mark_received,
+                        connection.tenant_id,
+                        connection.id,
+                        at=at,
+                    )
+                )
+            )
         del body
         return None
 
