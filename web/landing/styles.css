@@ -495,3 +495,76 @@ h2 {
 
 .routes .connect .lab { color: var(--vmx-advisory-on-dark); white-space: nowrap; }
 .routes .connect .m { font-size: 12.5px; line-height: 1.8; color: #8c847c; }
+
+/* ---- worked example ------------------------------------------------------------
+ *
+ * Immediately below the fold on purpose: it is the first thing a scroll earns, and it
+ * is the only place the whole loop is shown as one concrete result rather than as four
+ * abstract steps. Green is the palette's PASS colour and appears here on the improved
+ * number only — it is data, not decoration, which is the line tokens.css draws. */
+
+.worked-band {
+  border-bottom: var(--vmx-border) solid var(--vmx-rule);
+  background: var(--vmx-paper-sunk);
+  padding: 26px 0;
+}
+
+.worked {
+  display: flex;
+  align-items: baseline;
+  gap: 22px;
+  flex-wrap: wrap;
+}
+
+.worked-lab { white-space: nowrap; opacity: 0.55; }
+
+.worked-line {
+  flex: 1 1 460px;
+  margin: 0;
+  font-size: 19px;
+  line-height: 1.55;
+  color: var(--vmx-ink);
+}
+
+.worked-was {
+  color: var(--vmx-muted);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.worked-now { color: var(--vmx-pass); }
+
+.worked-delta {
+  white-space: nowrap;
+  color: var(--vmx-pass);
+  border: 1px solid var(--vmx-pass);
+  padding: 4px 9px;
+}
+
+/* ---- ramp motion ---------------------------------------------------------------
+ *
+ * The bars grow from the axis in sequence when the section is reached, which is the
+ * one piece of motion on the page that is not the figure. It earns its place by
+ * SHOWING the thing the section claims -- a rollout that widens a step at a time --
+ * rather than decorating it.
+ *
+ * Transform, not the height attribute: an SVG geometry attribute animates on the
+ * main thread, and four of them stuttering is worse than no motion. */
+
+.ramp-bar {
+  transform: scaleY(0.06);
+  transform-origin: center bottom;
+  transform-box: fill-box;
+  transition: transform 620ms cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+.ramp.is-on .ramp-bar { transform: scaleY(1); }
+
+.ramp.is-on .ramp-bar:nth-of-type(2) { transition-delay: 180ms; }
+.ramp.is-on .ramp-bar:nth-of-type(3) { transition-delay: 360ms; }
+.ramp.is-on .ramp-bar:nth-of-type(4) { transition-delay: 540ms; }
+
+/* Someone who asked the OS for less motion gets the finished state, not a jump cut. */
+@media (prefers-reduced-motion: reduce) {
+  .ramp-bar { transform: none; transition: none; }
+}

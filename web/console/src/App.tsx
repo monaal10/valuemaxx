@@ -113,7 +113,12 @@ export function App(): React.ReactElement {
     );
   }
 
-  // Signed in but tenantless: onboarding is the only sensible destination.
+  /* Onboarding is for a tenantless account, or for someone who asked for it.
+   *
+   * The path check used to be how a social sign-in got here, because its callbackURL
+   * pointed at /onboarding — so every returning GitHub user was walked through setup
+   * again. That callback now returns to the root and this decides. The path arm stays
+   * so an existing user can deliberately revisit the setup steps. */
   if (!session?.activeOrganizationId || path === "/onboarding") {
     return (
       <Onboarding

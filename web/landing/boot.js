@@ -10,6 +10,33 @@
 
 import { mountField } from "./field.js";
 
+/* The rollout bars grow when their section is reached.
+ *
+ * `once: true` on the observer rather than a toggle: a bar that re-animated every
+ * time it scrolled past would read as a loading state, and this is a finished fact
+ * about how a rollout widens, not something still happening. */
+function revealOnce(selector) {
+  const el = document.querySelector(selector);
+  if (!el) return;
+  if (!("IntersectionObserver" in window)) {
+    el.classList.add("is-on");
+    return;
+  }
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        entry.target.classList.add("is-on");
+        observer.unobserve(entry.target);
+      }
+    },
+    { threshold: 0.4 },
+  );
+  observer.observe(el);
+}
+
+revealOnce(".ramp");
+
 mountField(
   document.getElementById("vmx-field"),
   document.getElementById("vmx-cap"),

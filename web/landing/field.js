@@ -149,7 +149,7 @@ export function mountField(canvas, capEl, subEl) {
     };
 
     put("fl-axis fl-y-title", "\u2191 SAME QUALITY AS TODAY", PX0, PY0 - 14);
-    put("fl-axis fl-x-title", "CHEAPER PER SALE \u2192", PX1, PY1 + 27);
+    put("fl-axis fl-x-title", "CHEAPER PER RESULT \u2192", PX1, PY1 + 27);
     for (const t of [4, 0, -4, -8, -12]) {
       put("fl-tick fl-y-tick", (t > 0 ? "+" : "") + t + "%", PX0 - 9, sy(t));
     }

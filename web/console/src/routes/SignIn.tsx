@@ -65,10 +65,14 @@ export function SignIn({
     setError(null);
     setBusy(provider);
     try {
-      window.location.href = await signInSocial(
-        provider,
-        `${window.location.origin}/onboarding`,
-      );
+      /* Return to the ROOT, not to /onboarding.
+       *
+       * A social sign-in cannot know whether the person coming back is new. Sending
+       * every one of them to /onboarding walked returning users through setup again,
+       * with a workspace and captured spend they already had. App resolves the session
+       * and decides: no organization means onboarding, an organization means the
+       * console. */
+      window.location.href = await signInSocial(provider, `${window.location.origin}/`);
     } catch {
       setError(`Could not reach ${provider}. Try email instead.`);
       setBusy(null);
