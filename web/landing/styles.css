@@ -116,8 +116,6 @@ h2 {
   row-gap: 16px;
 }
 
-.hero-copy .chip { grid-column: 1 / -1; }
-
 .hero-say {
   display: flex;
   flex-direction: column;
@@ -137,19 +135,6 @@ h2 {
   .hero-copy { grid-template-columns: minmax(0, 1fr); }
 }
 
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 13px;
-}
-
-.dot {
-  width: 7px;
-  height: 7px;
-  background: var(--vmx-ink);
-  display: inline-block;
-}
-
 .figure canvas {
   display: block;
   width: 100%;
@@ -160,7 +145,7 @@ h2 {
    * 650x438 when the figure moved to a full-width band: scaling a narrow canvas
    * up only magnifies the crowding, where a wider drawing space actually
    * separates candidates along the cost axis. */
-  aspect-ratio: 1200 / 310;
+  aspect-ratio: 1200 / 340;
 }
 
 .figure-foot {
