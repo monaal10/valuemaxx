@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from valuemaxx.store.repositories.allocation import PgAllocationRepository
 from valuemaxx.store.repositories.attribution import PgAttributionResultRepository
+from valuemaxx.store.repositories.connection import PgConnectionRepository
 from valuemaxx.store.repositories.cost_event import PgCostEventRepository
 from valuemaxx.store.repositories.entity_alias import PgEntityAliasRepository
 from valuemaxx.store.repositories.eval_dataset import PgEvalDatasetRepository
@@ -35,6 +36,7 @@ __all__ = [
     "PgAllocationRepository",
     "PgAttributionResultRepository",
     "PgBaselineRepository",
+    "PgConnectionRepository",
     "PgCostEventRepository",
     "PgDeploymentRepository",
     "PgEntityAliasRepository",

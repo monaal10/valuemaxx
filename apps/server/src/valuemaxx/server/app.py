@@ -40,6 +40,7 @@ from anyio.to_thread import run_sync
 from valuemaxx.agent_integrability.discovery import build_default_registry
 from valuemaxx.api.app import build_app
 from valuemaxx.api.auth_proxy import mount_auth_proxy
+from valuemaxx.api.connection_inbound import mount_connection_inbound_route
 from valuemaxx.api.console import mount_console
 from valuemaxx.attribution import AttributionRuntime
 from valuemaxx.attribution import bind_runtime as bind_attribution_runtime
@@ -63,18 +64,21 @@ from valuemaxx.metrics import bind_runtime as bind_metrics_runtime
 from valuemaxx.optimization import OptimizationService
 from valuemaxx.optimization import bind_runtime as bind_optimization_runtime
 from valuemaxx.optimization.control import observe_cost_events
+from valuemaxx.outcomes.capabilities import bind_connections
+from valuemaxx.outcomes.connection_service import ConnectionService
 from valuemaxx.server.auth_bridge import make_session_fetcher, neon_auth_engine, utc_now
 from valuemaxx.server.auth_sender import httpx_auth_sender
 from valuemaxx.server.credentials import CredentialRuntime, register_credential_capabilities
 from valuemaxx.server.provider_keys import StoredKeyResolver
 from valuemaxx.server.settings import DEV_TENANT_ID, ServerSettings
-from valuemaxx.server.store_bridge import StoreBridge
+from valuemaxx.server.store_bridge import StoreBridge, SyncConnectionStore
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
 
     from fastapi import FastAPI
     from valuemaxx.capabilities import Registry
+    from valuemaxx.core.connection import ConnectionRecord
     from valuemaxx.core.optimization import OptimizationControlPolicy, OptimizationObservation
 
 
@@ -359,6 +363,23 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
                 active_for=credentials.active_provider_key,
             )
         optimization_service = _wire_runtimes(registry, bridge, resolved)
+        if resolved.secrets_key:
+            box = SecretBox(resolved.secrets_key)
+            bind_connections(
+                registry,
+                ConnectionService(
+                    store=SyncConnectionStore(bridge.portal, bridge.connections),
+                    seal=lambda plaintext: (
+                        (sealed := box.seal(plaintext)).ciphertext,
+                        sealed.nonce,
+                    ),
+                    # The URL a customer pastes into their provider must be reachable
+                    # from the public internet, so it is the gateway origin rather than
+                    # this app's internal address.
+                    origin=resolved.gateway_url,
+                    now=lambda: datetime.now(UTC),
+                ),
+            )
         tenant_ids = tuple(
             dict.fromkeys(
                 TenantId(UUID(value)) for value in resolved.resolved_ingest_keys().values()
@@ -395,6 +416,45 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
         # means `/` resolves to the self-hosted one and the console is unreachable.
         dashboard=not resolved.console_dist,
     )
+
+    # The inbound webhook door for third-party connections. A fixed transport route,
+    # like the OTLP collector, because the tenant comes from the URL token rather than
+    # from an API key — a provider posting a webhook to us has no valuemaxx credential.
+    #
+    # The closures read app.state at REQUEST time: the store bridge is opened in the
+    # lifespan, after routes are mounted, so binding the repository here directly would
+    # capture nothing.
+    async def _resolve_connection(token_hash: str) -> ConnectionRecord | None:
+        bridge: StoreBridge | None = getattr(app.state, "store_bridge", None)
+        if bridge is None:
+            return None
+        return await bridge.connections.resolve_by_token_hash(token_hash)
+
+    async def _handle_delivery(
+        *, connection: ConnectionRecord, body: bytes, at: datetime
+    ) -> str | None:
+        bridge: StoreBridge | None = getattr(app.state, "store_bridge", None)
+        if bridge is not None:
+            # Only the first one moves it; this is what turns "we minted a URL" into
+            # "this connection is demonstrably wired".
+            await bridge.connections.mark_received(connection.tenant_id, connection.id, at=at)
+        del body
+        return None
+
+    def _open_secret(*, ciphertext: str, nonce: str) -> str:
+        if not resolved.secrets_key:
+            msg = "VALUEMAXX_SECRETS_KEY is not set; inbound connections cannot verify"
+            raise RuntimeError(msg)
+        return SecretBox(resolved.secrets_key).open_parts(ciphertext, nonce)
+
+    mount_connection_inbound_route(
+        app,
+        resolve=_resolve_connection,
+        open_secret=_open_secret,
+        handle=_handle_delivery,
+        now=lambda: datetime.now(UTC),
+    )
+
     # The assembled registry is the composition root's affordance: it is the SAME
     # ``Registry`` the surfaces project from and the runtimes bind against, so an
     # operator/test can re-bind a capability runtime (e.g. re-point ``run_metric`` at

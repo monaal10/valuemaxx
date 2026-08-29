@@ -41,6 +41,13 @@ class ConnectionRecord(TenantScopedModel):
     """A short non-secret handle so two connections can be told apart in a UI."""
 
     label: str = ""
+    signing_secret_ciphertext: str | None = None
+    signing_secret_nonce: str | None = None
+    """The provider's own signing secret, sealed. Stripe issues one when the customer
+    creates the endpoint, so it arrives AFTER the URL is minted and is null until then.
+    Sealed under the same master key as a provider key: a dump of this table decrypts
+    nothing on its own."""
+
     created_by: str = Field(min_length=1)
     created_at: datetime
     first_event_at: datetime | None = None
@@ -51,8 +58,15 @@ class ConnectionRecord(TenantScopedModel):
         """Whether outcomes can actually arrive on this connection right now."""
         return self.status is ConnectionStatus.ACTIVE and self.revoked_at is None
 
+    @property
+    def can_verify(self) -> bool:
+        """Whether a delivery on this connection can have its signature checked."""
+        return self.signing_secret_ciphertext is not None and self.signing_secret_nonce is not None
+
     @model_validator(mode="after")
     def _active_means_something_arrived(self) -> ConnectionRecord:
+        if (self.signing_secret_ciphertext is None) != (self.signing_secret_nonce is None):
+            raise ValueError("a sealed signing secret needs both its ciphertext and its nonce")
         if self.status is ConnectionStatus.ACTIVE and self.first_event_at is None:
             raise ValueError("an active connection must have received a verified event")
         if self.status is ConnectionStatus.REVOKED and self.revoked_at is None:

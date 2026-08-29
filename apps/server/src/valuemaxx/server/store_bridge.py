@@ -17,6 +17,7 @@ satisfy the synchronous core ABC the capture/metrics runtimes expect.
 
 from __future__ import annotations
 
+from functools import partial
 from typing import TYPE_CHECKING, Self
 
 from anyio.from_thread import BlockingPortal, start_blocking_portal
@@ -45,6 +46,7 @@ from valuemaxx.store.engine import create_engine, create_sessionmaker
 from valuemaxx.store.migrations_api import upgrade_to_head
 from valuemaxx.store.repositories import (
     PgBaselineRepository,
+    PgConnectionRepository,
     PgCostEventRepository,
     PgDeploymentRepository,
     PgEntityAliasRepository,
@@ -71,6 +73,7 @@ if TYPE_CHECKING:
 
     from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
     from valuemaxx.core.alias import EntityAlias
+    from valuemaxx.core.connection import ConnectionRecord
     from valuemaxx.core.cost import CostEvent
     from valuemaxx.core.eval.models import EvalDataset, EvalRecommendation
     from valuemaxx.core.ids import OutcomeEventId, RunId, TenantId
@@ -113,6 +116,7 @@ class StoreBridge:
         self._runs = PgRunRepository(sessions)
         self._aliases = PgEntityAliasRepository(sessions)
         self._ingest_keys = PgIngestKeyRepository(sessions)
+        self._connections = PgConnectionRepository(sessions)
         self._provider_keys = PgProviderKeyRepository(sessions)
         self._review_queue = PgReviewQueue(sessions)
         self._raw_records = PgRawRecordRepository(sessions)
@@ -155,6 +159,12 @@ class StoreBridge:
         are one-offs rather than the CRUD the facades cover.
         """
         return self._portal
+
+    @property
+    def connections(self) -> PgConnectionRepository:
+        """Inbound third-party connections. Async: the webhook door calls it from
+        the request loop, where it resolves a token hash to a tenant."""
+        return self._connections
 
     @property
     def ingest_keys(self) -> PgIngestKeyRepository:
@@ -619,3 +629,40 @@ __all__ = [
     "SyncReviewQueue",
     "SyncRunRepository",
 ]
+
+
+class SyncConnectionStore:
+    """Sync facade over the async connection repository.
+
+    Capability handlers are sync and the repository is async, the same split every
+    other runtime here bridges. The inbound webhook door does NOT use this: it is
+    already on the request loop and calls the async repository directly.
+    """
+
+    def __init__(self, portal: BlockingPortal, repo: PgConnectionRepository) -> None:
+        self._portal = portal
+        self._repo = repo
+
+    def append(self, record: ConnectionRecord) -> None:
+        self._portal.call(self._repo.append, record)
+
+    def list_for_tenant(self, tenant_id: TenantId) -> Sequence[ConnectionRecord]:
+        return self._portal.call(self._repo.list_for_tenant, tenant_id)
+
+    def set_signing_secret(
+        self, tenant_id: TenantId, connection_id: str, *, ciphertext: str, nonce: str
+    ) -> None:
+        self._portal.call(
+            partial(
+                self._repo.set_signing_secret,
+                tenant_id,
+                connection_id,
+                ciphertext=ciphertext,
+                nonce=nonce,
+            )
+        )
+
+    def revoke(self, tenant_id: TenantId, connection_id: str, *, revoked_at: datetime) -> None:
+        self._portal.call(
+            partial(self._repo.revoke, tenant_id, connection_id, revoked_at=revoked_at)
+        )

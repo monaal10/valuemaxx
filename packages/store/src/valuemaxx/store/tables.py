@@ -144,6 +144,35 @@ provider_key = Table(
 )
 
 
+connection = Table(
+    "valuemaxx_connection",
+    metadata,
+    Column("id", String(), primary_key=True),
+    _tenant_id_column(),
+    Column("provider", String(64), nullable=False),
+    Column("status", String(16), nullable=False),
+    # The hash, never the token. Unique GLOBALLY for the same reason an ingest key's
+    # is: resolving an inbound token is how a webhook discovers which tenant it
+    # belongs to, so a hash that existed twice would be a delivery belonging to two.
+    Column("inbound_token_hash", String(64), nullable=False, unique=True),
+    Column("fingerprint", String(), nullable=False),
+    Column("label", String(), nullable=False, server_default=""),
+    # The provider's own signing secret, sealed under the master key that lives in the
+    # environment. Null until the customer pastes it back from the provider.
+    Column("signing_secret_ciphertext", String(), nullable=True),
+    Column("signing_secret_nonce", String(), nullable=True),
+    Column("created_by", String(), nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    # Null until a verified delivery lands. This column is what makes "connected"
+    # a fact rather than a claim about a URL we minted.
+    Column("first_event_at", DateTime(timezone=True), nullable=True),
+    Column("revoked_at", DateTime(timezone=True), nullable=True),
+    # The hot path: every inbound webhook resolves its tenant through this index.
+    Index("ix_valuemaxx_connection_token", "inbound_token_hash"),
+    Index("ix_valuemaxx_connection_tenant", "tenant_id"),
+)
+
+
 cost_event = Table(
     "valuemaxx_cost_event",
     metadata,
@@ -522,6 +551,7 @@ __all__ = [
     "allocation_line",
     "allocation_rollup",
     "attribution_result",
+    "connection",
     "cost_event",
     "eval_dataset",
     "eval_recommendation",

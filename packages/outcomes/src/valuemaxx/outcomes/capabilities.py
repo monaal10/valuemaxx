@@ -22,10 +22,15 @@ The request/response envelopes are pydantic models that live in this allowlisted
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import TYPE_CHECKING
+from uuid import UUID
+from weakref import WeakKeyDictionary
 
 from pydantic import BaseModel
 from valuemaxx.capabilities import Mode, Surface, capability
+from valuemaxx.core import TenantId
+from valuemaxx.outcomes.connection_service import ConnectionNotWiredError, ConnectionService
 from valuemaxx.outcomes.errors import OutcomeRuleError
 from valuemaxx.outcomes.loader import load_rules
 from valuemaxx.outcomes.predicate import SafePredicateValidator
@@ -88,6 +93,82 @@ class ListOutcomeRulesResponse(BaseModel):
     error: str | None
 
 
+class CreateConnectionRequest(BaseModel):
+    tenant_id: str
+    provider: str
+    created_by: str
+    label: str = ""
+
+
+class CreateConnectionResponse(BaseModel):
+    connection_id: str
+    provider: str
+    fingerprint: str
+    inbound_url: str
+    """Returned ONCE. Only the token's hash is stored, so it cannot be shown again."""
+
+
+class SetConnectionSecretRequest(BaseModel):
+    tenant_id: str
+    connection_id: str
+    signing_secret: str
+
+
+class SetConnectionSecretResponse(BaseModel):
+    connection_id: str
+    can_verify: bool
+
+
+class ListConnectionsRequest(BaseModel):
+    tenant_id: str
+
+
+class ConnectionSummary(BaseModel):
+    connection_id: str
+    provider: str
+    status: str
+    fingerprint: str
+    label: str
+    can_verify: bool
+    first_event_at: datetime | None
+    revoked_at: datetime | None
+
+
+class ListConnectionsResponse(BaseModel):
+    connections: list[ConnectionSummary]
+
+
+class RevokeConnectionRequest(BaseModel):
+    tenant_id: str
+    connection_id: str
+
+
+class RevokeConnectionResponse(BaseModel):
+    connection_id: str
+    revoked: bool
+
+
+class _ConnectionHolder:
+    __slots__ = ("service",)
+
+    def __init__(self) -> None:
+        self.service: ConnectionService | None = None
+
+    def require(self) -> ConnectionService:
+        if self.service is None:
+            raise ConnectionNotWiredError(
+                "connection capabilities are not wired; call bind_connections() at startup"
+            )
+        return self.service
+
+
+_CONNECTION_HOLDERS: WeakKeyDictionary[object, _ConnectionHolder] = WeakKeyDictionary()
+
+
+def _conn_tenant(value: str) -> TenantId:
+    return TenantId(UUID(value))
+
+
 def ingest_webhook_outcome_handler(
     request: IngestWebhookOutcomeRequest,
 ) -> IngestWebhookOutcomeResponse:
@@ -124,8 +205,115 @@ def list_outcome_rules_handler(request: ListOutcomeRulesRequest) -> ListOutcomeR
     return ListOutcomeRulesResponse(rules=summaries, error=None)
 
 
+def bind_connections(registry: Registry, service: ConnectionService) -> None:
+    """Give the registered connection capabilities their runtime."""
+    holder = _CONNECTION_HOLDERS.get(registry)
+    if holder is None:
+        raise ConnectionNotWiredError("call register(registry) before bind_connections()")
+    holder.service = service
+
+
 def register(registry: Registry) -> None:
     """Register the outcomes package's three capabilities into ``registry``."""
+    holder = _ConnectionHolder()
+    _CONNECTION_HOLDERS[registry] = holder
+
+    def create_handler(request: CreateConnectionRequest) -> CreateConnectionResponse:
+        record, url = holder.require().create(
+            tenant_id=_conn_tenant(request.tenant_id),
+            provider=request.provider,
+            created_by=request.created_by,
+            label=request.label,
+        )
+        return CreateConnectionResponse(
+            connection_id=record.id,
+            provider=record.provider,
+            fingerprint=record.fingerprint,
+            inbound_url=url,
+        )
+
+    def set_secret_handler(request: SetConnectionSecretRequest) -> SetConnectionSecretResponse:
+        holder.require().set_signing_secret(
+            tenant_id=_conn_tenant(request.tenant_id),
+            connection_id=request.connection_id,
+            secret=request.signing_secret,
+        )
+        return SetConnectionSecretResponse(connection_id=request.connection_id, can_verify=True)
+
+    def list_handler(request: ListConnectionsRequest) -> ListConnectionsResponse:
+        rows = holder.require().list(tenant_id=_conn_tenant(request.tenant_id))
+        return ListConnectionsResponse(
+            connections=[
+                ConnectionSummary(
+                    connection_id=row.id,
+                    provider=row.provider,
+                    status=row.status.value,
+                    fingerprint=row.fingerprint,
+                    label=row.label,
+                    can_verify=row.can_verify,
+                    first_event_at=row.first_event_at,
+                    revoked_at=row.revoked_at,
+                )
+                for row in rows
+            ]
+        )
+
+    def revoke_handler(request: RevokeConnectionRequest) -> RevokeConnectionResponse:
+        holder.require().revoke(
+            tenant_id=_conn_tenant(request.tenant_id), connection_id=request.connection_id
+        )
+        return RevokeConnectionResponse(connection_id=request.connection_id, revoked=True)
+
+    # Registered one by one rather than in a loop: a loop over heterogeneous
+    # (input, output, handler) triples widens them to a union and the generic that
+    # binds a handler to its own models stops checking anything.
+    registry.register(
+        capability(
+            name="create_connection",
+            input_model=CreateConnectionRequest,
+            output_model=CreateConnectionResponse,
+            handler=create_handler,
+            description="Mint an inbound URL for a third-party app. The URL is returned once.",
+            surfaces=_REQUEST_RESPONSE_SURFACES,
+            mode=Mode.REQUEST_RESPONSE,
+        )
+    )
+    registry.register(
+        capability(
+            name="set_connection_secret",
+            input_model=SetConnectionSecretRequest,
+            output_model=SetConnectionSecretResponse,
+            handler=set_secret_handler,
+            description=(
+                "Store the provider's own signing secret, sealed, so deliveries can verify."
+            ),
+            surfaces=_REQUEST_RESPONSE_SURFACES,
+            mode=Mode.REQUEST_RESPONSE,
+        )
+    )
+    registry.register(
+        capability(
+            name="list_connections",
+            input_model=ListConnectionsRequest,
+            output_model=ListConnectionsResponse,
+            handler=list_handler,
+            description="List this tenant's inbound connections, revoked ones included.",
+            surfaces=_REQUEST_RESPONSE_SURFACES,
+            mode=Mode.REQUEST_RESPONSE,
+        )
+    )
+    registry.register(
+        capability(
+            name="revoke_connection",
+            input_model=RevokeConnectionRequest,
+            output_model=RevokeConnectionResponse,
+            handler=revoke_handler,
+            description="Revoke an inbound connection. Its URL stops resolving immediately.",
+            surfaces=_REQUEST_RESPONSE_SURFACES,
+            mode=Mode.REQUEST_RESPONSE,
+        )
+    )
+
     registry.register(
         capability(
             name="ingest_webhook_outcome",
@@ -168,13 +356,23 @@ def register(registry: Registry) -> None:
 
 
 __all__ = [
+    "ConnectionSummary",
+    "CreateConnectionRequest",
+    "CreateConnectionResponse",
     "IngestWebhookOutcomeRequest",
     "IngestWebhookOutcomeResponse",
+    "ListConnectionsRequest",
+    "ListConnectionsResponse",
     "ListOutcomeRulesRequest",
     "ListOutcomeRulesResponse",
     "OutcomeRuleSummary",
+    "RevokeConnectionRequest",
+    "RevokeConnectionResponse",
+    "SetConnectionSecretRequest",
+    "SetConnectionSecretResponse",
     "ValidateOutcomeRuleRequest",
     "ValidateOutcomeRuleResponse",
+    "bind_connections",
     "ingest_webhook_outcome_handler",
     "list_outcome_rules_handler",
     "register",
