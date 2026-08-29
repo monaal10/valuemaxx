@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>valuemaxx — the control plane for AI applications</title>
-<meta name="description" content="valuemaxx prices every AI task, binds it to the business outcome it produced, proves a cheaper configuration holds that outcome, then enforces the decision in production on a ramp you can stop." />
+<title>valuemaxx — what is your AI actually costing you?</title>
+<meta name="description" content="Find out what your AI costs per sale, per booking, per solved ticket. We find a cheaper way to get the same result, prove it works, and let you switch it off at any time." />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Newsreader:ital,opsz,wght@0,6..72,300..600;1,6..72,300..500&display=swap" />
@@ -38,11 +38,11 @@
         <span class="lab">Hosted &middot; your provider key never leaves your request</span>
       </div>
 
-      <h1 class="r r2">Every AI task, <em style="font-weight: 300;">continuously</em> optimised for cost, speed and outcome.</h1>
+      <h1 class="r r2">What is your AI <em style="font-weight: 300;">actually</em> costing you?</h1>
 
       <div class="rule-in" style="height: 1px; background: var(--vmx-ink); width: 100%;"></div>
 
-      <p class="lead r r3">valuemaxx prices every call, binds it to the business outcome it produced, proves a cheaper configuration holds that outcome &mdash; then enforces the decision in production on a ramp you can stop mid&#8209;sentence.</p>
+      <p class="lead r r3">Not per token. Per sale, per booking, per solved ticket. We find you a cheaper way to get the same result &mdash; and prove it before anything changes.</p>
 
       <div class="r r4" style="display: flex; align-items: center; gap: 13px; flex-wrap: wrap;">
         <a class="btn btn-solid btn-lg" href="https://valuemaxx-app.fly.dev/sign-up">
@@ -52,12 +52,12 @@
         <a class="btn btn-lg" href="#interface"><span>See the integration</span></a>
       </div>
 
-      <p class="lab" style="letter-spacing: 0.08em;">No credit card &middot; first outcome cost in about five minutes</p>
+      <p class="lab" style="letter-spacing: 0.08em;">No card &middot; your first real number in about five minutes</p>
     </div>
 
     <div class="figure panel panel-strong r r2">
       <div class="panel-head" style="align-items: center;">
-        <span class="lab" style="color: var(--vmx-ink);">Fig.&nbsp;01 &mdash; configuration search</span>
+        <span class="lab" style="color: var(--vmx-ink);">Fig.&nbsp;01 &mdash; searching for a cheaper setup</span>
         <span class="lab blink" style="color: var(--vmx-pass);">&#9679;&nbsp;running</span>
       </div>
       <canvas id="vmx-field" width="650" height="438" aria-label="A live simulation of valuemaxx searching the configuration space: candidate configurations plotted by cost per outcome against quality parity, with the winning configuration highlighted."></canvas>
@@ -72,7 +72,7 @@
 <!-- ============ ABSTRACT ============ -->
 <section class="wrap abstract">
   <span class="lab" style="padding-top: 8px;">Abstract</span>
-  <p style="font-size: 21px; line-height: 1.58; text-wrap: pretty;">Last month&#39;s LLM calls cost <span class="m" style="font-size: 19px;">$82,400</span>. Your traces do not show that this worked out to <span class="m" style="font-size: 19px;">$19.54</span> per meeting booked, that <span class="m" style="font-size: 19px;">38%</span> of the spend produced no outcome at all, or that a cheaper model would have held the same booking rate. valuemaxx is the control loop that closes all three &mdash; and labels its own precision at every step rather than hiding it.</p>
+  <p style="font-size: 21px; line-height: 1.58; text-wrap: pretty;">Last month&#39;s LLM calls cost <span class="m" style="font-size: 19px;">$82,400</span>. Nothing you have today tells you that came to <span class="m" style="font-size: 19px;">$19.54</span> per meeting booked, that <span class="m" style="font-size: 19px;">38%</span> of it bought nothing at all, or that a cheaper model would have booked just as many. valuemaxx answers all three &mdash; and tells you how sure it is each time, instead of hiding it.</p>
   <div style="display: flex; flex-direction: column; gap: 12px; padding-top: 6px; border-left: 1px solid var(--vmx-rule); padding-left: 22px;">
     <span class="lab">Works with</span>
     <span class="m" style="font-size: 12.5px; line-height: 1.8; color: var(--vmx-ink-2);">openai &middot; anthropic<br>gemini &middot; deepseek<br>openrouter<br>vercel ai sdk &middot; langchain<br>opentelemetry &middot; raw http</span>
@@ -87,7 +87,7 @@
       <span class="lab">The gap</span>
     </div>
     <div style="display: flex; flex-direction: column; gap: 34px;">
-      <h2 style="max-width: 22ch;">Your traces know the cost. They do not know <em>what it bought</em>.</h2>
+      <h2 style="max-width: 22ch;">You know the bill. You do not know <em>what it bought</em>.</h2>
 
       <div class="cols-3">
         <div class="rowx rowx-wide cell">
@@ -98,12 +98,12 @@
         <div class="rowx rowx-wide cell" style="padding-left: 26px;">
           <span class="idx m">02</span>
           <h3 style="font-size: 22px; line-height: 1.25;">How much should you trust that number?</h3>
-          <p style="font-size: 15.5px; line-height: 1.6; color: var(--vmx-muted);">Every figure carries how the cost was known, how firmly it joined the outcome, and whether the link was observed or inferred. All three are system&#8209;owned.</p>
+          <p style="font-size: 15.5px; line-height: 1.6; color: var(--vmx-muted);">We show you how sure we are about every number &mdash; and you cannot talk us into being surer. That judgement is ours, not a setting.</p>
         </div>
         <div class="rowx rowx-wide cell" style="padding-left: 26px;">
           <span class="idx m">03</span>
           <h3 style="font-size: 22px; line-height: 1.25;">What would bring it down, provably?</h3>
-          <p style="font-size: 15.5px; line-height: 1.6; color: var(--vmx-muted);">A candidate is compared on cost <em>per outcome</em>, never per token, and a switch is only called safe when a properly powered test says the outcome rate held.</p>
+          <p style="font-size: 15.5px; line-height: 1.6; color: var(--vmx-muted);">We compare what a sale costs, never what a token costs. And we only call a switch safe once we have tried it on enough of your traffic to be sure.</p>
         </div>
       </div>
 
@@ -122,7 +122,7 @@
     <div style="display: flex; flex-direction: column; gap: 30px;">
       <div style="display: flex; align-items: end; justify-content: space-between; gap: 40px; flex-wrap: wrap;">
         <h2 style="max-width: 18ch;">Four moves, running <em>continuously</em></h2>
-        <p class="note" style="max-width: 42ch;">Not a report you read once a quarter. The loop keeps determining whether your current configuration is still the right one as the workload and the model market move.</p>
+        <p class="note" style="max-width: 44ch;">Not a report you read once a quarter. It keeps checking whether your current setup is still the best one, as your traffic changes and new models arrive.</p>
       </div>
 
       <svg width="100%" viewBox="0 0 1240 82" role="img" aria-label="A signal travelling through capture, bind, prove and enforce" style="display: block;">
@@ -147,7 +147,7 @@
             <span class="idx m">02</span><span class="lab" style="font-size: 10.5px;">one event</span>
           </div>
           <h3 class="m" style="font-size: 15px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;">Bind</h3>
-          <p style="font-size: 15.5px; line-height: 1.6; color: var(--vmx-muted);">One event at the moment the business fact becomes true. It joins to the spend on your own durable id &mdash; days later, in another process, under a different name.</p>
+          <p style="font-size: 15.5px; line-height: 1.6; color: var(--vmx-muted);">Tell us when the sale happens &mdash; one line, wherever that is in your app. We match it to the money, even if it arrives days later somewhere else.</p>
         </div>
         <div class="rowx rowx-wide cell" style="padding-left: 24px;">
           <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 10px;">
@@ -178,7 +178,7 @@
     <div style="display: flex; flex-direction: column; gap: 30px;">
       <div style="display: flex; align-items: end; justify-content: space-between; gap: 40px; flex-wrap: wrap;">
         <h2 style="max-width: 19ch;">Some numbers count. <em>We tell you which.</em></h2>
-        <p class="note" style="max-width: 40ch;">Two outcomes, same ledger. One is billing&#8209;grade. The other is real, and deliberately left out of the denominator.</p>
+        <p class="note" style="max-width: 44ch;">Both of these really happened. We only counted one &mdash; because we could not be certain the other was ours.</p>
       </div>
 
       <div class="panel panel-strong">
@@ -265,13 +265,13 @@
             <div>}</div>
             <div style="height: 24px;"></div>
           </div>
-          <p style="font-size: 15.5px; line-height: 1.6; color: #8c847c;">Fire it wherever the business fact becomes true. A duplicate identifier is accepted and ignored, so at&#8209;least&#8209;once senders never inflate a denominator.</p>
+          <p style="font-size: 15.5px; line-height: 1.6; color: #8c847c;">Send it wherever the sale happens in your code. Send it twice and we ignore the second one, so a retry can never inflate your numbers.</p>
         </div>
       </div>
 
       <div style="display: flex; align-items: baseline; gap: 20px; padding-top: 22px; border-top: 1px solid #4a443c;">
         <span class="lab" style="color: var(--vmx-advisory-on-dark); white-space: nowrap;">Note</span>
-        <p class="note" style="max-width: 92ch;">Every reply carries <span class="m" style="color: var(--vmx-paper);">attached</span>. A 200 alone does not mean the event found its cost &mdash; an outcome that matched nothing looks identical to a successful one, and stays invisible until someone notices the denominator is too small.</p>
+        <p class="note" style="max-width: 92ch;">Every reply carries <span class="m" style="color: var(--vmx-paper);">attached</span>. A 200 on its own does not mean we found the matching spend &mdash; one that matched nothing looks exactly the same, so check that field rather than the status code.</p>
       </div>
     </div>
   </div>
@@ -286,8 +286,8 @@
     </div>
     <div style="display: flex; flex-direction: column; gap: 34px;">
       <div style="display: flex; align-items: end; justify-content: space-between; gap: 40px; flex-wrap: wrap;">
-        <h2 style="max-width: 18ch;">Autonomy you can stop <em>mid&#8209;sentence</em></h2>
-        <p class="note" style="max-width: 44ch;">A recommendation is evidence, not an action. Production takes a separate, explicit authorization scoped to one call site and one incumbent configuration &mdash; and the gateway refuses it if either has drifted.</p>
+        <h2 style="max-width: 18ch;">Nothing changes <em>until you say so</em></h2>
+        <p class="note" style="max-width: 46ch;">A recommendation is evidence, not an action. You approve each change yourself, for one job at a time &mdash; and you can switch it off at any moment.</p>
       </div>
 
       <div class="cols-2">
@@ -388,7 +388,7 @@
         </div>
         <div class="rowx rowx-wide cell" style="padding-left: 26px;">
           <h3 class="m" style="font-size: 14px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;">Prompts are not retained</h3>
-          <p style="font-size: 15.5px; line-height: 1.6; color: var(--vmx-muted);">Content capture is off by default. We record token counts and metadata, not your prompts or completions, unless you explicitly opt a call site in for replay.</p>
+          <p style="font-size: 15.5px; line-height: 1.6; color: var(--vmx-muted);">We record how much was used, not what was said. Your prompts and the replies stay yours, unless you turn that on yourself for one job.</p>
         </div>
         <div class="rowx rowx-wide cell" style="padding-left: 26px;">
           <h3 class="m" style="font-size: 14px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;">We fail open</h3>
@@ -410,7 +410,7 @@
     <span class="lab" style="color: var(--vmx-ink);">Start</span>
     <div style="display: flex; align-items: end; justify-content: space-between; gap: 56px; flex-wrap: wrap;">
       <div style="display: flex; flex-direction: column; gap: 26px;">
-        <h2 style="font-size: 62px; line-height: 1.02; max-width: 16ch;">Find out what one outcome <em>costs you</em></h2>
+        <h2 style="font-size: 62px; line-height: 1.02; max-width: 16ch;">Find out what one sale <em>costs you</em></h2>
         <p style="font-size: 18px; line-height: 1.55; color: var(--vmx-muted); max-width: 52ch; text-wrap: pretty;">One changed base URL. Your first cost&#8209;per&#8209;outcome figure, with its confidence, in about five minutes.</p>
         <div style="display: flex; align-items: center; gap: 14px; padding-top: 4px; flex-wrap: wrap;">
           <a class="btn btn-solid btn-lg" href="https://valuemaxx-app.fly.dev/sign-up">
