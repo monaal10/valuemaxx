@@ -145,7 +145,7 @@ h2 {
    * 650x438 when the figure moved to a full-width band: scaling a narrow canvas
    * up only magnifies the crowding, where a wider drawing space actually
    * separates candidates along the cost axis. */
-  aspect-ratio: 1200 / 340;
+  aspect-ratio: 1200 / 320;
 }
 
 .figure-foot {
