@@ -20,9 +20,8 @@
       <span class="m" style="font-size: 14px; font-weight: 700;">valuemaxx</span>
     </a>
     <nav class="nav">
-      <a class="ln" href="#loop">How it works</a>
-      <a class="ln" href="#confidence">Confidence</a>
-      <a class="ln" href="#enforcement">Enforcement</a>
+      <a class="ln" href="#interface">How it works</a>
+      <a class="ln" href="#enforcement">Your control</a>
       <a class="ln" href="https://valuemaxx-app.fly.dev/sign-in" style="color: var(--vmx-faint);">Sign in</a>
       <a class="btn btn-sm" href="https://valuemaxx-app.fly.dev/sign-up"><span>Start free</span></a>
     </nav>
@@ -64,6 +63,24 @@
       <div class="figure-foot">
         <span id="vmx-cap" class="lab" style="color: var(--vmx-ink);">Observed</span>
         <span id="vmx-sub" class="m" style="font-size: 12px; color: var(--vmx-faint);">&nbsp;</span>
+      </div>
+      <div class="moves">
+        <div class="move" id="vmx-move-0">
+          <span class="lab move-n">01 &middot; Measure</span>
+          <p>Every call is priced, and matched to the sale it led to &mdash; even one that lands days later.</p>
+        </div>
+        <div class="move" id="vmx-move-1">
+          <span class="lab move-n">02 &middot; Compare</span>
+          <p>Every setup is priced on your own traffic, by what a sale costs rather than what a token costs.</p>
+        </div>
+        <div class="move" id="vmx-move-2">
+          <span class="lab move-n">03 &middot; Prove</span>
+          <p>Each is re-run on your real requests, and has to hold your results and your latency.</p>
+        </div>
+        <div class="move" id="vmx-move-3">
+          <span class="lab move-n">04 &middot; Roll out</span>
+          <p>The winner goes live a fraction at a time, and stops itself the moment anything looks wrong.</p>
+        </div>
       </div>
     </div>
   </div>
@@ -108,112 +125,6 @@
       </div>
 
       <p class="note" style="max-width: 88ch; border-top: 1px solid var(--vmx-rule); padding-top: 20px; font-size: 16px;">The outcome usually arrives later, in another process, under a different id &mdash; a CRM confirming a deal, a webhook resolving a ticket. That case is the reason valuemaxx exists, and most of the engineering is about getting it right.</p>
-    </div>
-  </div>
-</section>
-
-<!-- ============ §02 THE LOOP ============ -->
-<section id="loop" class="section grid-bg" style="background-color: var(--vmx-paper-sunk);">
-  <div class="wrap section-grid">
-    <div style="display: flex; flex-direction: column; gap: 8px;">
-      <span class="lab" style="color: var(--vmx-ink);">&sect;&thinsp;02</span>
-      <span class="lab">The loop</span>
-    </div>
-    <div style="display: flex; flex-direction: column; gap: 30px;">
-      <div style="display: flex; align-items: end; justify-content: space-between; gap: 40px; flex-wrap: wrap;">
-        <h2 style="max-width: 18ch;">Four moves, running <em>continuously</em></h2>
-        <p class="note" style="max-width: 44ch;">Not a report you read once a quarter. It keeps checking whether your current setup is still the best one, as your traffic changes and new models arrive.</p>
-      </div>
-
-      <svg width="100%" viewBox="0 0 1240 82" role="img" aria-label="A signal travelling through capture, bind, prove and enforce" style="display: block;">
-        <line x1="0" y1="41" x2="1240" y2="41" stroke="#d8d0c3" stroke-width="1"/>
-        <path class="pulse" d="M0 41 H1240" fill="none" stroke="#2f6f4f" stroke-width="2" stroke-linecap="round"/>
-        <circle cx="8" cy="41" r="4" fill="#f2eee5" stroke="#17150f" stroke-width="1.5"/>
-        <circle cx="418" cy="41" r="4" fill="#f2eee5" stroke="#17150f" stroke-width="1.5"/>
-        <circle cx="828" cy="41" r="4" fill="#f2eee5" stroke="#17150f" stroke-width="1.5"/>
-        <circle cx="1232" cy="41" r="4" fill="#f2eee5" stroke="#17150f" stroke-width="1.5"/>
-      </svg>
-
-      <div class="cols-4">
-        <div class="rowx rowx-wide cell">
-          <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 10px;">
-            <span class="idx m">01</span><span class="lab" style="font-size: 10.5px;">gateway</span>
-          </div>
-          <h3 class="m" style="font-size: 15px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;">Capture</h3>
-          <p style="font-size: 15.5px; line-height: 1.6; color: var(--vmx-muted);">Point your base URL at us. Every call is priced server&#8209;side &mdash; streaming, cache tokens and client&#8209;disconnect recovery included. The provider sees exactly the request you wrote.</p>
-        </div>
-        <div class="rowx rowx-wide cell" style="padding-left: 24px;">
-          <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 10px;">
-            <span class="idx m">02</span><span class="lab" style="font-size: 10.5px;">one event</span>
-          </div>
-          <h3 class="m" style="font-size: 15px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;">Bind</h3>
-          <p style="font-size: 15.5px; line-height: 1.6; color: var(--vmx-muted);">Tell us when the sale happens &mdash; one line, wherever that is in your app. We match it to the money, even if it arrives days later somewhere else.</p>
-        </div>
-        <div class="rowx rowx-wide cell" style="padding-left: 24px;">
-          <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 10px;">
-            <span class="idx m">03</span><span class="lab" style="font-size: 10.5px;">replay</span>
-          </div>
-          <h3 class="m" style="font-size: 15px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;">Prove</h3>
-          <p style="font-size: 15.5px; line-height: 1.6; color: var(--vmx-muted);">Candidates are repriced on your observed token mix, replayed against real captured traffic, and graded on what you said good means. Cost per outcome, never per token.</p>
-        </div>
-        <div class="rowx rowx-wide cell" style="padding-left: 24px;">
-          <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 10px;">
-            <span class="idx m">04</span><span class="lab" style="font-size: 10.5px;">gateway</span>
-          </div>
-          <h3 class="m" style="font-size: 15px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;">Enforce</h3>
-          <p style="font-size: 15.5px; line-height: 1.6; color: var(--vmx-muted);">A separate authorization puts the winner into production on a fixed ramp, with fast rollback signals, a per&#8209;call bypass header and a kill switch.</p>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ============ §03 CONFIDENCE ============ -->
-<section id="confidence" class="section">
-  <div class="wrap section-grid">
-    <div style="display: flex; flex-direction: column; gap: 8px;">
-      <span class="lab" style="color: var(--vmx-ink);">&sect;&thinsp;03</span>
-      <span class="lab">Confidence</span>
-    </div>
-    <div style="display: flex; flex-direction: column; gap: 30px;">
-      <div style="display: flex; align-items: end; justify-content: space-between; gap: 40px; flex-wrap: wrap;">
-        <h2 style="max-width: 19ch;">Some numbers count. <em>We tell you which.</em></h2>
-        <p class="note" style="max-width: 44ch;">Both of these really happened. We only counted one &mdash; because we could not be certain the other was ours.</p>
-      </div>
-
-      <div class="panel panel-strong">
-        <div class="ledger-row ledger-head">
-          <span class="lab">Outcome</span>
-          <span class="lab" style="text-align: right;">Cost each</span>
-          <span class="lab">How it was known</span>
-          <span class="lab" style="text-align: right;">In the number?</span>
-        </div>
-
-        <div class="ledger-row" style="border-bottom: 1px solid var(--vmx-rule);">
-          <span class="m" style="font-size: 14px;">meeting_booked</span>
-          <span class="m" style="font-size: 19px; text-align: right;">$19.54</span>
-          <div style="display: flex; gap: 7px; flex-wrap: wrap;">
-            <span class="tag tag-pass">measured</span><span class="tag tag-pass">exact</span>
-          </div>
-          <span class="m" style="font-size: 12.5px; text-align: right; color: var(--vmx-pass);">counted</span>
-        </div>
-        <p style="padding: 0 22px 18px; font-size: 14.5px; line-height: 1.55; color: var(--vmx-muted);">The CRM sent back your own id nine days later. Nothing was inferred, so it counts.</p>
-
-        <div class="ledger-row" style="border-top: 1px solid var(--vmx-ink); border-bottom: 1px solid var(--vmx-rule);">
-          <span class="m" style="font-size: 14px;">order_paid</span>
-          <span class="m" style="font-size: 19px; text-align: right; color: var(--vmx-faint);">$2.08</span>
-          <div style="display: flex; gap: 7px; flex-wrap: wrap;">
-            <span class="tag tag-advisory">estimated</span><span class="tag tag-advisory">candidate</span>
-          </div>
-          <span class="m" style="font-size: 12.5px; text-align: right; color: var(--vmx-advisory);">held back</span>
-        </div>
-        <p style="padding: 0 22px 20px; font-size: 14.5px; line-height: 1.55; color: var(--vmx-muted);">Three runs could have produced it. Rather than guess, we hold it for review and keep it out of the figure above.</p>
-      </div>
-
-      <div style="display: flex; align-items: baseline; gap: 20px; padding-top: 22px; border-top: 1px solid var(--vmx-rule);">
-        <span class="lab" style="white-space: nowrap;">The rule</span>
-        <p style="font-size: 17px; line-height: 1.55; max-width: 74ch; text-wrap: pretty;">You state what happened. valuemaxx decides how much to trust it &mdash; and spend that reached no outcome is shown, not quietly dropped.</p>
-      </div>
     </div>
   </div>
 </section>
@@ -282,86 +193,32 @@
   <div class="wrap section-grid">
     <div style="display: flex; flex-direction: column; gap: 8px;">
       <span class="lab" style="color: var(--vmx-ink);">&sect;&thinsp;05</span>
-      <span class="lab">Enforcement</span>
+      <span class="lab">Your control</span>
     </div>
     <div style="display: flex; flex-direction: column; gap: 34px;">
-      <div style="display: flex; align-items: end; justify-content: space-between; gap: 40px; flex-wrap: wrap;">
-        <h2 style="max-width: 18ch;">Nothing changes <em>until you say so</em></h2>
-        <p class="note" style="max-width: 46ch;">A recommendation is evidence, not an action. You approve each change yourself, for one job at a time &mdash; and you can switch it off at any moment.</p>
-      </div>
+      <h2 style="max-width: 18ch;">Nothing changes <em>until you say so</em></h2>
 
       <div class="cols-2">
-        <div style="display: flex; flex-direction: column; gap: 26px;">
-          <div style="display: flex; flex-direction: column; gap: 14px;">
-            <span class="lab">Fig.&nbsp;02 &mdash; the mandatory ramp</span>
-            <svg width="100%" viewBox="0 0 560 108" role="img" aria-label="The fixed rollout ramp: one percent, five percent, twenty five percent, then one hundred percent of traffic">
-              <line x1="4" y1="72" x2="556" y2="72" stroke="#d8d0c3" stroke-width="1"/>
-              <rect x="4" y="66" width="132" height="6" fill="#2f6f4f"/>
-              <rect x="140" y="60" width="132" height="12" fill="#2f6f4f"/>
-              <rect x="276" y="44" width="132" height="28" fill="#2f6f4f"/>
-              <rect x="412" y="12" width="144" height="60" fill="#2f6f4f" opacity="0.22"/>
-              <text x="4" y="94" font-size="12" fill="#17150f" font-family="JetBrains Mono, monospace">1%</text>
-              <text x="140" y="94" font-size="12" fill="#17150f" font-family="JetBrains Mono, monospace">5%</text>
-              <text x="276" y="94" font-size="12" fill="#17150f" font-family="JetBrains Mono, monospace">25%</text>
-              <text x="412" y="94" font-size="12" fill="#a49b91" font-family="JetBrains Mono, monospace">100%</text>
-            </svg>
-          </div>
-
-          <div style="display: flex; flex-direction: column;">
-            <div class="rowx rowx-wide" style="display: flex; gap: 18px; align-items: baseline; padding: 15px 0 16px; border-top: 1px solid var(--vmx-rule);">
-              <span class="idx m" style="flex-shrink: 0;">01</span>
-              <span style="font-size: 16px; line-height: 1.55; color: var(--vmx-ink-2);">The ramp is fixed at 1% &rarr; 5% &rarr; 25% &rarr; 100%. It is not a setting.</span>
-            </div>
-            <div class="rowx rowx-wide" style="display: flex; gap: 18px; align-items: baseline; padding: 15px 0 16px; border-top: 1px solid var(--vmx-rule);">
-              <span class="idx m" style="flex-shrink: 0;">02</span>
-              <span style="font-size: 16px; line-height: 1.55; color: var(--vmx-ink-2);">Rollback runs on fast signals only &mdash; error, refusal, parse failure, p95 latency. Delayed outcomes are deliberately excluded.</span>
-            </div>
-            <div class="rowx rowx-wide" style="display: flex; gap: 18px; align-items: baseline; padding: 15px 0 16px; border-top: 1px solid var(--vmx-rule);">
-              <span class="idx m" style="flex-shrink: 0;">03</span>
-              <span style="font-size: 16px; line-height: 1.55; color: var(--vmx-ink-2);">One header, <span class="m">x-vmx-bypass: 1</span>, exits any single call. A kill switch exits everything, immediately.</span>
-            </div>
-            <div class="rowx rowx-wide" style="display: flex; gap: 18px; align-items: baseline; padding: 15px 0 16px; border-top: 1px solid var(--vmx-rule);">
-              <span class="idx m" style="flex-shrink: 0;">04</span>
-              <span style="font-size: 16px; line-height: 1.55; color: var(--vmx-ink-2);">Disabled, invalid, source&#8209;mismatched or failed enforcement always falls back to your original request.</span>
-            </div>
-          </div>
+        <div style="display: flex; flex-direction: column; gap: 14px;">
+          <svg width="100%" viewBox="0 0 560 108" role="img" aria-label="How it grows once you approve it: one in a hundred people, then one in twenty, then one in four, then everyone">
+            <line x1="4" y1="72" x2="556" y2="72" stroke="#d8d0c3" stroke-width="1"/>
+            <rect x="4" y="66" width="132" height="6" fill="#2f6f4f"/>
+            <rect x="140" y="60" width="132" height="12" fill="#2f6f4f"/>
+            <rect x="276" y="44" width="132" height="28" fill="#2f6f4f"/>
+            <rect x="412" y="12" width="144" height="60" fill="#2f6f4f" opacity="0.22"/>
+            <text x="4" y="94" font-size="12" fill="#17150f" font-family="JetBrains Mono, monospace">1 in 100</text>
+            <text x="140" y="94" font-size="12" fill="#17150f" font-family="JetBrains Mono, monospace">1 in 20</text>
+            <text x="276" y="94" font-size="12" fill="#17150f" font-family="JetBrains Mono, monospace">1 in 4</text>
+            <text x="412" y="94" font-size="12" fill="#a49b91" font-family="JetBrains Mono, monospace">everyone</text>
+          </svg>
+          <span class="lab">How it grows, once you approve it</span>
         </div>
 
-        <div style="display: flex; flex-direction: column; gap: 14px;">
-          <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 16px;">
-            <span class="lab">Fig.&nbsp;03 &mdash; retained decision record</span>
-            <span class="tag tag-muted">sample</span>
-          </div>
-          <div style="display: flex; flex-direction: column;">
-            <div class="rowx rowx-wide" style="display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 18px; align-items: start; padding: 15px 0 16px; border-top: 1px solid var(--vmx-ink);">
-              <span class="m" style="font-size: 12px; color: var(--vmx-fainter); padding-top: 3px;">14:02</span>
-              <div style="display: flex; flex-direction: column; gap: 4px;">
-                <span style="font-size: 16px; line-height: 1.45;">Retested on new_evidence &mdash; 214 new calls</span>
-                <span class="m" style="font-size: 12px; line-height: 1.6; color: var(--vmx-fainter);">4 candidates price-ranked &middot; 3 replayed &middot; 1 skipped, no key reference</span>
-              </div>
-            </div>
-            <div class="rowx rowx-wide" style="display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 18px; align-items: start; padding: 15px 0 16px; border-top: 1px solid var(--vmx-rule);">
-              <span class="m" style="font-size: 12px; color: var(--vmx-fainter); padding-top: 3px;">14:26</span>
-              <div style="display: flex; flex-direction: column; gap: 4px;">
-                <span style="font-size: 16px; line-height: 1.45;">Quality parity held &mdash; CI [&minus;0.9%, +2.4%] against a &minus;3% floor</span>
-                <span class="m" style="font-size: 12px; line-height: 1.6; color: var(--vmx-fainter);">p95 0.94&times; incumbent, inside the 1.05&times; budget &middot; replay spend $4.12</span>
-              </div>
-            </div>
-            <div class="rowx rowx-wide" style="display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 18px; align-items: start; padding: 15px 0 16px; border-top: 1px solid var(--vmx-rule);">
-              <span class="m" style="font-size: 12px; color: var(--vmx-fainter); padding-top: 3px;">14:31</span>
-              <div style="display: flex; flex-direction: column; gap: 4px;">
-                <span style="font-size: 16px; line-height: 1.45;">Authorized &mdash; ramp opened at 1%</span>
-                <span class="m" style="font-size: 12px; line-height: 1.6; color: var(--vmx-fainter);">scoped to call site agent.invoice.extract, config 4f2a&hellip;c1</span>
-              </div>
-            </div>
-            <div class="rowx rowx-wide" style="display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 18px; align-items: start; padding: 15px 0 16px; border-top: 1px solid var(--vmx-rule);">
-              <span class="m" style="font-size: 12px; color: var(--vmx-fainter); padding-top: 3px;">&mdash;</span>
-              <div style="display: flex; flex-direction: column; gap: 4px;">
-                <span style="font-size: 16px; line-height: 1.45; color: var(--vmx-faint);">Nothing changed on 6 other checks this week</span>
-                <span class="m" style="font-size: 12px; line-height: 1.6; color: var(--vmx-fainter);">insufficient evidence is retained as a decision, not dropped</span>
-              </div>
-            </div>
-          </div>
+        <div class="guards">
+          <div class="guard"><span class="guard-dot"></span><span>It stops itself the moment anything slips.</span></div>
+          <div class="guard"><span class="guard-dot"></span><span>You can switch it off in one click.</span></div>
+          <div class="guard"><span class="guard-dot"></span><span>If we go down, your app keeps working.</span></div>
+          <div class="guard"><span class="guard-dot"></span><span>We see what it cost, not what it said.</span></div>
         </div>
       </div>
     </div>
@@ -396,10 +253,6 @@
         </div>
       </div>
 
-      <div style="display: flex; align-items: baseline; gap: 20px; padding-top: 22px; border-top: 1px solid var(--vmx-rule);">
-        <span class="lab" style="white-space: nowrap;">Compliance</span>
-        <p class="note" style="max-width: 80ch;"><span class="placeholder">[SOC 2 STATUS &mdash; fill in]</span> &middot; <span class="placeholder">[DATA RESIDENCY]</span> &middot; <span class="placeholder">[RETENTION WINDOW]</span> &mdash; ask us for the current security overview at <a class="ln" href="mailto:monaalsanghvi1998@gmail.com">monaalsanghvi1998@gmail.com</a>.</p>
-      </div>
     </div>
   </div>
 </section>

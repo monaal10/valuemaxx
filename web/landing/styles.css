@@ -311,3 +311,71 @@ h2 {
   /* Hit targets stay honest on a phone. */
   .btn-lg, .btn-md, .btn-sm { min-height: 48px; }
 }
+
+/* ---- the loop, under Fig. 01 ---------------------------------------------- */
+
+/* Four moves that light up with the phase the figure is running, so the loop is
+   something you watch rather than a list you read. The figure drives the class. */
+.moves {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: var(--vmx-border) solid var(--vmx-rule);
+}
+
+.move {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px 16px;
+  border-right: var(--vmx-border) solid var(--vmx-rule-hairline);
+  border-top: 2px solid transparent;
+  transition: background var(--vmx-dur) var(--vmx-ease), border-color var(--vmx-dur) var(--vmx-ease);
+}
+
+.move:last-child { border-right: 0; }
+
+.move p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--vmx-muted);
+}
+
+.move.is-on {
+  background: var(--vmx-paper-sunk);
+  border-top-color: var(--vmx-pass);
+}
+
+.move.is-on .move-n { color: var(--vmx-pass); }
+
+/* ---- the guarantees, in §05 ----------------------------------------------- */
+
+.guards {
+  display: flex;
+  flex-direction: column;
+}
+
+.guard {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 15px 0;
+  border-top: var(--vmx-border) solid var(--vmx-rule);
+  font-size: 19px;
+  line-height: 1.35;
+}
+
+.guard:last-child { border-bottom: var(--vmx-border) solid var(--vmx-rule); }
+
+.guard-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--vmx-pass);
+  flex-shrink: 0;
+  margin-top: 10px;
+}
+
+@media (max-width: 900px) {
+  .moves { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

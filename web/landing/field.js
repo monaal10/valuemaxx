@@ -10,35 +10,39 @@
  * question a visitor actually has once they understand the picture. */
 
 const FLOOR = -3.0;
+/* The latency budget, as a multiple of the incumbent's p95. A candidate that is
+ * cheaper and holds quality still loses if it is slower than this — which is the
+ * whole reason latency is drawn rather than assumed. */
+const LAT_BUDGET = 1.05;
 
 const MODELS = [
-  { name: "gpt-5.5", provider: "openai", base: 0.0891, q: 0.0 },
-  { name: "claude-sonnet-4-6", provider: "anthropic", base: 0.0774, q: 0.6 },
-  { name: "claude-haiku-4-5", provider: "anthropic", base: 0.0702, q: 0.8 },
-  { name: "gpt-5.5-mini", provider: "openai", base: 0.0611, q: -0.4 },
-  { name: "deepseek-v4", provider: "deepseek", base: 0.0524, q: 1.2 },
-  { name: "gemini-3-flash", provider: "gemini", base: 0.0489, q: -6.1 },
-  { name: "llama-4-maverick", provider: "openrouter", base: 0.0455, q: -4.4 },
-  { name: "gpt-5.5-nano", provider: "openai", base: 0.0402, q: -11.4 },
+  { name: "gpt-5.5", provider: "openai", base: 0.0891, q: 0.0, lat: 1.00 },
+  { name: "claude-sonnet-4-6", provider: "anthropic", base: 0.0774, q: 0.6, lat: 1.02 },
+  { name: "claude-haiku-4-5", provider: "anthropic", base: 0.0702, q: 0.8, lat: 0.82 },
+  { name: "gpt-5.5-mini", provider: "openai", base: 0.0611, q: -0.4, lat: 0.74 },
+  { name: "deepseek-v4", provider: "deepseek", base: 0.0524, q: 1.2, lat: 0.94 },
+  { name: "gemini-3-flash", provider: "gemini", base: 0.0489, q: -6.1, lat: 0.66 },
+  { name: "llama-4-maverick", provider: "openrouter", base: 0.0455, q: -4.4, lat: 1.28 },
+  { name: "gpt-5.5-nano", provider: "openai", base: 0.0402, q: -11.4, lat: 0.58 },
 ];
 const EFFORT = [
-  { k: "minimal", dc: -0.21, dq: -2.6 },
-  { k: "low", dc: -0.11, dq: -1.3 },
-  { k: "medium", dc: 0, dq: 0 },
-  { k: "high", dc: 0.17, dq: 0.9 },
+  { k: "minimal", dc: -0.21, dq: -2.6, dl: -0.16 },
+  { k: "low", dc: -0.11, dq: -1.3, dl: -0.08 },
+  { k: "medium", dc: 0, dq: 0, dl: 0 },
+  { k: "high", dc: 0.17, dq: 0.9, dl: 0.22 },
 ];
 const CAP = [
-  { k: 512, dc: -0.07, dq: -1.1 },
-  { k: 1024, dc: 0, dq: 0 },
-  { k: 2048, dc: 0.08, dq: 0.3 },
+  { k: 512, dc: -0.07, dq: -1.1, dl: -0.06 },
+  { k: 1024, dc: 0, dq: 0, dl: 0 },
+  { k: 2048, dc: 0.08, dq: 0.3, dl: 0.05 },
 ];
 
 const PHASES = [
   { at: 0, cap: "Observed", sub: "gpt-5.5 · effort=high · max_output=2048 — $0.0891 per outcome" },
   { at: 150, cap: "Search", sub: "price-ranking 96 configurations on this workload's observed token and cache mix" },
-  { at: 400, cap: "Replay", sub: "grading each against the −3.0% parity floor on real captured traffic" },
+  { at: 400, cap: "Replay", sub: "grading each against the −3.0% parity floor and the 1.05× latency budget" },
   { at: 640, cap: "Frontier", sub: "the cheapest configuration that still holds quality, at every level" },
-  { at: 880, cap: "Recommended", sub: "deepseek-v4 · effort=medium · max_output=1024 — −41% at +1.2% parity, p95 0.94×" },
+  { at: 880, cap: "Recommended", sub: "deepseek-v4 · effort=medium · max_output=1024 — −41% at +1.2% parity, 0.94× latency" },
 ];
 const LOOP = 1180;
 
@@ -86,6 +90,7 @@ export function mountField(canvas, capEl, subEl) {
           // page quotes $0.0891. The reference point must be the real number.
           cost: isIncumbent ? m.base : m.base * (1 + e.dc + c.dc),
           parity: m.q + e.dq + c.dq,
+          lat: m.lat * (1 + e.dl + c.dl),
           incumbent: isIncumbent,
           winner: m.name === "deepseek-v4" && e.k === "medium" && c.k === 1024,
         });
@@ -99,7 +104,10 @@ export function mountField(canvas, capEl, subEl) {
   const incumbent = cands.find((c) => c.incumbent);
 
   // Pareto frontier: cheapest configuration at or above each quality level.
-  const survivors = cands.filter((c) => c.parity >= FLOOR).slice().sort((a, b) => a.cost - b.cost);
+  const survivors = cands
+    .filter((c) => c.parity >= FLOOR && c.lat <= LAT_BUDGET)
+    .slice()
+    .sort((a, b) => a.cost - b.cost);
   const front = [];
   let bestQ = -Infinity;
   for (const s of survivors) {
@@ -131,6 +139,13 @@ export function mountField(canvas, capEl, subEl) {
       lastPhase = ph;
       if (capEl) capEl.textContent = PHASES[ph].cap;
       if (subEl) subEl.textContent = PHASES[ph].sub;
+      // The four moves under the plot light up with the phase that is running, so
+      // the loop is something you watch rather than a list you read.
+      const move = [0, 1, 2, 2, 3][ph];
+      for (let i = 0; i < 4; i += 1) {
+        const el = document.getElementById("vmx-move-" + i);
+        if (el) el.classList.toggle("is-on", i === move);
+      }
     }
 
     ctx.clearRect(0, 0, W, H);
@@ -173,6 +188,23 @@ export function mountField(canvas, capEl, subEl) {
     ctx.fillText("COST PER OUTCOME →", PX1, PY1 + 34);
     ctx.textAlign = "left";
 
+    // latency key — the third dimension, named on the plot rather than in a caption
+    if (f >= PHASES[1].at || still) {
+      const ky = PY1 + 34;
+      ctx.fillStyle = "rgba(23,21,15,0.5)";
+      ctx.fillText("LATENCY", PX0, ky);
+      let kx = PX0 + 52;
+      for (const mult of [0.6, 1.0, 1.5]) {
+        ctx.beginPath();
+        ctx.arc(kx, ky - 3.5, 3.1 * (0.55 + mult * 0.75), 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(23,21,15,0.5)";
+        ctx.fill();
+        kx += 16;
+      }
+      ctx.fillStyle = "rgba(23,21,15,0.5)";
+      ctx.fillText("slower →", kx + 2, ky);
+    }
+
     // parity floor
     if (f >= PHASES[2].at || still) {
       const gate = still ? 1 : ease((f - PHASES[2].at) / 60);
@@ -204,17 +236,24 @@ export function mountField(canvas, capEl, subEl) {
       const x = sx(c.cost);
       const y = sy(c.parity);
       const fails = c.parity < FLOOR;
-      let r = 3.1 * appear;
+      const slow = c.lat > LAT_BUDGET;
+      // Radius IS latency: a slower setup is a bigger dot, so the third dimension
+      // is legible on every point rather than hidden behind a hover.
+      const latR = 0.55 + c.lat * 0.75;
+      let r = 3.1 * appear * latR;
       let fill = "rgba(23,21,15,0.42)";
+      let ring = null;
 
       if (graded || still) {
-        if (fails) { r = 2.2 * appear; fill = "rgba(138,51,36,0.34)"; }
+        if (fails) { r = 2.4 * appear * latR; fill = "rgba(138,51,36,0.34)"; }
+        else if (slow) { fill = "transparent"; ring = "rgba(138,109,31,0.85)"; }
         else fill = "rgba(23,21,15,0.5)";
       }
       if ((f >= PHASES[4].at || still) && c.winner) {
         const g = still ? 1 : ease((f - PHASES[4].at) / 40);
         r = 3.1 + 4.4 * g;
         fill = "rgba(47,111,79,0.95)";
+        ring = null;
       }
 
       if (mouse) {
@@ -224,8 +263,14 @@ export function mountField(canvas, capEl, subEl) {
 
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fillStyle = fill;
-      ctx.fill();
+      if (ring) {
+        ctx.strokeStyle = ring;
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = fill;
+        ctx.fill();
+      }
     }
 
     // frontier
@@ -279,34 +324,36 @@ export function mountField(canvas, capEl, subEl) {
       }
     }
 
-    // hover readout
+    // hover readout — a light card, the full setup, and no ring on the point
     if (hovered) {
       const c = hovered.c;
+      const slow = c.lat > LAT_BUDGET;
+      const fails = c.parity < FLOOR;
       const lines = [
         c.model + "  (" + c.provider + ")",
-        "effort=" + c.effort + "  max_output=" + c.cap,
-        "$" + c.cost.toFixed(4) + " / outcome   parity " + (c.parity > 0 ? "+" : "") + c.parity.toFixed(1) + "%",
-        c.parity < FLOOR ? "FAILED — below the parity floor" : "passed the parity floor",
+        "thinking=" + c.effort + "   max_output=" + c.cap,
+        "$" + c.cost.toFixed(4) + " / outcome   parity " + (c.parity > 0 ? "+" : "") + c.parity.toFixed(1) + "%   " + c.lat.toFixed(2) + "x latency",
+        fails ? "changed your answers - out"
+              : slow ? "over the latency budget - out"
+              : "kept your results, inside budget",
       ];
       ctx.font = '10.5px "JetBrains Mono", ui-monospace, monospace';
       let w = 0;
       for (const l of lines) w = Math.max(w, ctx.measureText(l).width);
-      w += 20;
-      const bh = 14 * lines.length + 14;
+      w += 22;
+      const bh = 14 * lines.length + 16;
       const bx = Math.min(Math.max(hovered.x + 14, PX0), PX1 - w);
       const by = Math.min(Math.max(hovered.y - bh - 12, PY0), PY1 - bh);
-      ctx.fillStyle = "rgba(23,21,15,0.95)";
+      ctx.fillStyle = "#fdfbf7";
       ctx.fillRect(bx, by, w, bh);
+      ctx.strokeStyle = "#17150f";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(bx + 0.5, by + 0.5, w - 1, bh - 1);
       lines.forEach((l, i) => {
         ctx.fillStyle =
-          i === 0 ? "#f7f4ee" : i === 3 ? (c.parity < FLOOR ? "#e08a76" : "#7fc9a0") : "#a49b91";
-        ctx.fillText(l, bx + 10, by + 18 + i * 14);
+          i === 0 ? "#17150f" : i === 3 ? (fails || slow ? "#8a3324" : "#2f6f4f") : "#59524a";
+        ctx.fillText(l, bx + 11, by + 19 + i * 14);
       });
-      ctx.beginPath();
-      ctx.arc(hovered.x, hovered.y, 8, 0, Math.PI * 2);
-      ctx.strokeStyle = "rgba(23,21,15,0.8)";
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
     }
 
     raf = requestAnimationFrame(draw);
