@@ -50,7 +50,7 @@ export function mountField(canvas, capEl, subEl) {
   if (!canvas || !canvas.getContext) return () => {};
 
   const W = 1200;
-  const H = 460;
+  const H = 310;
   const ctx = canvas.getContext("2d");
   let mouse = null;
   let raf = 0;
@@ -117,7 +117,7 @@ export function mountField(canvas, capEl, subEl) {
     }
   }
 
-  const PX0 = 66, PX1 = 1176, PY0 = 26, PY1 = 392;
+  const PX0 = 66, PX1 = 1176, PY0 = 18, PY1 = 256;
   const XMIN = 0.02, XMAX = 0.11, YMIN = -14, YMAX = 5;
   const sx = (v) => PX0 + ((v - XMIN) / (XMAX - XMIN)) * (PX1 - PX0);
   const sy = (v) => PY1 - ((v - YMIN) / (YMAX - YMIN)) * (PY1 - PY0);

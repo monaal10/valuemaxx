@@ -21,6 +21,7 @@
     </a>
     <nav class="nav">
       <a class="ln" href="#interface">How it works</a>
+      <a class="ln" href="#outcomes">Outcomes</a>
       <a class="ln" href="#enforcement">Your control</a>
       <a class="ln" href="https://valuemaxx-app.fly.dev/sign-in" style="color: var(--vmx-faint);">Sign in</a>
       <a class="btn btn-sm" href="https://valuemaxx-app.fly.dev/sign-up"><span>Start free</span></a>
@@ -60,7 +61,7 @@
       <span class="lab" style="color: var(--vmx-ink);">Searching for a cheaper setup</span>
       <span class="lab blink" style="color: var(--vmx-pass);">&#9679;&nbsp;running</span>
     </div>
-    <canvas id="vmx-field" width="1200" height="460" aria-label="A live simulation of valuemaxx searching the configuration space: candidate configurations plotted by cost per outcome against quality parity, with the winning configuration highlighted."></canvas>
+    <div class="figure-canvas"><canvas id="vmx-field" width="1200" height="310" aria-label="A live simulation of valuemaxx searching the configuration space: candidate configurations plotted by cost per outcome against quality parity, with the winning configuration highlighted."></canvas></div>
     <div class="figure-foot">
       <span id="vmx-cap" class="lab" style="color: var(--vmx-ink);">Observed</span>
       <span id="vmx-sub" class="m" style="font-size: 12px; color: var(--vmx-faint);">&nbsp;</span>
@@ -182,6 +183,44 @@
       <div style="display: flex; align-items: baseline; gap: 20px; padding-top: 22px; border-top: 1px solid #4a443c;">
         <span class="lab" style="color: var(--vmx-advisory-on-dark); white-space: nowrap;">Note</span>
         <p class="note" style="max-width: 92ch;">Every reply carries <span class="m" style="color: var(--vmx-paper);">attached</span>. A 200 on its own does not mean we found the matching spend &mdash; one that matched nothing looks exactly the same, so check that field rather than the status code.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ WHERE OUTCOMES LIVE ============ -->
+<section id="outcomes" class="section grid-bg" style="background-color: var(--vmx-paper-sunk);">
+  <div class="wrap section-grid">
+    <div style="display: flex; flex-direction: column; gap: 8px;">
+      <span class="lab" style="color: var(--vmx-ink);">Where outcomes live</span>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 32px;">
+      <div style="display: flex; align-items: end; justify-content: space-between; gap: 40px; flex-wrap: wrap;">
+        <h2 style="max-width: 20ch;">The sale rarely happens <em>in your code</em></h2>
+        <p class="note" style="max-width: 44ch;">It happens in your CRM, on a payment, in a support tool &mdash; often days after the call that earned it. All three arrive the same way.</p>
+      </div>
+
+      <div class="cols-3">
+        <div class="rowx rowx-wide cell">
+          <span class="idx m">01</span>
+          <h3 style="font-size: 20px; line-height: 1.3;">In your own code</h3>
+          <p style="font-size: 15.5px; line-height: 1.6; color: var(--vmx-muted);">One line where the thing actually happens &mdash; an order is fulfilled, a document clears review.</p>
+        </div>
+        <div class="rowx rowx-wide cell" style="padding-left: 26px;">
+          <span class="idx m">02</span>
+          <h3 style="font-size: 20px; line-height: 1.3;">From an app you already use</h3>
+          <p style="font-size: 15.5px; line-height: 1.6; color: var(--vmx-muted);">Connect it once and the event comes to us &mdash; a deal marked won, an invoice paid, a ticket resolved, a meeting kept.</p>
+        </div>
+        <div class="rowx rowx-wide cell" style="padding-left: 26px;">
+          <span class="idx m">03</span>
+          <h3 style="font-size: 20px; line-height: 1.3;">Days later, and still counted</h3>
+          <p style="font-size: 15.5px; line-height: 1.6; color: var(--vmx-muted);">A deal that closes three weeks after the call still finds the spend that earned it, on your own id.</p>
+        </div>
+      </div>
+
+      <div style="display: flex; align-items: baseline; gap: 20px; padding-top: 4px; border-top: 1px solid var(--vmx-rule); flex-wrap: wrap;">
+        <span class="lab" style="white-space: nowrap;">Connect</span>
+        <span class="m" style="font-size: 12.5px; line-height: 1.8; color: var(--vmx-ink-2);">salesforce &middot; hubspot &middot; stripe &middot; zendesk &middot; intercom &middot; shopify &middot; linear &middot; google calendar &middot; or any webhook you already send</span>
       </div>
     </div>
   </div>

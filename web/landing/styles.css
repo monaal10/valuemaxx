@@ -104,8 +104,8 @@ h2 {
    edge underneath — in a 596px column the candidates sat a few pixels apart
    apart and the whole search read as texture. */
 .hero-copy-band {
-  padding-top: 56px;
-  padding-bottom: 30px;
+  padding-top: 20px;
+  padding-bottom: 14px;
 }
 
 .hero-copy {
@@ -113,7 +113,7 @@ h2 {
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
   gap: 56px;
   align-items: end;
-  row-gap: 22px;
+  row-gap: 16px;
 }
 
 .hero-copy .chip { grid-column: 1 / -1; }
@@ -121,12 +121,12 @@ h2 {
 .hero-say {
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 12px;
   padding-bottom: 6px;
 }
 
 .hero-figure-band {
-  padding: 0 var(--vmx-pad-page) 56px;
+  padding: 0 var(--vmx-pad-page) 12px;
   border-bottom: var(--vmx-border) solid var(--vmx-rule-strong);
 }
 
@@ -160,16 +160,15 @@ h2 {
    * 650x438 when the figure moved to a full-width band: scaling a narrow canvas
    * up only magnifies the crowding, where a wider drawing space actually
    * separates candidates along the cost axis. */
-  aspect-ratio: 1200 / 460;
+  aspect-ratio: 1200 / 310;
 }
 
 .figure-foot {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 13px 16px 15px;
+  gap: 2px;
+  padding: 7px 16px 8px;
   border-top: var(--vmx-border) solid var(--vmx-rule);
-  min-height: 58px;
 }
 
 /* ---- content -------------------------------------------------------------- */
@@ -349,8 +348,8 @@ h2 {
 .move {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 14px 16px 16px;
+  gap: 4px;
+  padding: 8px 16px 9px;
   border-right: var(--vmx-border) solid var(--vmx-rule-hairline);
   border-top: 2px solid transparent;
   transition: background var(--vmx-dur) var(--vmx-ease), border-color var(--vmx-dur) var(--vmx-ease);
@@ -402,4 +401,22 @@ h2 {
 
 @media (max-width: 900px) {
   .moves { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.moves .move p { font-size: 13px; line-height: 1.45; }
+.figure-foot { gap: 3px; }
+
+/* The fold has one job: the claim and the figure together, no scroll. */
+.hero-copy h1 { font-size: clamp(34px, 4vw, 56px); }
+.moves .move p { font-size: 12.5px; line-height: 1.4; }
+
+.hero-figure-band .panel-head { padding: 9px 20px 8px; }
+.hero-figure-band .figure-foot { flex-direction: row; align-items: baseline; gap: 12px; }
+
+/* Fixed 1200-unit drawing space: below ~760px the whole search collapses into a
+   ~70px band of overlapping dots. Scroll it rather than shrink it. */
+.figure-canvas { overflow-x: auto; }
+
+@media (max-width: 760px) {
+  .figure-canvas canvas { min-width: 760px; }
 }
