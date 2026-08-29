@@ -55,13 +55,19 @@ export function mountField(canvas, capEl, subEl) {
   let mouse = null;
   let raf = 0;
 
+  // The backing store has to match the DISPLAYED size, not the 1200-unit drawing
+  // space. Sizing it to W*dpr rendered 2400 device px into a ~2620 device px box
+  // on a 2x screen and the whole figure came out soft.
   function size() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = W * dpr;
-    canvas.height = H * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const cssW = canvas.getBoundingClientRect().width || W;
+    const scale = (cssW * dpr) / W;
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(H * scale);
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    if (labels) labels.scale(cssW);
   }
-  size();
+
 
   const onMove = (e) => {
     const r = canvas.getBoundingClientRect();
@@ -121,6 +127,63 @@ export function mountField(canvas, capEl, subEl) {
   const XMIN = 0.02, XMAX = 0.11, YMIN = -14, YMAX = 5;
   const sx = (v) => PX0 + ((v - XMIN) / (XMAX - XMIN)) * (PX1 - PX0);
   const sy = (v) => PY1 - ((v - YMIN) / (YMAX - YMIN)) * (PY1 - PY0);
+
+  // Every label here used to be painted into the canvas, which meant the text
+  // that explains the figure could not be selected, read by a screen reader, or
+  // found by search — and it resampled on every zoom. The dots stay on the
+  // canvas; the words are real DOM sitting on top of it.
+  function buildLabels() {
+    const host = canvas.parentElement;
+    if (!host) return null;
+    const layer = document.createElement("div");
+    layer.className = "field-labels";
+
+    const put = (cls, text, x, y) => {
+      const el = document.createElement("span");
+      el.className = "field-label " + cls;
+      el.textContent = text;
+      el.style.left = (x / W) * 100 + "%";
+      el.style.top = (y / H) * 100 + "%";
+      layer.appendChild(el);
+      return el;
+    };
+
+    put("fl-axis fl-y-title", "\u2191 SAME QUALITY AS TODAY", PX0, PY0 - 14);
+    put("fl-axis fl-x-title", "CHEAPER PER SALE \u2192", PX1, PY1 + 27);
+    for (const t of [4, 0, -4, -8, -12]) {
+      put("fl-tick fl-y-tick", (t > 0 ? "+" : "") + t + "%", PX0 - 9, sy(t));
+    }
+    for (const t of [0.02, 0.04, 0.06, 0.08, 0.1]) {
+      put("fl-tick fl-x-tick", "$" + t.toFixed(3), sx(t), PY1 + 11);
+    }
+
+    const key = document.createElement("span");
+    key.className = "field-label fl-key";
+    key.style.left = (PX0 / W) * 100 + "%";
+    key.style.top = ((PY1 + 27) / H) * 100 + "%";
+    key.innerHTML =
+      '<span>LATENCY</span>' +
+      [0.6, 1.0, 1.5]
+        .map((m) => {
+          const d = (2 * 3.1 * (0.55 + m * 0.75)).toFixed(1);
+          return '<i style="width:' + d + 'px;height:' + d + 'px"></i>';
+        })
+        .join("") +
+      '<span>slower \u2192</span>';
+    layer.appendChild(key);
+
+    host.appendChild(layer);
+    return {
+      layer,
+      setKeyVisible: (on) => key.classList.toggle("is-on", on),
+      scale: (cssW) => {
+        layer.style.setProperty("--fl-scale", String(cssW / W));
+      },
+    };
+  }
+  const labels = buildLabels();
+
+  size();
   const ease = (t) => 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
 
   const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -175,35 +238,7 @@ export function mountField(canvas, capEl, subEl) {
     ctx.lineTo(PX1, PY1 + 0.5);
     ctx.stroke();
 
-    ctx.fillStyle = "rgba(23,21,15,0.5)";
-    ctx.textAlign = "right";
-    for (const t of YT) ctx.fillText((t > 0 ? "+" : "") + t + "%", PX0 - 9, sy(t) + 3.5);
-    ctx.textAlign = "center";
-    for (const t of XT) ctx.fillText("$" + t.toFixed(3), sx(t), PY1 + 17);
-
-    ctx.textAlign = "left";
-    ctx.fillStyle = "rgba(23,21,15,0.72)";
-    ctx.fillText("QUALITY PARITY vs INCUMBENT", PX0, PY0 - 8);
-    ctx.textAlign = "right";
-    ctx.fillText("COST PER OUTCOME →", PX1, PY1 + 34);
-    ctx.textAlign = "left";
-
-    // latency key — the third dimension, named on the plot rather than in a caption
-    if (f >= PHASES[1].at || still) {
-      const ky = PY1 + 34;
-      ctx.fillStyle = "rgba(23,21,15,0.5)";
-      ctx.fillText("LATENCY", PX0, ky);
-      let kx = PX0 + 52;
-      for (const mult of [0.6, 1.0, 1.5]) {
-        ctx.beginPath();
-        ctx.arc(kx, ky - 3.5, 3.1 * (0.55 + mult * 0.75), 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(23,21,15,0.5)";
-        ctx.fill();
-        kx += 16;
-      }
-      ctx.fillStyle = "rgba(23,21,15,0.5)";
-      ctx.fillText("slower →", kx + 2, ky);
-    }
+    if (labels) labels.setKeyVisible(f >= PHASES[1].at || still);
 
     // parity floor
     if (f >= PHASES[2].at || still) {
@@ -227,7 +262,23 @@ export function mountField(canvas, capEl, subEl) {
 
     // candidates
     const graded = f >= PHASES[2].at + 50;
+    // Hit-test before drawing: inside the draw loop a dot could only be told it
+    // was hovered after it had already been painted, so the hovered one never
+    // darkened until the next dot moved the mouse.
     let hovered = null;
+    if (mouse) {
+      for (const c of cands) {
+        if (c.incumbent) continue;
+        const appear = still ? 1 : ease((f - (PHASES[1].at + c.revealAt)) / 45);
+        if (appear <= 0) continue;
+        const x = sx(c.cost);
+        const y = sy(c.parity);
+        const d = Math.hypot(mouse.x - x, mouse.y - y);
+        if (d < 11 && (!hovered || d < hovered.d)) hovered = { c, d, x, y };
+      }
+    }
+    canvas.style.cursor = hovered ? "pointer" : "default";
+
     for (const c of cands) {
       if (c.incumbent) continue;
       const appear = still ? 1 : ease((f - (PHASES[1].at + c.revealAt)) / 45);
@@ -256,9 +307,11 @@ export function mountField(canvas, capEl, subEl) {
         ring = null;
       }
 
-      if (mouse) {
-        const d = Math.hypot(mouse.x - x, mouse.y - y);
-        if (d < 11 && (!hovered || d < hovered.d)) hovered = { c, d, x, y };
+      if (hovered && hovered.c === c) {
+        r *= 1.3;
+        if (fails) fill = "rgba(138,51,36,0.92)";
+        else if (ring) { fill = "rgba(138,109,31,0.92)"; ring = null; }
+        else if (!c.winner) fill = "rgba(23,21,15,0.95)";
       }
 
       ctx.beginPath();
@@ -365,5 +418,6 @@ export function mountField(canvas, capEl, subEl) {
     canvas.removeEventListener("mousemove", onMove);
     canvas.removeEventListener("mouseleave", onLeave);
     window.removeEventListener("resize", size);
+    if (labels) labels.layer.remove();
   };
 }

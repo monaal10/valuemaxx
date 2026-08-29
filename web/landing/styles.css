@@ -420,3 +420,93 @@ h2 {
 @media (max-width: 760px) {
   .figure-canvas canvas { min-width: 760px; }
 }
+
+/* The figure's words are DOM, not canvas paint — selectable, readable by a
+   screen reader, and crisp at any zoom. Positions are percentages of the same
+   1200x310 space field.js draws in, so the two stay registered. */
+.figure-canvas { position: relative; }
+
+.field-labels {
+  --fl-scale: 1;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  font-family: var(--vmx-font-mono);
+}
+
+.field-label {
+  position: absolute;
+  white-space: nowrap;
+  color: var(--vmx-ink);
+  pointer-events: auto;
+}
+
+.fl-tick {
+  font-size: calc(11px * var(--fl-scale));
+  opacity: 0.5;
+}
+
+.fl-y-tick { transform: translate(-100%, -50%); }
+.fl-x-tick { transform: translate(-50%, 0); }
+
+.fl-axis {
+  font-size: calc(13px * var(--fl-scale));
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  background: rgba(253, 251, 247, 0.92);
+  padding: calc(2px * var(--fl-scale)) calc(5px * var(--fl-scale));
+}
+
+.fl-x-title { transform: translate(-100%, 0); }
+
+.fl-key {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(5px * var(--fl-scale));
+  font-size: calc(11px * var(--fl-scale));
+  opacity: 0;
+  transition: opacity var(--vmx-dur) var(--vmx-ease);
+  color: var(--vmx-ink);
+}
+
+.fl-key.is-on { opacity: 0.5; }
+
+.fl-key i {
+  display: inline-block;
+  border-radius: 50%;
+  background: currentColor;
+  transform: scale(var(--fl-scale));
+}
+
+.fl-key span:last-child { margin-left: calc(3px * var(--fl-scale)); }
+
+/* This block sits inside the dark integration section, so it cannot inherit the
+   page's light rule and muted-ink tokens — they disappear against it. */
+.routes {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  margin-top: 34px;
+  padding-top: 30px;
+  border-top: var(--vmx-border) solid rgba(253, 251, 247, 0.22);
+}
+
+.routes h3,
+.routes h4 { color: var(--vmx-paper); }
+
+.routes p { color: #8c847c; }
+
+.routes .cell { border-left: 1px solid rgba(253, 251, 247, 0.12); padding-left: 22px; }
+.routes .cols-3 > .cell:first-child { border-left: 0; padding-left: 0; }
+
+.routes .connect {
+  display: flex;
+  align-items: baseline;
+  gap: 20px;
+  flex-wrap: wrap;
+  padding-top: 18px;
+  border-top: 1px solid rgba(253, 251, 247, 0.14);
+}
+
+.routes .connect .lab { color: var(--vmx-advisory-on-dark); white-space: nowrap; }
+.routes .connect .m { font-size: 12.5px; line-height: 1.8; color: #8c847c; }
