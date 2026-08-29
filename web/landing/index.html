@@ -56,7 +56,7 @@
 
     <div class="figure panel panel-strong r r2">
       <div class="panel-head" style="align-items: center;">
-        <span class="lab" style="color: var(--vmx-ink);">Fig.&nbsp;01 &mdash; searching for a cheaper setup</span>
+        <span class="lab" style="color: var(--vmx-ink);">Searching for a cheaper setup</span>
         <span class="lab blink" style="color: var(--vmx-pass);">&#9679;&nbsp;running</span>
       </div>
       <canvas id="vmx-field" width="650" height="438" aria-label="A live simulation of valuemaxx searching the configuration space: candidate configurations plotted by cost per outcome against quality parity, with the winning configuration highlighted."></canvas>
@@ -86,9 +86,9 @@
   </div>
 </section>
 
-<!-- ============ ABSTRACT ============ -->
+<!-- ============ TODAY ============ -->
 <section class="wrap abstract">
-  <span class="lab" style="padding-top: 8px;">Abstract</span>
+  <span class="lab" style="padding-top: 8px;">Today</span>
   <p style="font-size: 21px; line-height: 1.58; text-wrap: pretty;">Last month&#39;s LLM calls cost <span class="m" style="font-size: 19px;">$82,400</span>. Nothing you have today tells you that came to <span class="m" style="font-size: 19px;">$19.54</span> per meeting booked, that <span class="m" style="font-size: 19px;">38%</span> of it bought nothing at all, or that a cheaper model would have booked just as many. valuemaxx answers all three &mdash; and tells you how sure it is each time, instead of hiding it.</p>
   <div style="display: flex; flex-direction: column; gap: 12px; padding-top: 6px; border-left: 1px solid var(--vmx-rule); padding-left: 22px;">
     <span class="lab">Works with</span>
@@ -96,12 +96,11 @@
   </div>
 </section>
 
-<!-- ============ §01 THE GAP ============ -->
+<!-- ============ THE PROBLEM ============ -->
 <section id="gap" class="section">
   <div class="wrap section-grid">
     <div style="display: flex; flex-direction: column; gap: 8px;">
-      <span class="lab" style="color: var(--vmx-ink);">&sect;&thinsp;01</span>
-      <span class="lab">The gap</span>
+      <span class="lab" style="color: var(--vmx-ink);">The problem</span>
     </div>
     <div style="display: flex; flex-direction: column; gap: 34px;">
       <h2 style="max-width: 22ch;">You know the bill. You do not know <em>what it bought</em>.</h2>
@@ -129,12 +128,11 @@
   </div>
 </section>
 
-<!-- ============ §04 INTERFACE ============ -->
+<!-- ============ TURNING IT ON ============ -->
 <section id="interface" class="section dark">
   <div class="wrap section-grid">
     <div style="display: flex; flex-direction: column; gap: 8px;">
-      <span class="lab" style="color: var(--vmx-pass-on-dark);">&sect;&thinsp;04</span>
-      <span class="lab">Interface</span>
+      <span class="lab" style="color: var(--vmx-pass-on-dark);">Turning it on</span>
     </div>
     <div style="display: flex; flex-direction: column; gap: 32px;">
       <div style="display: flex; align-items: end; justify-content: space-between; gap: 40px; flex-wrap: wrap;">
@@ -188,12 +186,11 @@
   </div>
 </section>
 
-<!-- ============ §05 ENFORCEMENT ============ -->
+<!-- ============ YOUR CONTROL ============ -->
 <section id="enforcement" class="section">
   <div class="wrap section-grid">
     <div style="display: flex; flex-direction: column; gap: 8px;">
-      <span class="lab" style="color: var(--vmx-ink);">&sect;&thinsp;05</span>
-      <span class="lab">Your control</span>
+      <span class="lab" style="color: var(--vmx-ink);">Your control</span>
     </div>
     <div style="display: flex; flex-direction: column; gap: 34px;">
       <h2 style="max-width: 18ch;">Nothing changes <em>until you say so</em></h2>
@@ -221,38 +218,6 @@
           <div class="guard"><span class="guard-dot"></span><span>We see what it cost, not what it said.</span></div>
         </div>
       </div>
-    </div>
-  </div>
-</section>
-
-<!-- ============ §06 TRUST ============ -->
-<section id="trust" class="section grid-bg" style="background-color: var(--vmx-paper-sunk);">
-  <div class="wrap section-grid">
-    <div style="display: flex; flex-direction: column; gap: 8px;">
-      <span class="lab" style="color: var(--vmx-ink);">&sect;&thinsp;06</span>
-      <span class="lab">Trust</span>
-    </div>
-    <div style="display: flex; flex-direction: column; gap: 30px;">
-      <div style="display: flex; align-items: end; justify-content: space-between; gap: 40px; flex-wrap: wrap;">
-        <h2 style="max-width: 20ch;">We sit in your request path. <em>Here is what that means.</em></h2>
-        <p class="note" style="max-width: 42ch;">You are pointing production traffic at a third party. That deserves specifics rather than a badge.</p>
-      </div>
-
-      <div class="cols-3">
-        <div class="rowx rowx-wide cell">
-          <h3 class="m" style="font-size: 14px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;">Your key stays yours</h3>
-          <p style="font-size: 15.5px; line-height: 1.6; color: var(--vmx-muted);">Your provider key passes through to the provider and is never stored, logged or read. Every <span class="m">x-vmx-*</span> header is stripped before forwarding.</p>
-        </div>
-        <div class="rowx rowx-wide cell" style="padding-left: 26px;">
-          <h3 class="m" style="font-size: 14px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;">Prompts are not retained</h3>
-          <p style="font-size: 15.5px; line-height: 1.6; color: var(--vmx-muted);">We record how much was used, not what was said. Your prompts and the replies stay yours, unless you turn that on yourself for one job.</p>
-        </div>
-        <div class="rowx rowx-wide cell" style="padding-left: 26px;">
-          <h3 class="m" style="font-size: 14px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;">We fail open</h3>
-          <p style="font-size: 15.5px; line-height: 1.6; color: var(--vmx-muted);">If anything in our path breaks, your request is forwarded unchanged with capture disabled. Losing a measurement is acceptable; losing your customer's request is not.</p>
-        </div>
-      </div>
-
     </div>
   </div>
 </section>
