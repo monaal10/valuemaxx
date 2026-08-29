@@ -61,7 +61,11 @@ primary_region = "iad"   # keep this next to the Neon project's region
 
 [[vm]]
   size = "shared-cpu-1x"
-  memory = "1gb"
+  # 512mb, not 1gb: measured at ~250mb resident with the backend, console and
+  # scheduler all running, so this is still 2x headroom. Fly OOM-kills rather than
+  # swaps, so if the optimisation scheduler ever grows a heavy pass this is the
+  # first thing to put back.
+  memory = "512mb"
 
 # Secrets are set out of band and never live in this file:
 #   fly secrets set -a valuemaxx-app \

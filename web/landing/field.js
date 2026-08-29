@@ -49,8 +49,8 @@ const LOOP = 1180;
 export function mountField(canvas, capEl, subEl) {
   if (!canvas || !canvas.getContext) return () => {};
 
-  const W = 650;
-  const H = 438;
+  const W = 1200;
+  const H = 460;
   const ctx = canvas.getContext("2d");
   let mouse = null;
   let raf = 0;
@@ -117,7 +117,7 @@ export function mountField(canvas, capEl, subEl) {
     }
   }
 
-  const PX0 = 58, PX1 = 626, PY0 = 22, PY1 = 372;
+  const PX0 = 66, PX1 = 1176, PY0 = 26, PY1 = 392;
   const XMIN = 0.02, XMAX = 0.11, YMIN = -14, YMAX = 5;
   const sx = (v) => PX0 + ((v - XMIN) / (XMAX - XMIN)) * (PX1 - PX0);
   const sy = (v) => PY1 - ((v - YMIN) / (YMAX - YMIN)) * (PY1 - PY0);
@@ -149,7 +149,7 @@ export function mountField(canvas, capEl, subEl) {
     }
 
     ctx.clearRect(0, 0, W, H);
-    ctx.font = '10px "JetBrains Mono", ui-monospace, monospace';
+    ctx.font = '11px "JetBrains Mono", ui-monospace, monospace';
 
     // grid + axes
     ctx.strokeStyle = "rgba(23,21,15,0.07)";
@@ -337,7 +337,7 @@ export function mountField(canvas, capEl, subEl) {
               : slow ? "over the latency budget - out"
               : "kept your results, inside budget",
       ];
-      ctx.font = '10.5px "JetBrains Mono", ui-monospace, monospace';
+      ctx.font = '11.5px "JetBrains Mono", ui-monospace, monospace';
       let w = 0;
       for (const l of lines) w = Math.max(w, ctx.measureText(l).width);
       w += 22;

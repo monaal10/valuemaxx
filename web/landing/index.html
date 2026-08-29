@@ -30,7 +30,7 @@
 
 <!-- ============ HERO ============ -->
 <section class="grid-bg">
-  <div class="wrap hero">
+  <div class="wrap hero-copy-band">
     <div class="hero-copy">
       <div class="chip r">
         <span class="dot blink"></span>
@@ -39,50 +39,51 @@
 
       <h1 class="r r2">What is your AI <em style="font-weight: 300;">actually</em> costing you?</h1>
 
-      <div class="rule-in" style="height: 1px; background: var(--vmx-ink); width: 100%;"></div>
+      <div class="hero-say">
+        <p class="lead r r3">Not per token. Per sale, per booking, per solved ticket. We find you a cheaper way to get the same result &mdash; and prove it before anything changes.</p>
 
-      <p class="lead r r3">Not per token. Per sale, per booking, per solved ticket. We find you a cheaper way to get the same result &mdash; and prove it before anything changes.</p>
-
-      <div class="r r4" style="display: flex; align-items: center; gap: 13px; flex-wrap: wrap;">
-        <a class="btn btn-solid btn-lg" href="https://valuemaxx-app.fly.dev/sign-up">
-          <span>Start free</span>
-          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </a>
-        <a class="btn btn-lg" href="#interface"><span>See the integration</span></a>
-      </div>
-
-      <p class="lab" style="letter-spacing: 0.08em;">No card &middot; your first real number in about five minutes</p>
-    </div>
-
-    <div class="figure panel panel-strong r r2">
-      <div class="panel-head" style="align-items: center;">
-        <span class="lab" style="color: var(--vmx-ink);">Searching for a cheaper setup</span>
-        <span class="lab blink" style="color: var(--vmx-pass);">&#9679;&nbsp;running</span>
-      </div>
-      <canvas id="vmx-field" width="650" height="438" aria-label="A live simulation of valuemaxx searching the configuration space: candidate configurations plotted by cost per outcome against quality parity, with the winning configuration highlighted."></canvas>
-      <div class="figure-foot">
-        <span id="vmx-cap" class="lab" style="color: var(--vmx-ink);">Observed</span>
-        <span id="vmx-sub" class="m" style="font-size: 12px; color: var(--vmx-faint);">&nbsp;</span>
-      </div>
-      <div class="moves">
-        <div class="move" id="vmx-move-0">
-          <span class="lab move-n">01 &middot; Measure</span>
-          <p>Every call is priced, and matched to the sale it led to &mdash; even one that lands days later.</p>
-        </div>
-        <div class="move" id="vmx-move-1">
-          <span class="lab move-n">02 &middot; Compare</span>
-          <p>Every setup is priced on your own traffic, by what a sale costs rather than what a token costs.</p>
-        </div>
-        <div class="move" id="vmx-move-2">
-          <span class="lab move-n">03 &middot; Prove</span>
-          <p>Each is re-run on your real requests, and has to hold your results and your latency.</p>
-        </div>
-        <div class="move" id="vmx-move-3">
-          <span class="lab move-n">04 &middot; Roll out</span>
-          <p>The winner goes live a fraction at a time, and stops itself the moment anything looks wrong.</p>
+        <div class="r r4" style="display: flex; align-items: center; gap: 13px; flex-wrap: wrap;">
+          <a class="btn btn-solid btn-lg" href="https://valuemaxx-app.fly.dev/sign-up">
+            <span>Start free</span>
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </a>
+          <a class="btn btn-lg" href="#interface"><span>See the integration</span></a>
+          <span class="lab" style="letter-spacing: 0.08em;">No card &middot; five minutes to your first number</span>
         </div>
       </div>
     </div>
+  </div>
+
+  <div class="hero-figure-band">
+  <div class="figure panel panel-strong r r2">
+    <div class="panel-head" style="align-items: center;">
+      <span class="lab" style="color: var(--vmx-ink);">Searching for a cheaper setup</span>
+      <span class="lab blink" style="color: var(--vmx-pass);">&#9679;&nbsp;running</span>
+    </div>
+    <canvas id="vmx-field" width="1200" height="460" aria-label="A live simulation of valuemaxx searching the configuration space: candidate configurations plotted by cost per outcome against quality parity, with the winning configuration highlighted."></canvas>
+    <div class="figure-foot">
+      <span id="vmx-cap" class="lab" style="color: var(--vmx-ink);">Observed</span>
+      <span id="vmx-sub" class="m" style="font-size: 12px; color: var(--vmx-faint);">&nbsp;</span>
+    </div>
+    <div class="moves">
+      <div class="move" id="vmx-move-0">
+        <span class="lab move-n">01 &middot; Measure</span>
+        <p>Every call is priced, and matched to the sale it led to &mdash; even one that lands days later.</p>
+      </div>
+      <div class="move" id="vmx-move-1">
+        <span class="lab move-n">02 &middot; Compare</span>
+        <p>Every setup is priced on your own traffic, by what a sale costs rather than what a token costs.</p>
+      </div>
+      <div class="move" id="vmx-move-2">
+        <span class="lab move-n">03 &middot; Prove</span>
+        <p>Each is re-run on your real requests, and has to hold your results and your latency.</p>
+      </div>
+      <div class="move" id="vmx-move-3">
+        <span class="lab move-n">04 &middot; Roll out</span>
+        <p>The winner goes live a fraction at a time, and stops itself the moment anything looks wrong.</p>
+      </div>
+    </div>
+  </div>
   </div>
 </section>
 

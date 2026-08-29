@@ -99,21 +99,42 @@ h2 {
 
 /* ---- hero ----------------------------------------------------------------- */
 
-.hero {
-  display: grid;
-  grid-template-columns: 596px minmax(0, 1fr);
-  gap: 56px;
-  align-items: center;
-  padding-top: 64px;
-  padding-bottom: 66px;
-  border-bottom: var(--vmx-border) solid var(--vmx-rule-strong);
+/* The figure is the argument, so it gets the full width of the page rather than
+   half of a two-column hero. The claim sits above it and the figure runs edge to
+   edge underneath — in a 596px column the candidates sat a few pixels apart
+   apart and the whole search read as texture. */
+.hero-copy-band {
+  padding-top: 56px;
+  padding-bottom: 30px;
 }
 
 .hero-copy {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 56px;
+  align-items: end;
+  row-gap: 22px;
+}
+
+.hero-copy .chip { grid-column: 1 / -1; }
+
+.hero-say {
   display: flex;
   flex-direction: column;
-  gap: 26px;
-  align-items: flex-start;
+  gap: 22px;
+  padding-bottom: 6px;
+}
+
+.hero-figure-band {
+  padding: 0 var(--vmx-pad-page) 56px;
+  border-bottom: var(--vmx-border) solid var(--vmx-rule-strong);
+}
+
+.hero-figure-band .figure { max-width: none; }
+
+
+@media (max-width: 900px) {
+  .hero-copy { grid-template-columns: minmax(0, 1fr); }
 }
 
 .chip {
@@ -132,11 +153,14 @@ h2 {
 .figure canvas {
   display: block;
   width: 100%;
-  /* Must match field.js's logical 650x438 space. The canvas draws in fixed
+  /* Must match field.js's logical 1200x460 space. The canvas draws in fixed
    * coordinates and CSS scales the result, so any other ratio stretches it —
    * a fixed `height` with a fluid `width` squashed the figure ~4% on desktop
-   * and far worse on a phone, turning its dots into ellipses. */
-  aspect-ratio: 650 / 438;
+   * and far worse on a phone, turning its dots into ellipses. Widened from
+   * 650x438 when the figure moved to a full-width band: scaling a narrow canvas
+   * up only magnifies the crowding, where a wider drawing space actually
+   * separates candidates along the cost axis. */
+  aspect-ratio: 1200 / 460;
 }
 
 .figure-foot {
