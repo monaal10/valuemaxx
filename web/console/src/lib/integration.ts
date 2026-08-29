@@ -51,6 +51,61 @@ await fetch("${gateway}/v1/outcome", {
 });`;
 }
 
+/** Phase one: capture only, and it asks the user nothing.
+ *
+ * Outcomes are a separate step on purpose. An outcome is meaningless until there is
+ * spend to divide, and the repo scan this performs is what lets the outcome prompt
+ * later make ONE recommendation instead of asking six questions. */
+export function capturePrompt(gateway: string, key: string): string {
+  return `Point this codebase's LLM traffic at valuemaxx so I can see what it costs. Do NOT
+set up outcomes yet — that is a separate step and I do not want to be asked about it
+now.
+
+Make the whole thing INERT until the key is configured. With no valuemaxx key set,
+every URL and header must be byte-for-byte what it is today. That way the diff is
+safe to merge before I am ready to turn it on.
+
+Keep the provider's own path and put my route in front of its host:
+
+    api.openai.com/v1                        ->  ${gateway}/openai/v1
+    api.deepseek.com/v1                      ->  ${gateway}/deepseek/v1
+    api.anthropic.com                        ->  ${gateway}/anthropic
+    generativelanguage.googleapis.com/v1beta ->  ${gateway}/gemini/v1beta
+    openrouter.ai/api/v1                     ->  ${gateway}/openrouter/v1
+
+Two of those bite. Most Anthropic SDKs default to \`https://api.anthropic.com/v1\` and
+append only \`/messages\`, so the answer is \`${gateway}/anthropic/v1\` — the bare form
+404s every Claude call. OpenRouter's host already ends in \`/api\`, so the route
+REPLACES that: \`${gateway}/openrouter/v1\`. Check the installed SDK rather than
+trusting the row. A provider not on this list has no route: leave it where it is and
+tell me it is uncaptured.
+
+Headers on every proxied call:
+
+    x-vmx-key:     ${key}
+    x-vmx-run-id:  <my durable id for the unit of work>
+    x-vmx-agent:   <which agent this is>
+
+For \`x-vmx-run-id\`, use the most durable business id already in scope at the call
+site — an order id, a ticket id, a conversation id. Do not mint a fresh uuid. If
+nothing durable is in scope, send the call anyway without the header: the gateway
+mints one, and that spend is measured but unattributed, which beats both dropping it
+and pinning it to the wrong unit. Tell me where that happened.
+
+Put the key wherever this repo already keeps secrets. Never in a tracked file.
+
+Then, WITHOUT changing anything else, report what you found, because it decides the
+next step:
+
+    Spend happens in N places, all through <the M clients, with paths>.
+    Durable ids in scope there: <list, with paths>.
+    Third-party services this repo writes to: <stripe / hubspot / zendesk / linear /
+      none>, at <paths>.
+    For each: is that record created BEFORE or AFTER the model call in the same flow?
+
+Create a branch, do not commit, and show me the diff.`;
+}
+
 export function agentPrompt(gateway: string, key: string): string {
   return `Integrate valuemaxx into this codebase so I can see what each AI agent run
 costs and what business outcome it earned.
@@ -198,6 +253,59 @@ send it — it costs nothing now and cannot be backfilled.
 Wrap it: recording an outcome must never break a working feature. Give it a timeout
 and swallow its failure. Make \`identifier\` stable per unit, so a retry cannot count
 the same outcome twice and inflate the denominator every number divides by.
+
+## Step 3b — When the outcome lives in someone else's app
+
+Most outcomes are not recorded in the host's code. A deal is marked won in a CRM, an
+invoice is paid in Stripe, a ticket is solved in a helpdesk — often days after the
+call that earned it. If step 1 found a third-party service, work this out BEFORE
+proposing an edit, because the answer changes what you write and where.
+
+**The question that decides everything: does that record already exist when the model
+runs?** Read the code, do not ask me — it is a question about call order in a flow,
+and you can see the flow.
+
+**If it already exists** (an agent triaging an existing ticket, drafting on a known
+deal), the cheapest correct integration is not a stamp at all:
+
+> Use THEIR record id as the \`x-vmx-run-id\` on the calls that work that record.
+
+The webhook then carries that id natively — HubSpot's \`objectId\`, Linear's issue id,
+Zendesk's ticket id — and it binds at \`exact\` tier with no time window, no custom
+property, and no extra write. Propose this first whenever it is available. It is one
+line changed at the call site and nothing else.
+
+**If the record is created after the model runs** (copy that becomes a deal next
+week), there is nothing to stamp at call time and no natural key either. Two honest
+options, in order:
+
+1. Write the run id into the record at the moment their code CREATES it. Where the
+   provider has a free-form field this is exact and costs a line: Stripe
+   \`metadata.vmx_run_id\` is the model case, and it comes back on the webhook for
+   free.
+2. Where the provider has no such field, fall back to entity binding — send
+   \`x-vmx-entity-<name>: <id>\` and let the ids join later. Say plainly that this is
+   \`candidate\` tier, advisory, and stays OUT of the billing-grade denominator. Do not
+   present it as equivalent.
+
+**Two provider traps worth knowing before you promise anything.** HubSpot's
+\`propertyChange\` webhook carries only the ONE changed property, so a stamped custom
+property does not arrive on the event and cannot be extracted without a follow-up
+fetch — which is why using the deal id as the run id is the answer there rather than
+a stamp. And a "meeting kept" is not observable in the Google Calendar API at all:
+\`responseStatus: accepted\` is an RSVP, and real attendance lives in a different,
+admin-gated API. Do not offer an outcome we cannot measure.
+
+**You cannot finish this step yourself.** Connecting the app needs OAuth, or a
+workspace admin pasting a URL into a settings page, and neither happens in a
+terminal. Do the code half, then tell me exactly what to do in the console and stop:
+
+    Outcome "<name>" is recorded in <app>, not in this codebase.
+    <The record exists before the call, so I used its id as the run id at
+     <path>:<line>.>  |  <The record is created at <path>:<line>, after the call,
+     so I write the run id into <field> there.>
+
+    You need to connect <app> in the valuemaxx console — I cannot do that from here.
 
 ## Step 4 — Flag these in step 2, not later
 

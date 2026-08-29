@@ -13,7 +13,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { capability, capturedAttempts } from "../lib/api";
-import { agentPrompt, pythonSnippet, typescriptSnippet } from "../lib/integration";
+import { agentPrompt, capturePrompt, pythonSnippet, typescriptSnippet } from "../lib/integration";
 import { createOrganization, setActiveOrganization } from "../lib/auth";
 
 interface IssuedKey {
@@ -116,7 +116,12 @@ export function Onboarding({
     language === "python"
       ? pythonSnippet(gatewayUrl, issuedKey)
       : typescriptSnippet(gatewayUrl, issuedKey);
-  const prompt = agentPrompt(gatewayUrl, issuedKey);
+  // Step two hands over the CAPTURE prompt, which asks nothing and ends in a number.
+  // The outcome prompt is offered only once a real call has landed: an outcome has no
+  // meaning until there is spend to divide, and by then the agent's earlier scan has
+  // already answered most of what it would otherwise have to ask.
+  const prompt = capturePrompt(gatewayUrl, issuedKey);
+  const outcomeAgentPrompt = agentPrompt(gatewayUrl, issuedKey);
 
   return (
     <div className="onboard grid-bg">
@@ -224,8 +229,9 @@ export function Onboarding({
                   <span className="lab">paste into Claude Code, Cursor, or similar</span>
                 </div>
                 <p className="handoff-note">
-                  It asks you what a unit of work is before it edits anything, finds
-                  where your outcomes become true, and gives you one reviewable diff.
+                  It asks you nothing. It points your LLM calls at us, stays inert
+                  until the key is set, and gives you one reviewable diff. Outcomes
+                  come after you can see your spend.
                 </p>
                 <button
                   type="button"
@@ -289,11 +295,34 @@ export function Onboarding({
               {captured ? (
                 <>
                   <p className="onboard-lead">
-                    A call came through and was priced. Everything from here is real
-                    data &mdash; cost per outcome fills in as outcomes start binding.
+                    A call came through and was priced. You can see what your AI costs.
+                    The next step is what it bought.
                   </p>
-                  <button className="btn btn-solid btn-md" type="button" onClick={onDone}>
-                    <span>Open the console</span>
+                  <div className="handoff">
+                    <div className="handoff-head">
+                      <span className="panel-title">Now connect an outcome</span>
+                      <span className="lab">optional &middot; paste to the same agent</span>
+                    </div>
+                    <p className="handoff-note">
+                      It already scanned your repo, so it comes back with one
+                      recommendation to accept rather than a questionnaire. If your
+                      outcome lives in another app it will tell you what to connect
+                      here &mdash; it cannot sign in to Stripe or HubSpot for you.
+                    </p>
+                    <button
+                      type="button"
+                      className="btn btn-solid btn-md handoff-copy"
+                      onClick={() => copy("outcome", outcomeAgentPrompt)}
+                    >
+                      <span>
+                        {copied === "outcome"
+                          ? "Copied — paste it to your agent"
+                          : "Copy the outcome prompt"}
+                      </span>
+                    </button>
+                  </div>
+                  <button className="linkish" type="button" onClick={onDone}>
+                    Open the console
                   </button>
                 </>
               ) : (

@@ -1,0 +1,27 @@
+# Linear — issues reaching a completed state.
+#
+# The webhook carries the WHOLE issue inline, plus `updatedFrom` with the previous
+# values, so the transition into "done" is observed rather than inferred and no
+# follow-up fetch is needed.
+#
+# There is no metadata field on an Issue to echo a run id back, so binding here is by
+# ENTITY: send `x-vmx-entity-issue-id: <issue id>` on the calls that work the issue and
+# the issue's own id joins them. That is `candidate` tier — advisory, and outside the
+# billing-grade denominator.
+#
+# To reach `exact`, use the Linear issue id AS your `x-vmx-run-id` on those calls. A
+# shared id needs no window and no inference. This only works when the issue already
+# exists when the model runs, which for triage and reply agents it does.
+#
+# Receiving the webhook at all needs a workspace admin to add it in Linear's settings.
+# Do NOT ask for Linear's `admin` OAuth scope to create it programmatically — Linear's
+# own documentation says never to request that scope unless it is unavoidable.
+outcomes:
+  - name: issue_completed
+    match:
+      webhook: linear
+      event: "Issue"
+      when: "data.state.type == 'completed'"
+    bind:
+      issue_id: "data.id"
+    signal: outcome_confirmed
