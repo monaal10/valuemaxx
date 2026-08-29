@@ -28,16 +28,28 @@ import ast
 from tests.conformance.astutil import package_src
 from tests.conformance.rulebase import Rule, RuleKind
 
-_PORTAL_BOUND: frozenset[str] = frozenset(
-    {
-        # Bridge attributes that hand back a RAW async repository, whose sessions live
-        # on the portal's loop. The Sync* facades are safe by construction — they call
-        # through the portal themselves — and are deliberately not listed.
-        "ingest_keys",
-        "provider_keys",
-        "aliases",
-    }
-)
+
+def _portal_bound_attributes() -> frozenset[str]:
+    """Every StoreBridge property that hands back a RAW async repository.
+
+    DERIVED from the bridge, not listed here. A hand-maintained set is a guardrail that
+    silently narrows: adding `connections` to the bridge without also remembering to add
+    it here reintroduced the exact bug this rule documents, and the rule stayed green
+    while doing so. Anything whose return annotation is a `Pg…` repository is on the
+    portal's loop; the `Sync…` facades call through the portal themselves and are safe.
+    """
+    source = (package_src("server", app=True) / "store_bridge.py").read_text()
+    found: set[str] = set()
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, ast.FunctionDef):
+            continue
+        returns = node.returns
+        if isinstance(returns, ast.Name) and returns.id.startswith("Pg"):
+            found.add(node.name)
+    return frozenset(found)
+
+
+_PORTAL_BOUND: frozenset[str] = _portal_bound_attributes()
 
 
 def _flags(subject: object) -> bool:

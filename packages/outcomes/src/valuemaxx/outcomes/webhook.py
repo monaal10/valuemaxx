@@ -56,11 +56,68 @@ class WebhookSignatureError(AtmError):
 
 
 @dataclass(frozen=True, slots=True)
+class _BoundRequest:
+    """The fields the binding half still needs once verification is behind it."""
+
+    source: str
+    body: bytes
+
+
+@dataclass(frozen=True, slots=True)
 class WebhookSecurity:
     """The per-source verification material (never logged)."""
 
     signing_secret: str
     ingest_key: str
+
+
+_VERIFIED = object()
+"""Module-private witness. Passing it is what a verifier does and a caller cannot,
+without importing an underscore-prefixed name from another module — which is
+greppable, reviewable, and flagged by the `webhook_verify_before_bind` rule."""
+
+
+@dataclass(frozen=True, slots=True)
+class VerifiedBody:
+    """Bytes whose signature has already been checked, and the source they came from.
+
+    The point of this type is that :func:`bind_and_emit` requires one. Before the split
+    that let Path B reuse the binding half, "verify before parse" was guaranteed by
+    there being ONE function that did both in order. A convention would have replaced
+    that guarantee the moment a second caller existed; this keeps it in the type system
+    instead, where binding an unverified body is not a mistake you can make.
+
+    Construction requires the module-private witness, so the ONLY way to obtain one is
+    through a verifier in this module.
+    """
+
+    source: str
+    body: bytes
+
+    def __init__(self, witness: object, *, source: str, body: bytes) -> None:
+        if witness is not _VERIFIED:
+            msg = (
+                "VerifiedBody may only be constructed by a verifier in "
+                "valuemaxx.outcomes.webhook; call verify_webhook() or verified_by()"
+            )
+            raise TypeError(msg)
+        object.__setattr__(self, "source", source)
+        object.__setattr__(self, "body", body)
+
+
+def verified_by(source: str, body: bytes) -> VerifiedBody:
+    """Mint a VerifiedBody for a body verified by a scheme OUTSIDE this module.
+
+    Path B verifies with the provider's own scheme — Stripe signs `timestamp.payload`
+    behind a versioned header, which the HMAC-over-the-body check here would reject on
+    every genuine delivery. That verification is real, it simply is not this one, so
+    this is the seam where it hands over.
+
+    Call this ONLY immediately after a successful verification. It is the one place the
+    type system's guarantee rests on a human, which is why it is a named function with
+    this docstring rather than an anonymous construction at each call site.
+    """
+    return VerifiedBody(_VERIFIED, source=source, body=body)
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,8 +144,43 @@ def receive_webhook(
         WebhookSignatureError: if the signature or ingest key fails verification — this
             happens *before* the body is parsed, and no secret is logged.
     """
-    _verify(request, security)  # step 1 — BEFORE any parse
-    payload = _parse(request.body)  # step 2 — only now
+    return bind_and_emit(
+        verify_webhook(request, security),  # step 1 — BEFORE any parse
+        rule=rule,
+        emitter=emitter,
+        tenant_id=tenant_id,
+    )
+
+
+def verify_webhook(request: WebhookRequest, security: WebhookSecurity) -> VerifiedBody:
+    """Check the HMAC signature and the ingest key, and vouch for the bytes.
+
+    Returns a :class:`VerifiedBody` rather than None so that a failure yields no value
+    at all: there is nothing to carry a "verified: false" flag that a later caller
+    could overlook.
+
+    Raises:
+        WebhookSignatureError: on either check failing. No secret reaches the message.
+    """
+    _verify(request, security)
+    return VerifiedBody(_VERIFIED, source=request.source, body=request.body)
+
+
+def bind_and_emit(
+    verified: VerifiedBody,
+    *,
+    rule: OutcomeRule,
+    emitter: OutcomeEmitter,
+    tenant_id: TenantId,
+) -> WebhookResult:
+    """Parse a VERIFIED body, bind its run_id, and emit the outcome.
+
+    Takes a :class:`VerifiedBody` rather than raw bytes on purpose. That is the entire
+    reason the type exists: this function parses attacker-shaped JSON, so it must be
+    impossible to reach with something nobody checked.
+    """
+    request = _BoundRequest(source=verified.source, body=verified.body)
+    payload = _parse(verified.body)
     event_type = _event_type(payload)
 
     declared_event = rule.match.event
@@ -214,8 +306,12 @@ def _emit(
 
 
 __all__ = [
+    "VerifiedBody",
     "WebhookRequest",
     "WebhookSecurity",
     "WebhookSignatureError",
+    "bind_and_emit",
     "receive_webhook",
+    "verified_by",
+    "verify_webhook",
 ]

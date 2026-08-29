@@ -66,6 +66,10 @@ from valuemaxx.optimization import bind_runtime as bind_optimization_runtime
 from valuemaxx.optimization.control import observe_cost_events
 from valuemaxx.outcomes.capabilities import bind_connections
 from valuemaxx.outcomes.connection_service import ConnectionService
+from valuemaxx.outcomes.instrument import OutcomeEmitter
+from valuemaxx.outcomes.providers import load_provider_rules
+from valuemaxx.outcomes.signal import SystemSignalClassMapper
+from valuemaxx.outcomes.webhook import bind_and_emit, verified_by
 from valuemaxx.server.auth_bridge import make_session_fetcher, neon_auth_engine, utc_now
 from valuemaxx.server.auth_sender import httpx_auth_sender
 from valuemaxx.server.credentials import CredentialRuntime, register_credential_capabilities
@@ -80,6 +84,14 @@ if TYPE_CHECKING:
     from valuemaxx.capabilities import Registry
     from valuemaxx.core.connection import ConnectionRecord
     from valuemaxx.core.optimization import OptimizationControlPolicy, OptimizationObservation
+
+
+class _UuidGen:
+    """The injected production id source — outcome ids are random, never sequential."""
+
+    def new(self) -> str:
+        """Return a fresh outcome id."""
+        return str(uuid4())
 
 
 class _SystemClock:
@@ -363,6 +375,15 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
                 active_for=credentials.active_provider_key,
             )
         optimization_service = _wire_runtimes(registry, bridge, resolved)
+        # The emitter an inbound third-party delivery binds through. `outcome_events` is
+        # already a Sync facade (it calls through the portal itself), so this is safe to
+        # hold and call from a request handler — unlike the raw async repositories.
+        app.state.outcome_emitter = OutcomeEmitter(
+            repository=bridge.outcome_events,
+            mapper=SystemSignalClassMapper(),
+            clock=_SystemClock(),
+            uuid_gen=_UuidGen(),
+        )
         if resolved.secrets_key:
             box = SecretBox(resolved.secrets_key)
             bind_connections(
@@ -454,8 +475,27 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
                     )
                 )
             )
-        del body
-        return None
+
+        # The route has already verified with the PROVIDER's scheme, which is not the
+        # one `receive_webhook` applies, so binding goes through the seam rather than
+        # re-verifying: `verified_by` is the hand-over, and `bind_and_emit` will not
+        # accept anything else.
+        emitter = getattr(app.state, "outcome_emitter", None)
+        if emitter is None:
+            return None
+        verified = verified_by(connection.provider, body)
+        extracted: str | None = None
+        for rule in load_provider_rules(connection.provider):
+            result = bind_and_emit(
+                verified, rule=rule, emitter=emitter, tenant_id=connection.tenant_id
+            )
+            # A template declares several rules and a delivery matches at most one; the
+            # rest acknowledge without emitting. Stop at the one that bound something so
+            # a later rule cannot overwrite what it reported.
+            if result.extracted_via is not None:
+                extracted = result.extracted_via
+                break
+        return extracted
 
     def _open_secret(*, ciphertext: str, nonce: str) -> str:
         if not resolved.secrets_key:

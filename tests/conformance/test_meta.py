@@ -27,7 +27,7 @@ def test_rules_were_discovered() -> None:
     assert _RULES, "no conformance rules discovered"
     # the full §3 rule list, plus continuous-optimization application safety and
     # the portal-affinity rule the ingest-key directory earned (AGENTS.md §5a).
-    assert len(_RULES) == 40, f"expected 40 rules, found {len(_RULES)}: {_IDS}"
+    assert len(_RULES) == 41, f"expected 41 rules, found {len(_RULES)}: {_IDS}"
 
 
 @pytest.mark.conformance
@@ -123,6 +123,7 @@ def test_full_rule_list_present() -> None:
         "automatic_candidate_search_evidence",
         "experiment_cost_provider_usage",
         "portal_bound_repository_access",
+        "webhook_verify_before_bind",
         # behavioral
         "no_secret_logging",
         "sdk_fails_open",
