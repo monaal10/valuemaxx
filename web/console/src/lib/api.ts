@@ -523,3 +523,54 @@ export interface Recommendation {
 export function recommendationFor(incumbentModel: string): Promise<Recommendation> {
   return capability("get_recommendation", { incumbent_model: incumbentModel });
 }
+
+
+/* ---- third-party connections -------------------------------------------------
+ *
+ * The inbound URL is returned ONCE by create. Only its hash is stored, so there is no
+ * endpoint that can show it again — a customer who loses it revokes and mints another,
+ * the same contract an ingest key has. */
+
+export interface CreatedConnection {
+  readonly connection_id: string;
+  readonly provider: string;
+  readonly fingerprint: string;
+  readonly inbound_url: string;
+}
+
+export function createConnection(provider: string, label: string): Promise<CreatedConnection> {
+  return capability("create_connection", { provider, created_by: "console", label });
+}
+
+export interface ConnectionSummary {
+  readonly connection_id: string;
+  readonly provider: string;
+  readonly status: string;
+  readonly fingerprint: string;
+  readonly label: string;
+  readonly can_verify: boolean;
+  readonly first_event_at: string | null;
+  readonly revoked_at: string | null;
+}
+
+export function listConnections(): Promise<{ readonly connections: readonly ConnectionSummary[] }> {
+  return capability("list_connections", {});
+}
+
+/** Store the provider's own signing secret. Until this lands we refuse deliveries on
+ *  the URL rather than trusting them. */
+export function setConnectionSecret(
+  connectionId: string,
+  signingSecret: string,
+): Promise<{ readonly connection_id: string; readonly can_verify: boolean }> {
+  return capability("set_connection_secret", {
+    connection_id: connectionId,
+    signing_secret: signingSecret,
+  });
+}
+
+export function revokeConnection(
+  connectionId: string,
+): Promise<{ readonly connection_id: string; readonly revoked: boolean }> {
+  return capability("revoke_connection", { connection_id: connectionId });
+}

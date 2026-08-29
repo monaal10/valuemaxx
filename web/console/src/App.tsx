@@ -15,6 +15,7 @@ import {
   setActiveOrganization,
   signOut,
 } from "./lib/auth";
+import { Connections } from "./routes/Connections";
 import { useRoute } from "./lib/router";
 import { Onboarding } from "./routes/Onboarding";
 import { Attribution } from "./routes/Attribution";
@@ -147,6 +148,10 @@ export function App(): React.ReactElement {
 
   if (path === "/workloads") {
     return <Workloads navigate={navigate} onSignOut={onSignOut} />;
+  }
+
+  if (path === "/connections") {
+    return <Connections navigate={navigate} onSignOut={onSignOut} />;
   }
 
   // /outcome/<name>. The name is a customer's own string, so it is encoded on the

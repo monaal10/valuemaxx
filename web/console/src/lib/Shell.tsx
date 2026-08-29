@@ -21,6 +21,7 @@ const NAV: readonly NavEntry[] = [
     items: [
       { label: "Outcomes", to: "/" },
       { label: "Attribution", to: "/attribution" },
+      { label: "Connections", to: "/connections" },
     ],
   },
   { group: "Optimize", items: [{ label: "Workloads", to: "/workloads" }] },
