@@ -34,8 +34,8 @@ def _job_file(tmp_path: Path, *, command: list[str]) -> Path:
             "base_urls": [{"env_var": "ANTHROPIC_BASE_URL", "provider": "anthropic"}],
             "timeout_seconds": 60,
         },
-        "cwd": str(tmp_path),
         "job_token": "jt_a1b2",
+        "cwd": str(tmp_path),
         "env": {},
     }
     path = tmp_path / "job.json"

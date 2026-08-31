@@ -11,9 +11,13 @@ from valuemaxx.core.eval.customer_eval import (
     EvalBaseUrlEnv,
     EvalCaseResult,
     EvalJobArm,
+    EvalJobRecord,
+    EvalJobStatus,
     EvalNotEvaluatedReason,
     EvalOutputFormat,
+    EvalRepoBinding,
     EvalRunnerSpec,
+    EvalRunPayload,
 )
 from valuemaxx.core.eval.models import (
     CostEstimate,
@@ -28,7 +32,9 @@ from valuemaxx.core.eval.models import (
 )
 from valuemaxx.core.eval.repositories import (
     EvalDatasetRepository,
+    EvalJobRepository,
     EvalRecommendationRepository,
+    EvalRepoBindingRepository,
 )
 from valuemaxx.core.eval.workflow import EVAL_WORKFLOW_FILENAME
 
@@ -49,10 +55,16 @@ __all__ = [
     "EvalDataset",
     "EvalDatasetRepository",
     "EvalJobArm",
+    "EvalJobRecord",
+    "EvalJobRepository",
+    "EvalJobStatus",
     "EvalNotEvaluatedReason",
     "EvalOutputFormat",
     "EvalRecommendation",
     "EvalRecommendationRepository",
+    "EvalRepoBinding",
+    "EvalRepoBindingRepository",
+    "EvalRunPayload",
     "EvalRunnerSpec",
     "ModelCandidate",
     "ProviderKeyRef",

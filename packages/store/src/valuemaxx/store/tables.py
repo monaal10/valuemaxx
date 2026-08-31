@@ -547,6 +547,47 @@ optimization_deployment = Table(
 )
 
 
+eval_repo_binding = Table(
+    "valuemaxx_eval_repo_binding",
+    metadata,
+    # One binding per call site: "which repo and command do this call site's evals live
+    # in" has exactly one answer, and a second row would make dispatch ambiguous.
+    Column("call_site_id", String(), primary_key=True),
+    _tenant_id_column(),
+    Column("repository", String(), nullable=False),
+    # The NUMERIC id is what the OIDC check compares. A repository name can be renamed,
+    # freed and re-registered by someone else; this cannot.
+    Column("repository_id", String(), nullable=False),
+    Column("default_branch", String(), nullable=False),
+    # The runner spec a human confirmed: argv, output file, format, base-url variables.
+    Column("spec", jsonb(), nullable=False),
+    Column("confirmed_at", DateTime(timezone=True), nullable=False),
+    Index("ix_valuemaxx_eval_repo_binding_tenant", "tenant_id"),
+)
+
+
+eval_job = Table(
+    "valuemaxx_eval_job",
+    metadata,
+    Column("job_id", String(), primary_key=True),
+    _tenant_id_column(),
+    Column("experiment_id", String(), nullable=False),
+    Column("call_site_id", String(), nullable=False),
+    # The HASH, never the token. The token authorizes the gateway to serve an arm, so
+    # storing it would make read access to this table enough to serve yourself a
+    # candidate configuration. Unique globally for the same reason an ingest key's is:
+    # resolving a presented token is how a job discovers its tenant, so a hash that
+    # existed twice would be a run belonging to two.
+    Column("token_hash", String(64), nullable=False, unique=True),
+    Column("arms", jsonb(), nullable=False),
+    Column("status", String(16), nullable=False),
+    Column("issued_at", DateTime(timezone=True), nullable=False),
+    Column("deadline", DateTime(timezone=True), nullable=False),
+    Index("ix_valuemaxx_eval_job_token", "token_hash"),
+    Index("ix_valuemaxx_eval_job_tenant", "tenant_id"),
+)
+
+
 __all__ = [
     "allocation_line",
     "allocation_rollup",
@@ -554,7 +595,9 @@ __all__ = [
     "connection",
     "cost_event",
     "eval_dataset",
+    "eval_job",
     "eval_recommendation",
+    "eval_repo_binding",
     "metadata",
     "optimization_baseline",
     "optimization_cycle",

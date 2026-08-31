@@ -115,13 +115,10 @@ def test_the_eval_workflow_stub_is_small_and_pinned() -> None:
     rendered = render_eval_workflow(runner_ref="v1")
     parsed = yaml.safe_load(rendered)
 
+    # The job token is NOT an input: dispatch inputs are visible in the Actions UI to
+    # anyone who can read the repo, and that token authorizes serving a candidate.
     assert parsed["on"] == {
-        "workflow_dispatch": {
-            "inputs": {
-                "experiment_id": {"required": True, "type": "string"},
-                "job_token": {"required": True, "type": "string"},
-            }
-        }
+        "workflow_dispatch": {"inputs": {"experiment_id": {"required": True, "type": "string"}}}
     }
     job = parsed["jobs"]["eval"]
     assert job["uses"] == "monaal10/valuemaxx/.github/workflows/eval-runner.yml@v1"

@@ -62,7 +62,12 @@ EVAL_WORKFLOW_FILE: Final[str] = EVAL_WORKFLOW_FILENAME
 
 # The inputs that workflow accepts. A closed set: an open input map would be a way to
 # pass arbitrary values into a job running in the customer's own environment.
-DISPATCH_INPUTS: Final[frozenset[str]] = frozenset({"experiment_id", "job_token"})
+#
+# The job TOKEN is deliberately not among them. workflow_dispatch inputs are visible in
+# the Actions UI to anyone who can read the repository, and that token authorizes the
+# gateway to serve a candidate configuration. The workflow proves who it is with an
+# OIDC token instead and receives the job token over TLS in the response.
+DISPATCH_INPUTS: Final[frozenset[str]] = frozenset({"experiment_id"})
 
 
 class ReadOnlyGithubApp:

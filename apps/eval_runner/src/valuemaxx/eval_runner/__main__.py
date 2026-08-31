@@ -13,12 +13,11 @@ candidate failed: that is a verdict, and verdicts are made server-side.
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import sys
 from pathlib import Path
 
-from valuemaxx.core.eval import CustomerEvalJob, EvalRunnerSpec
+from valuemaxx.core.eval import EvalRunPayload
 from valuemaxx.eval.runner import run_eval_job
 from valuemaxx.eval.runner_exec import SubprocessLauncher
 
@@ -34,23 +33,23 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--log", type=Path, help="where the command's own output goes")
     args = parser.parse_args(argv)
 
-    payload = json.loads(args.job.read_text(encoding="utf-8"))
-    job = CustomerEvalJob.model_validate_json(json.dumps(payload["job"]))
-    spec = EvalRunnerSpec.model_validate_json(json.dumps(payload["spec"]))
+    # The typed contract the exchange endpoint returns, read as-is. Validating it here
+    # means a malformed job fails before anything is spawned, not halfway through an arm.
+    payload = EvalRunPayload.model_validate_json(args.job.read_text(encoding="utf-8"))
 
     # Start from this process's environment so their secrets, PATH and toolchain reach
     # the command; the runner then overwrites only the base-url variables that address
     # the arm, and the harness cache variables that stop the second arm replaying the
     # first arm's responses.
-    base_env = {**os.environ, **payload.get("env", {})}
+    base_env = {**os.environ, **payload.env}
 
     result = run_eval_job(
-        job,
-        spec=spec,
-        job_token=payload["job_token"],
+        payload.job,
+        spec=payload.spec,
+        job_token=payload.job_token,
         launch=SubprocessLauncher(
-            cwd=Path(payload.get("cwd", ".")).expanduser(),
-            output_path=spec.output_path,
+            cwd=Path(payload.cwd).expanduser(),
+            output_path=payload.spec.output_path,
             log_path=args.log,
         ),
         base_env=base_env,

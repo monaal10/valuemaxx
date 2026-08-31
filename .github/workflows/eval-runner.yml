@@ -1,15 +1,16 @@
-# The reusable workflow a customer's repository calls. Their repo holds only the
-# ~10-line stub `render_eval_workflow` generates; everything real lives here, so the
-# job protocol, gateway routing and result schema can be revised without a PR into
-# every customer repository.
+# The reusable workflow a customer's repository calls. Their repo holds only the short
+# stub `render_eval_workflow` generates; everything real lives here, so the job
+# protocol, gateway routing and result schema can be revised without a PR into every
+# customer repository.
 #
-# It runs in THEIR environment: their code at the dispatched commit, their provider
-# keys from their own secrets, their toolchain. We never read their source and never
-# receive their keys. The only thing this changes is the environment their eval command
-# runs in - one base-url variable per arm, addressing the arm at the gateway.
+# It runs in THEIR environment: their code at the dispatched commit, their provider keys
+# from their own secrets, their toolchain. We never read their source and never receive
+# their keys. The only thing this changes is the environment their eval command runs in
+# - one base-url variable per arm, addressing the arm at the gateway.
 #
-# NOTE: the two API endpoints below (job fetch and result post) are not built yet; the
-# runner and its adapters are. This file is the protocol they will speak.
+# There is no long-lived valuemaxx credential in their repository. The workflow proves
+# which repository it is with a GitHub OIDC token, and everything it needs comes back in
+# that one verified exchange.
 name: valuemaxx eval runner
 
 on:
@@ -18,48 +19,41 @@ on:
       experiment_id:
         required: true
         type: string
-      job_token:
-        required: true
-        type: string
       api_base:
         required: false
         type: string
-        default: https://api.valuemaxx.dev
+        default: https://api.valuemaxx.com
 
 permissions:
-  # Only to mint the OIDC token exchanged for a short-lived gateway token, so no
-  # long-lived valuemaxx credential is ever stored in the customer's repository.
+  # Only to mint the OIDC token that proves which repository this is. Nothing else.
   id-token: write
   contents: read
 
 jobs:
   eval:
     runs-on: ubuntu-latest
-    # An eval is LLM-API-bound and high-variance; vibechk's own suites run to a p95
-    # near 10 minutes, and a paired run is two of them.
+    # An eval is LLM-API-bound and high-variance; a real suite can run to a p95 near ten
+    # minutes, and a paired run is two of them.
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
-      - name: Exchange the OIDC token for a scoped gateway token
-        id: token
+      # One call, one authorization point. The response IS the job file the runner
+      # reads: the job, the confirmed command, and the arm token - which is returned
+      # here rather than passed as a dispatch input, where the Actions UI would show it
+      # to anyone who can read the repository.
+      - name: Claim the job
         run: |
-          oidc=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+          oidc=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
             "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=valuemaxx-eval" | jq -r .value)
-          gateway_token=$(curl -sS -X POST "${{ inputs.api_base }}/v1/eval-runs/token" \
+          curl -sSf -X POST "${{ inputs.api_base }}/start_eval_run" \
             -H 'content-type: application/json' \
-            -d "{\"oidc\":\"$oidc\",\"job_token\":\"${{ inputs.job_token }}\"}" | jq -r .token)
-          echo "::add-mask::$gateway_token"
-          echo "gateway_token=$gateway_token" >> "$GITHUB_OUTPUT"
-
-      - name: Fetch the job
-        run: |
-          curl -sS "${{ inputs.api_base }}/v1/eval-runs/${{ inputs.experiment_id }}/job" \
-            -H "authorization: Bearer ${{ steps.token.outputs.gateway_token }}" > job.json
+            -d "$(jq -nc --arg o "$oidc" --arg e '${{ inputs.experiment_id }}' \
+                  '{oidc:$o, experiment_id:$e}')" > job.json
 
       - uses: astral-sh/setup-uv@v5
 
-      - name: Run the customer's eval suite, once per arm
+      - name: Run the eval suite, once per arm
         run: |
           uvx --from valuemaxx valuemaxx-eval-runner \
             --job job.json --out result.json --log runner.log
@@ -71,7 +65,6 @@ jobs:
       - name: Report the result
         if: always()
         run: |
-          curl -sS -X POST "${{ inputs.api_base }}/v1/eval-runs/${{ inputs.experiment_id }}" \
-            -H "authorization: Bearer ${{ steps.token.outputs.gateway_token }}" \
+          curl -sSf -X POST "${{ inputs.api_base }}/record_eval_run" \
             -H 'content-type: application/json' \
             --data-binary @result.json
