@@ -492,7 +492,8 @@
 .row-button {
   width: 100%;
   border: 0;
-  border-bottom: var(--vmx-border) solid var(--vmx-rule-soft);
+  border-bottom: var(--vmx-border) solid var(--vmx-rule-hairline);
+  border-radius: var(--vmx-radius-small);
   background: transparent;
   font: inherit;
   color: inherit;
@@ -517,13 +518,21 @@
   margin-bottom: 4px;
 }
 
+/* A square outlined box inside a rounded panel is the one shape the design does
+   not use. These are label/value pairs, so they are drawn as pairs: a hairline
+   between them and nothing else. */
 .tiles-tight .tile {
-  padding: 10px 12px;
-  border: var(--vmx-border) solid var(--vmx-rule);
+  padding: 12px 22px 12px 0;
+  border: 0;
+  border-right: var(--vmx-border) solid var(--vmx-rule-soft);
+}
+
+.tiles-tight .tile:last-child {
+  border-right: 0;
 }
 
 .tiles-tight .tile-figure {
-  font-size: 15px;
+  font-size: 13px;
 }
 
 .tr {
