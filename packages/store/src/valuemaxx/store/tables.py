@@ -212,6 +212,10 @@ cost_event = Table(
     Column("config_identity", String(), nullable=True),
     Column("config_identity_weak", Boolean(), nullable=True),
     Column("http_status", Integer(), nullable=True),
+    # Which arm of which comparison the GATEWAY served. Nullable because ordinary
+    # traffic belongs to no experiment, and an empty string must not read as one.
+    Column("experiment", String(), nullable=True),
+    Column("variant", String(), nullable=True),
     # the idempotency key (M7) — at-least-once ingest never double-counts.
     UniqueConstraint(
         "tenant_id",
@@ -228,6 +232,9 @@ cost_event = Table(
         "config_identity",
         "occurred_at",
     ),
+    # Counting what each arm actually served is the false-parity guard, and it runs
+    # once per reported eval run rather than on the request path.
+    Index("ix_valuemaxx_cost_event_experiment", "tenant_id", "experiment", "variant"),
     # match-key index for the reconciliation window scan (§5.3).
     Index("ix_valuemaxx_cost_event_matchkey", "provider", "model", "occurred_at"),
 )

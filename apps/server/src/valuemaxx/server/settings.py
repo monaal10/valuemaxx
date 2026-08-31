@@ -63,19 +63,12 @@ class ServerSettings(BaseSettings):
             "endpoints unmounted rather than deriving tokens from a guessable value."
         ),
     )
-    eval_gateway_url: str = Field(
-        default="",
-        description=(
-            "The gateway a customer's eval runner points its base URLs at. Empty leaves "
-            "the eval-run endpoints unmounted: without it the runner would be told to "
-            "call nowhere, and both arms would run the incumbent."
-        ),
-    )
     eval_result_url: str = Field(
         default="",
         description=(
-            "Where a runner posts what it produced. Defaults to this server's own "
-            "/record_eval_run when the public base URL is known."
+            "Where a customer's eval runner posts what it produced. Empty leaves the "
+            "eval-run endpoints unmounted: a runner that cannot report has run a "
+            "comparison nobody will ever see."
         ),
     )
     eval_judge_api_key: str = Field(

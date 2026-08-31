@@ -336,6 +336,11 @@ class SyncCostEventRepository(CostEventRepository):
     def list_for_run(self, tenant_id: TenantId, run_id: RunId) -> Sequence[CostEvent]:
         return self._portal.call(self._repo.list_for_run, tenant_id, run_id)
 
+    def count_by_variant(self, tenant_id: TenantId, experiment: str) -> dict[str, int]:
+        """Count what the gateway served per arm. Not on the core port: it is an
+        optimization-specific read, and the port stays the capture/metrics contract."""
+        return self._portal.call(self._repo.count_by_variant, tenant_id, experiment)
+
     @override
     def list_in_window(
         self, tenant_id: TenantId, start: datetime, end: datetime

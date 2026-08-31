@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from valuemaxx.core.repositories import CostEventRepository
 from valuemaxx.store import mappers
 from valuemaxx.store.repositories._base import BaseRepository, as_row, upsert_stmt
@@ -46,6 +46,30 @@ class PgCostEventRepository(BaseRepository):
         async with self._sessions() as session:
             rows = (await session.execute(stmt)).mappings().all()
         return [mappers.row_to_cost_event(as_row(row)) for row in rows]
+
+    async def count_by_variant(self, tenant_id: TenantId, experiment: str) -> dict[str, int]:
+        """Count the calls the GATEWAY served for each arm of one experiment.
+
+        This is the false-parity guard's evidence, and the reason the variant is
+        persisted at all. A runner reporting its own eval result cannot vouch for
+        itself: a harness whose response cache we did not know to switch off returns
+        two perfect-looking arms while the candidate was never called. An arm missing
+        from this mapping served nothing, which is a verdict rather than a gap.
+
+        Counted rather than listed: a busy experiment is thousands of rows and the
+        answer is one integer per arm.
+        """
+        stmt = (
+            require_tenant(
+                select(cost_event_table.c.variant, func.count()), tenant_id, cost_event_table
+            )
+            .where(cost_event_table.c.experiment == experiment)
+            .where(cost_event_table.c.variant.is_not(None))
+            .group_by(cost_event_table.c.variant)
+        )
+        async with self._sessions() as session:
+            rows = (await session.execute(stmt)).all()
+        return {str(variant): int(count) for variant, count in rows}
 
     async def list_in_window(
         self, tenant_id: TenantId, start: datetime, end: datetime

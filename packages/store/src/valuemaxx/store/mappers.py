@@ -154,6 +154,8 @@ def cost_event_to_row(tenant_id: TenantId, model: CostEvent) -> dict[str, object
         "config_identity": model.config_identity,
         "config_identity_weak": model.config_identity_weak,
         "http_status": model.http_status,
+        "experiment": model.experiment,
+        "variant": model.variant,
         "occurred_at": model.occurred_at,
     }
 
@@ -199,6 +201,8 @@ def row_to_cost_event(row: Mapping[str, object]) -> CostEvent:
             else False
         ),
         http_status=_optional_int(row.get("http_status")),
+        experiment=_as_opt_str(row.get("experiment")),
+        variant=_as_opt_str(row.get("variant")),
         occurred_at=as_utc(row["occurred_at"]),
     )
 
