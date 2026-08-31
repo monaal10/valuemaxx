@@ -1,0 +1,346 @@
+"""The one place this gateway may change a request, and everything that bounds it.
+
+Invariant 2 of the proxy is "never change the request". This module is its single,
+narrow exception, and every rule here exists to keep the exception from widening.
+
+Two ways a request can be changed, and they are NOT symmetric:
+
+* **A deployment rollout** rewrites traffic the host never opted into per request. It
+  must therefore prove the configuration is the one that was measured (a source-config
+  match), that the call site is confirmed, and that this run falls inside the ramp.
+* **An experiment arm** applies only because the caller ADDRESSED it — the eval runner
+  set a base URL of ``/x/<token>/<variant>/...``. There is no source match, because an
+  eval legitimately sends configurations that never appeared in production and matching
+  would refuse every one of them. The token is the scope.
+
+Both are off unless enforcement is explicitly enabled, and every invalid or unparseable
+state returns the original bytes. Observe-only is the default, not a convention.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from typing import Final, NamedTuple, cast
+
+# The three request-body levers authorized for this slice. Anything else — temperature,
+# tools, the prompt itself — is out of bounds: we may change how an output is produced,
+# never what was asked for.
+_LEVERS: Final[frozenset[str]] = frozenset({"model", "reasoningEffort", "maxTokens"})
+
+_OPENAI_LIKE: Final[frozenset[str]] = frozenset({"openai", "openrouter", "deepseek"})
+
+
+class ExperimentArm(NamedTuple):
+    """One arm: a variant name and a bounded patch. An EMPTY patch is the incumbent."""
+
+    variant: str
+    patch: dict[str, object]
+
+
+class ExperimentPolicy(NamedTuple):
+    """The arms currently being measured, and what may address them."""
+
+    experiment_id: str
+    provider: str
+    call_site_id: str
+    arms: tuple[ExperimentArm, ...]
+    job_token: str | None
+    source_model: str | None
+
+
+class PreparedRequest(NamedTuple):
+    """The bytes to send upstream, and which arm (if any) they were prepared for.
+
+    ``applied=False`` with a variant set is the important state. If a candidate arm
+    cannot be served, the request goes upstream as the incumbent — and if that were
+    reported as nothing, both arms would be the incumbent and EVERY candidate would look
+    at parity. A false equivalence is worse than a missing result.
+    """
+
+    body: bytes
+    variant: str | None
+    applied: bool
+
+
+def prepare_request_body(
+    *,
+    provider: str,
+    body: bytes,
+    job_token: str | None = None,
+    variant: str | None = None,
+    policy_raw: str | None = None,
+    enforcement_enabled: bool = False,
+    bypass: bool = False,
+) -> PreparedRequest:
+    """Return the bytes to forward, and the arm they were prepared for.
+
+    Args:
+        provider: the route's provider.
+        body: the host's own request body, forwarded unchanged unless an arm applies.
+        job_token: the token from the request's arm address, if it had one.
+        variant: the arm the request addressed.
+        policy_raw: the experiment policy, as delivered by the control plane.
+        enforcement_enabled: the kill switch. Disabled still REPORTS an addressed arm as
+            unserved, rather than quietly turning a candidate into a second incumbent.
+        bypass: the host's own escape hatch; beats everything.
+
+    Returns:
+        The original bytes and no arm, or the patched bytes and the arm they serve.
+    """
+    unchanged = PreparedRequest(body=body, variant=None, applied=False)
+    if bypass or not body:
+        return unchanged
+
+    arm = _matching_arm(
+        provider=provider, body=body, job_token=job_token, variant=variant, policy_raw=policy_raw
+    )
+    if arm is None:
+        return unchanged
+
+    unserved = PreparedRequest(body=body, variant=arm.variant, applied=False)
+    if not enforcement_enabled:
+        return unserved
+    if not _has_lever(arm.patch):
+        # The incumbent arm: the host's own body IS the configuration under test.
+        return PreparedRequest(body=body, variant=arm.variant, applied=True)
+    patched = apply_bounded_patch(provider, body, arm.patch)
+    if patched is None:
+        return unserved
+    return PreparedRequest(body=patched, variant=arm.variant, applied=True)
+
+
+def _matching_arm(
+    *,
+    provider: str,
+    body: bytes,
+    job_token: str | None,
+    variant: str | None,
+    policy_raw: str | None,
+) -> ExperimentArm | None:
+    """The arm this request asked to be in, if the policy names it.
+
+    Gated on the source model because a harness makes calls that are NOT the call site
+    under test: promptfoo's ``llm-rubric`` grader runs through the same SDK, the same
+    base-url variable and so the same gateway. Without this the candidate patch lands on
+    the JUDGE as well, changing how outputs are scored rather than what produced them,
+    and the run looks healthy while measuring nothing.
+    """
+    if variant is None:
+        return None
+    policy = parse_experiment_policy(policy_raw)
+    if policy is None or policy.provider != provider:
+        return None
+    if policy.source_model is not None and _body_model(body) != policy.source_model:
+        return None
+    if policy.job_token is not None:
+        # Addressed by URL, which is how the eval runner reaches us. An experiment id
+        # appears in reports and is not a secret, so a token-scoped policy must not also
+        # unlock on it.
+        if job_token != policy.job_token:
+            return None
+    elif job_token is not None:
+        return None
+    return next((arm for arm in policy.arms if arm.variant == variant), None)
+
+
+def parse_experiment_policy(raw: str | None) -> ExperimentPolicy | None:
+    """Parse a control-plane experiment policy strictly; malformed state is inert.
+
+    Variants must be distinct: with a duplicate, which arm served a request is
+    unknowable, and an unknowable arm is a corrupted comparison rather than a near miss.
+    """
+    value = _object(raw)
+    if value is None:
+        return None
+    allowed = {"experimentId", "jobToken", "provider", "callSiteId", "sourceModel", "arms"}
+    if set(value) - allowed:
+        return None
+    experiment_id = _non_empty_str(value.get("experimentId"))
+    provider = _non_empty_str(value.get("provider"))
+    call_site_id = _non_empty_str(value.get("callSiteId"))
+    if experiment_id is None or provider is None or call_site_id is None:
+        return None
+    job_token = value.get("jobToken")
+    if job_token is not None and _non_empty_str(job_token) is None:
+        return None
+    source_model = value.get("sourceModel")
+    if source_model is not None and _non_empty_str(source_model) is None:
+        return None
+
+    raw_arms = value.get("arms")
+    if not isinstance(raw_arms, list) or not raw_arms:
+        return None
+    arms: list[ExperimentArm] = []
+    seen: set[str] = set()
+    for entry in cast("list[object]", raw_arms):
+        if not isinstance(entry, dict):
+            return None
+        fields = cast("dict[str, object]", entry)
+        if set(fields) - {"variant", "patch"}:
+            return None
+        name = _non_empty_str(fields.get("variant"))
+        patch = fields.get("patch")
+        if name is None or name in seen or not isinstance(patch, dict):
+            return None
+        typed_patch = cast("dict[str, object]", patch)
+        if not _valid_arm_patch(typed_patch):
+            return None
+        seen.add(name)
+        arms.append(ExperimentArm(variant=name, patch=typed_patch))
+    return ExperimentPolicy(
+        experiment_id=experiment_id,
+        provider=provider,
+        call_site_id=call_site_id,
+        arms=tuple(arms),
+        job_token=cast("str | None", job_token),
+        source_model=cast("str | None", source_model),
+    )
+
+
+def apply_bounded_patch(provider: str, body: bytes, patch: dict[str, object]) -> bytes | None:
+    """Apply only the three authorized levers, in the provider's own spelling.
+
+    Returns ``None`` when the patch cannot be applied, which the caller reports as an
+    unserved arm rather than falling back to the unpatched body silently.
+    """
+    parsed = _object(body.decode("utf-8", errors="replace"))
+    if parsed is None or not _valid_patch(patch):
+        return None
+
+    # Gemini selects its model in the URL, not the JSON body. Adding a dead body field
+    # would stamp a model that was never served, so the body-only slice refuses.
+    if provider == "gemini" and patch.get("model") is not None:
+        return None
+    if patch.get("model") is not None:
+        parsed["model"] = patch["model"]
+
+    if provider in _OPENAI_LIKE:
+        _apply_openai(parsed, patch)
+    elif provider == "anthropic":
+        _apply_anthropic(parsed, patch)
+    else:
+        _apply_gemini(parsed, patch)
+    return json.dumps(parsed).encode()
+
+
+def _apply_openai(body: dict[str, object], patch: dict[str, object]) -> None:
+    effort = patch.get("reasoningEffort")
+    if effort is not None:
+        reasoning = body.get("reasoning")
+        if isinstance(reasoning, dict):
+            cast("dict[str, object]", reasoning)["effort"] = effort
+        else:
+            body["reasoning_effort"] = effort
+    max_tokens = patch.get("maxTokens")
+    if max_tokens is not None:
+        key = "max_completion_tokens" if "max_completion_tokens" in body else "max_tokens"
+        body[key] = max_tokens
+
+
+def _apply_anthropic(body: dict[str, object], patch: dict[str, object]) -> None:
+    effort = patch.get("reasoningEffort")
+    if effort is not None:
+        existing = body.get("output_config")
+        output = cast("dict[str, object]", existing) if isinstance(existing, dict) else {}
+        output["effort"] = effort
+        body["output_config"] = output
+    max_tokens = patch.get("maxTokens")
+    if max_tokens is not None:
+        body["max_tokens"] = max_tokens
+
+
+def _apply_gemini(body: dict[str, object], patch: dict[str, object]) -> None:
+    existing = body.get("generationConfig")
+    generation = cast("dict[str, object]", existing) if isinstance(existing, dict) else {}
+    effort = patch.get("reasoningEffort")
+    if effort is not None:
+        current = generation.get("thinkingConfig")
+        thinking = cast("dict[str, object]", current) if isinstance(current, dict) else {}
+        thinking["thinkingLevel"] = effort
+        generation["thinkingConfig"] = thinking
+    max_tokens = patch.get("maxTokens")
+    if max_tokens is not None:
+        generation["maxOutputTokens"] = max_tokens
+    if generation:
+        body["generationConfig"] = generation
+
+
+def config_identity(provider: str, body: bytes) -> str | None:
+    """A stable hash of the request-local configuration, for reporting what was served.
+
+    Conversation messages are deliberately excluded: this is a raw system-content
+    identity, not a learned template identity, and learning slots across requests
+    belongs in a stateful layer rather than in a proxy.
+    """
+    parsed = _object(body.decode("utf-8", errors="replace"))
+    if parsed is None:
+        return None
+    system = _system_configuration(provider, parsed)
+    tools: object = parsed.get("tools") or parsed.get("functions") or []
+    params = {key: parsed.get(key) for key in ("model", "max_tokens", "thinking", "output_config")}
+    material = json.dumps([provider, system, tools, params], sort_keys=True, default=str)
+    return hashlib.sha256(material.encode("utf-8")).hexdigest()
+
+
+def _system_configuration(provider: str, body: dict[str, object]) -> object:
+    if provider == "anthropic":
+        return body.get("system")
+    if provider == "gemini":
+        return body.get("systemInstruction") or body.get("system_instruction")
+    messages = body.get("messages")
+    if not isinstance(messages, list):
+        return None
+    selected: list[object] = [
+        message
+        for message in cast("list[object]", messages)
+        if isinstance(message, dict)
+        and cast("dict[str, object]", message).get("role") in {"system", "developer"}
+    ]
+    return selected
+
+
+def _valid_arm_patch(patch: dict[str, object]) -> bool:
+    """An arm's patch may be EMPTY: the incumbent serves the host's own configuration."""
+    if set(patch) - _LEVERS:
+        return False
+    return _valid_patch(patch) if _has_lever(patch) else not patch
+
+
+def _valid_patch(patch: dict[str, object]) -> bool:
+    if set(patch) - _LEVERS:
+        return False
+    model = patch.get("model")
+    if model is not None and (not isinstance(model, str) or not model.strip()):
+        return False
+    effort = patch.get("reasoningEffort")
+    if effort is not None and (not isinstance(effort, str) or not effort.strip()):
+        return False
+    max_tokens = patch.get("maxTokens")
+    if max_tokens is not None and (not isinstance(max_tokens, int) or max_tokens <= 0):
+        return False
+    return _has_lever(patch)
+
+
+def _has_lever(patch: dict[str, object]) -> bool:
+    return any(patch.get(name) is not None for name in _LEVERS)
+
+
+def _body_model(body: bytes) -> str | None:
+    parsed = _object(body.decode("utf-8", errors="replace"))
+    model = parsed.get("model") if parsed is not None else None
+    return model if isinstance(model, str) else None
+
+
+def _non_empty_str(value: object) -> str | None:
+    return value if isinstance(value, str) and value.strip() else None
+
+
+def _object(raw: str | None) -> dict[str, object] | None:
+    if not raw:
+        return None
+    try:
+        parsed: object = json.loads(raw)
+    except json.JSONDecodeError:
+        return None
+    return cast("dict[str, object]", parsed) if isinstance(parsed, dict) else None

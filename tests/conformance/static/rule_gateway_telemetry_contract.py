@@ -9,20 +9,21 @@ from tests.conformance.rulebase import Rule, RuleKind
 def _flags(subject: object) -> bool:
     assert isinstance(subject, str)
     return (
-        "GEN_AI_USAGE_INPUT_TOKENS]: tokens.inputUncached" in subject
-        or "GEN_AI_USAGE_INPUT_TOKENS]: totalInput(tokens)" not in subject
-        or "response.ok" not in subject
-        or "response.status >= 500" not in subject
+        "GEN_AI_USAGE_INPUT_TOKENS: tokens.input_uncached" in subject
+        or "GEN_AI_USAGE_INPUT_TOKENS: tokens.total_input" not in subject
+        or "result.ok" not in subject
+        or "self.status >= 500" not in subject
     )
 
 
 def _negative_fixture() -> object:
-    return "GEN_AI_USAGE_INPUT_TOKENS]: tokens.inputUncached"
+    return "GEN_AI_USAGE_INPUT_TOKENS: tokens.input_uncached"
 
 
 def _foundation_subject() -> object:
-    report = (REPO_ROOT / "gateway" / "src" / "report.ts").read_text()
-    outcome = (REPO_ROOT / "gateway" / "src" / "index.ts").read_text()
+    base = REPO_ROOT / "apps" / "gateway" / "src" / "valuemaxx" / "gateway"
+    report = (base / "report.py").read_text()
+    outcome = (base / "app.py").read_text()
     return f"{report}\n{outcome}"
 
 

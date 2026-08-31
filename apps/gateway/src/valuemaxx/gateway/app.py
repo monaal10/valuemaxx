@@ -6,16 +6,19 @@ when they do the lower number wins:
 1. **Never break the caller.** Any failure in our own logic falls back to a plain
    passthrough with capture disabled. Losing a span is acceptable; losing a
    customer's request is not. This is why nearly every capture step is wrapped.
-2. **Never change the request.** ``x-vmx-*`` headers are stripped and everything
-   else is forwarded verbatim. The provider sees exactly the request the host wrote.
+2. **Never change the request, except where the caller asked us to.** ``x-vmx-*``
+   headers are stripped and everything else is forwarded verbatim. The one exception
+   is an EXPERIMENT ARM: a request addressed to ``/x/<token>/<variant>/...`` opted
+   into being served a candidate configuration, and only the three levers in
+   :mod:`valuemaxx.gateway.config` may change. Every other request, and every invalid
+   or disabled state, is forwarded byte-for-byte. Observe-only is the default.
 3. **Never delay the response.** Bytes are yielded to the client as they arrive and
    the accumulator is fed on the SAME pass, so capture costs no buffering and no
    extra latency. Reporting happens after the response is complete, as a background
    task, where it cannot be in anyone's way.
 
-The tee that the Workers version gets from ``ReadableStream.tee()`` is done here by
-folding each chunk into the accumulator as it is forwarded. That is strictly
-simpler: one pass, no second stream to keep alive, and no way for a slow consumer
+Capture tees the response by folding each chunk into the accumulator as it is
+forwarded: one pass, no second stream to keep alive, and no way for a slow consumer
 of the capture branch to apply backpressure to the client.
 """
 
@@ -32,6 +35,7 @@ from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 from valuemaxx.capture.patch import AttemptObservation
 from valuemaxx.core.tokens import TokenVector
+from valuemaxx.gateway.arm import read_arm_address
 from valuemaxx.gateway.capture import (
     Provider,
     fold_sse_chunk,
@@ -40,6 +44,7 @@ from valuemaxx.gateway.capture import (
     read_inline_cost,
     requested_stream_usage,
 )
+from valuemaxx.gateway.config import prepare_request_body
 from valuemaxx.gateway.headers import (
     H_KEY,
     H_RUN_ID_ECHO,
@@ -122,11 +127,17 @@ def build_gateway(
     now_ms: Callable[[], int] = lambda: int(time.monotonic() * 1000),
     lifespan: Lifespan | None = None,
     routes: tuple[ProviderRoute, ...] = ROUTES,
+    experiment_policy: str | None = None,
+    enforcement_enabled: bool = False,
 ) -> Starlette:
     """Build the gateway app.
 
     Both transports are injected so the proxy's behaviour — especially its failure
     behaviour — is testable without a network or a backend.
+
+    ``experiment_policy`` and ``enforcement_enabled`` are the only way this gateway is
+    ever allowed to change a request. Both absent means a pure proxy, which is what a
+    deployment that has never configured an experiment gets.
     """
 
     async def healthz(_request: Request) -> JSONResponse:
@@ -158,7 +169,11 @@ def build_gateway(
         )
 
     async def proxy(request: Request) -> Response:
-        path = request.url.path
+        # An eval runner reaches us at /x/<job_token>/<variant>/<provider path>: the arm
+        # rides in the URL because a base URL is the only thing that runner can set on a
+        # harness it does not own. Strip it, then route exactly as before.
+        arm = read_arm_address(request.url.path)
+        path = arm.rest if arm is not None else request.url.path
         route = next(
             (r for r in routes if path == r.prefix or path.startswith(f"{r.prefix}/")),
             None,
@@ -193,11 +208,25 @@ def build_gateway(
         except Exception:
             intent = None
 
+        # The single point where this proxy may change what it forwards. A request that
+        # addressed no arm, or whose intent could not be parsed, is forwarded verbatim:
+        # if we cannot read the host's bypass flag we must not rewrite anything.
+        prepared = prepare_request_body(
+            provider=route.provider,
+            body=body,
+            job_token=arm.job_token if arm is not None else None,
+            variant=arm.variant if arm is not None else None,
+            policy_raw=experiment_policy,
+            enforcement_enabled=enforcement_enabled,
+            bypass=intent is None or intent.bypass_optimization,
+        )
+        body = prepared.body
+
         started = now_ms()
-        # Deliberately NOT inside a retry. The reference TypeScript gateway wraps
-        # the whole proxy path in a try/catch that re-sends the request on any
-        # failure — but by then the first attempt may already have reached the
-        # provider, so a bug in OUR code bills the customer twice for one call.
+        # Deliberately NOT inside a retry. Wrapping the whole proxy path in a
+        # try/catch that re-sends on any failure is tempting, but by then the first
+        # attempt may already have reached the provider, so a bug in OUR code bills
+        # the customer twice for one call.
         # Instead the upstream is contacted exactly once, always, and every step
         # around it degrades on its own.
         status, upstream_headers, chunks = await send_upstream(

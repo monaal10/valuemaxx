@@ -56,7 +56,6 @@ If you touched TypeScript:
 
 ```bash
 (cd sdks/typescript && npm test && npx tsc --noEmit)
-(cd gateway && npx vitest run && npx tsc --noEmit)
 ```
 
 ## House style
@@ -75,7 +74,7 @@ If you touched TypeScript:
 
 | Path | What it is |
 |---|---|
-| `gateway/` | The observe-only proxy (Cloudflare Worker; deployed, not published) |
+| `apps/gateway/` | The observe-only proxy on the customer request path (deployed, not published) |
 | `apps/api`, `apps/server` | The backend — routes, dashboard, composition root |
 | `packages/attribution` | The binding cascade (T1–T5) — outcome ↔ run |
 | `packages/metrics` | The metric DSL, executor, honesty propagation |

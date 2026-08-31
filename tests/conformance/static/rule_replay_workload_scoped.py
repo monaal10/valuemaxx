@@ -16,7 +16,7 @@ def _flags(subject: object) -> bool:
             "eligible_run_ids=eligible_run_ids",
             "SignalClass.OUTCOME_CONFIRMED",
             "BindingTier.EXACT",
-            'return requestBody ?? ""',
+            "PreparedRequest(body=body, variant=None, applied=False)",
             "_openai_replay_body(model=model, captured=prompt)",
             "_anthropic_replay_body(model=model, captured=prompt)",
         )
@@ -29,7 +29,7 @@ def _negative_fixture() -> object:
 
 def _foundation_subject() -> object:
     service = (REPO_ROOT / "packages/eval/src/valuemaxx/eval/service.py").read_text()
-    gateway = (REPO_ROOT / "gateway/src/index.ts").read_text()
+    gateway = (REPO_ROOT / "apps/gateway/src/valuemaxx/gateway/config.py").read_text()
     providers = (REPO_ROOT / "packages/eval/src/valuemaxx/eval/providers.py").read_text()
     return f"{service}\n{gateway}\n{providers}"
 

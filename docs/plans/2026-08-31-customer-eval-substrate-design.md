@@ -74,10 +74,15 @@ An eval written against `gpt-5-mini` proves nothing about a candidate unless the
 is swappable at run time. Asking a customer to parameterise their suite is a migration
 we would have to run in every customer repo, and it would differ per framework.
 
-We do not have to. The gateway already sees the full request body and already rewrites
-it: `config.ts` has `BoundedConfigPatch` (model, reasoning effort, max tokens) and
-`prepareRequestBody`. An arm selects the patch, where today only a `DeploymentPolicy`
-rollout does.
+We do not have to. The gateway sits between the host and the provider and sees the full
+request body, so an arm can select a bounded patch — model, reasoning effort, max
+tokens — applied to the body on its way upstream.
+
+**One gateway, and it is `apps/gateway`.** A TypeScript Cloudflare Worker existed
+alongside it as a reference implementation and held all of the body-rewriting logic,
+which meant that logic was not on the customer request path at all. It has been
+deleted and its config layer ported, so there is exactly one place a request can be
+changed and it is the place `gw.valuemaxx.com` resolves to.
 
 ### The arm rides in the URL, not in a header
 
@@ -104,18 +109,23 @@ OPENAI_BASE_URL=https://gw/x/jt_a1b2/incumbent/openai/v1  bun run eval
 OPENAI_BASE_URL=https://gw/x/jt_a1b2/candidate/openai/v1  bun run eval
 ```
 
-`index.ts` matches provider routes by pathname prefix today. It gains one step ahead of
-that: strip a leading `/x/<token>/<variant>`, resolve the token to tenant, experiment
-and call site, then run the existing match on the remainder. The token is short-lived
-and scoped to one experiment, so the address is also the authorization.
+The proxy matches provider routes by pathname prefix. It gains one step ahead of that:
+strip a leading `/x/<token>/<variant>`, resolve the token to the experiment, then run
+the existing match on the remainder. The token is short-lived and scoped to one
+experiment, so the address is also the authorization.
+
+This is the one exception to the proxy's "never change the request" invariant, and it
+is narrow by construction: only a request that ADDRESSED an arm is touched, only the
+three authorized levers may move, and every invalid or disabled state forwards the
+original bytes.
 
 `x-vmx-experiment` / `x-vmx-variant` remain, and remain the right mechanism for a host
 running its own experiment inside their application, where they DO control the client.
 They are simply not how our runner talks to us, because the runner is the one caller
 that cannot set them.
 
-`ConfigIdentity` (`systemHash` / `toolsHash` / `paramsHash` / `configId`), also already
-in `config.ts`, is the identity the baseline fingerprint below is built on.
+`config_identity` — a stable hash of the request-local configuration — is the identity
+the baseline fingerprint below is built on.
 
 ## Discovery and setup
 

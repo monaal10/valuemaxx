@@ -51,6 +51,21 @@ class GatewaySettings(BaseSettings):
         ),
     )
     write_timeout_seconds: float = Field(default=60.0, gt=0)
+    experiment_policy: str = Field(
+        default="",
+        description=(
+            "The arms currently being measured, as JSON. Absent means this gateway is a "
+            "pure proxy, which is what a deployment with no experiment configured gets."
+        ),
+    )
+    enforcement_enabled: bool = Field(
+        default=False,
+        description=(
+            "The kill switch on the ONE thing that may change a request. Off by default: "
+            "observe-only is the product's promise, and an experiment arm is the "
+            "explicit, caller-addressed exception to it."
+        ),
+    )
 
     @field_validator("backend")
     @classmethod

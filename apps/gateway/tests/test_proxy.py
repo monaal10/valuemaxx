@@ -579,3 +579,98 @@ def test_the_body_still_arrives_intact() -> None:
     response = _client(up, _Reports()).post("/openai/v1/chat", content=b"{}")
 
     assert response.content == b'{"ok":true}'
+
+
+# ---- the one exception to invariant 2: an experiment arm ---------------------------
+
+_ARM_POLICY = json.dumps(
+    {
+        "experimentId": "exp_1",
+        "jobToken": "jt_a1b2",
+        "provider": "anthropic",
+        "callSiteId": "cs_filter_content",
+        "sourceModel": "claude-opus-4-6",
+        "arms": [
+            {"variant": "incumbent", "patch": {}},
+            {"variant": "candidate", "patch": {"model": "claude-haiku-4-5-20251001"}},
+        ],
+    }
+)
+
+
+def _arm_client(upstream: _Upstream, *, enforcement: bool = True) -> _Client:
+    app = build_gateway(
+        backend="https://api.test",
+        send_upstream=upstream,
+        send_report=_Reports(),
+        mint_id=lambda: "run_minted",
+        now_ms=lambda: 1_000,
+        experiment_policy=_ARM_POLICY,
+        enforcement_enabled=enforcement,
+    )
+    return cast("_Client", TestClient(app))
+
+
+def _messages(model: str = "claude-opus-4-6") -> bytes:
+    return json.dumps({"model": model, "max_tokens": 256, "messages": []}).encode()
+
+
+def test_an_arm_address_still_reaches_the_providers_real_path() -> None:
+    upstream = _Upstream()
+    _arm_client(upstream).post(
+        "/x/jt_a1b2/candidate/anthropic/v1/messages", content=_messages(), headers=_KEYED
+    )
+    assert upstream.seen_url == "https://api.anthropic.com/v1/messages"
+
+
+def test_the_candidate_arm_is_served_the_candidate_model() -> None:
+    upstream = _Upstream()
+    _arm_client(upstream).post(
+        "/x/jt_a1b2/candidate/anthropic/v1/messages", content=_messages(), headers=_KEYED
+    )
+    assert json.loads(upstream.seen_body)["model"] == "claude-haiku-4-5-20251001"
+
+
+def test_the_incumbent_arm_is_served_the_hosts_own_model() -> None:
+    upstream = _Upstream()
+    _arm_client(upstream).post(
+        "/x/jt_a1b2/incumbent/anthropic/v1/messages", content=_messages(), headers=_KEYED
+    )
+    assert json.loads(upstream.seen_body)["model"] == "claude-opus-4-6"
+
+
+def test_the_suites_own_rubric_grader_keeps_its_pinned_model() -> None:
+    """Both calls come from the same SDK and the same base URL. Only one is under test."""
+    upstream = _Upstream()
+    _arm_client(upstream).post(
+        "/x/jt_a1b2/candidate/anthropic/v1/messages",
+        content=_messages("claude-sonnet-4-6"),
+        headers=_KEYED,
+    )
+    assert json.loads(upstream.seen_body)["model"] == "claude-sonnet-4-6"
+
+
+def test_ordinary_traffic_is_forwarded_byte_for_byte() -> None:
+    """Invariant 2 still holds for every request that did not address an arm."""
+    upstream = _Upstream()
+    body = _messages()
+    _arm_client(upstream).post("/anthropic/v1/messages", content=body, headers=_KEYED)
+    assert upstream.seen_body == body
+
+
+def test_the_kill_switch_stops_the_rewrite() -> None:
+    upstream = _Upstream()
+    _arm_client(upstream, enforcement=False).post(
+        "/x/jt_a1b2/candidate/anthropic/v1/messages", content=_messages(), headers=_KEYED
+    )
+    assert json.loads(upstream.seen_body)["model"] == "claude-opus-4-6"
+
+
+def test_the_hosts_bypass_header_beats_an_arm() -> None:
+    upstream = _Upstream()
+    _arm_client(upstream).post(
+        "/x/jt_a1b2/candidate/anthropic/v1/messages",
+        content=_messages(),
+        headers={**_KEYED, "x-vmx-bypass": "1"},
+    )
+    assert json.loads(upstream.seen_body)["model"] == "claude-opus-4-6"

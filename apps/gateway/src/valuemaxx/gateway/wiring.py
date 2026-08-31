@@ -128,6 +128,8 @@ def create_app(
 
     return build_gateway(
         backend=config.backend,
+        experiment_policy=config.experiment_policy or None,
+        enforcement_enabled=config.enforcement_enabled,
         send_upstream=httpx_upstream(upstream_client),
         send_report=httpx_reporter(report_client),
         lifespan=lifespan,
