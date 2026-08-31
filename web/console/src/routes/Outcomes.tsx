@@ -124,7 +124,10 @@ export function Outcomes(props: {
   // read 50% unattributed however perfectly it bound.
   const recorded = (volume?.cells ?? []).reduce((n, c) => n + Number(c.numerator_value ?? 0), 0);
   const bound = rows.reduce((n, c) => n + Number(c.denominator_value ?? 0), 0);
-  const unbound = recorded > 0 ? Math.round(((recorded - bound) / recorded) * 100) : null;
+  const unbound =
+    recorded > 0
+      ? Math.min(100, Math.max(0, Math.round(((recorded - bound) / recorded) * 100)))
+      : null;
   const concentration = topCallSiteShare(callSites);
 
   return (
@@ -186,33 +189,37 @@ export function Outcomes(props: {
 
           {rows.length > 0 && (
             <>
-              <div className="tiles">
-                <div className="tile panel">
-                  <span className="lab">Outcomes tracked</span>
-                  <span className="tile-figure m num">{rows.length}</span>
+              <section className="panel figures">
+                <div>
+                  <span className="lab">Outcomes counted, last 30 days</span>
+                  <span className="fig figure-value">{bound.toLocaleString()}</span>
                 </div>
-                <div className="tile panel">
-                  <span className="lab">Outcomes bound</span>
-                  <span className="tile-figure m num">{bound.toLocaleString()}</span>
-                </div>
-                <div className="tile panel">
-                  <span
-                    className="lab tip"
-                    data-tip="Outcomes you reported that could not be tied to their work at billing grade — they sit in Attribution and are out of every denominator. A share of outcomes, never dollars: every cost measure narrows to attributed runs, so a dollar figure here would be invented."
-                  >
-                    Outcomes not bound
-                  </span>
-                  <span className="tile-figure m num warn">
-                    {unbound === null ? "—" : `${unbound}%`}
+                <div>
+                  <span className="lab">Of your spend they explain</span>
+                  <span className="fig figure-value">
+                    {unbound === null ? "—" : `${100 - unbound}%`}
                   </span>
                 </div>
-              </div>
+                <div className="figures-note">
+                  <span className="lab figures-warn">
+                    {unbound === null || unbound === 0
+                      ? "everything is accounted for"
+                      : `${unbound}% could not be matched`}
+                  </span>
+                  <p>
+                    Outcomes that arrived without a run id we recognise count against no
+                    task and move no decision.
+                  </p>
+                </div>
+              </section>
 
               {concentration !== null && (
                 <button
                   type="button"
                   className="panel row-button concentration"
-                  onClick={() => navigate("/workloads")}
+                  onClick={() =>
+                    navigate(`/task/${encodeURIComponent(concentration.callSiteId)}`)
+                  }
                 >
                   <span className="lab">Where the money goes</span>
                   <span className="concentration-figure">

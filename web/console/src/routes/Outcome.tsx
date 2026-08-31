@@ -56,6 +56,13 @@ export function Outcome(props: {
     };
   }, [name]);
 
+  const bySite = sites;
+  const strongest = (sites ?? []).reduce<string | null>(
+    (best, row) => (row.minimumTier !== null && best === null ? row.minimumTier : best),
+    null,
+  );
+  const excluded = (sites ?? []).reduce((n, r) => n + (r.advisoryExcluded ?? 0), 0);
+
   const latest = trend?.at(-1) ?? null;
   const first = trend?.[0] ?? null;
   const movement =
@@ -102,7 +109,8 @@ export function Outcome(props: {
       )}
 
       {trend !== null && trend.length > 0 && (
-        <>
+        <div className="detail">
+          <div className="detail-main">
           <div className="tiles">
             <div className="tile panel">
               <span className="lab">Cost each, latest</span>
@@ -144,7 +152,57 @@ export function Outcome(props: {
               />
             </div>
           </section>
-        </>
+          </div>
+
+          <aside className="detail-side">
+            <section className="panel">
+              <div className="panel-head">
+                <span className="panel-title">How it binds</span>
+              </div>
+              <div className="panel-body">
+                <p className="panel-note">
+                  Every figure here narrows to runs this outcome could be tied to at
+                  billing grade. An outcome we could not tie to its work is excluded
+                  rather than assumed.
+                </p>
+                <div className="keyval">
+                  <span>Outcome</span>
+                  <span className="m">{name}</span>
+                </div>
+                <div className="keyval">
+                  <span>Strongest evidence</span>
+                  <span className="m">{strongest ?? "—"}</span>
+                </div>
+                <div className="keyval">
+                  <span>Tasks producing it</span>
+                  <span className="m">{bySite === null ? "—" : bySite.length}</span>
+                </div>
+              </div>
+            </section>
+
+            {excluded > 0 && (
+              <section className="panel">
+                <div className="panel-head">
+                  <span className="panel-title">{excluded} did not count</span>
+                  <span className="lab">in this window</span>
+                </div>
+                <div className="panel-body">
+                  <p className="panel-note">
+                    Reported, but not tied to a run at billing grade. They sit in
+                    review and are out of every figure on this page.
+                  </p>
+                  <button
+                    className="btn btn-sm"
+                    type="button"
+                    onClick={() => navigate("/attribution")}
+                  >
+                    Review them
+                  </button>
+                </div>
+              </section>
+            )}
+          </aside>
+        </div>
       )}
 
       {sites !== null && sites.length > 0 && (

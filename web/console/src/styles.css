@@ -1253,3 +1253,7 @@ fieldset.field {
   align-self: flex-start;
   padding: 0;
 }
+
+.table-conns {
+  --tr-columns: 160px minmax(0, 1fr) 200px 140px;
+}

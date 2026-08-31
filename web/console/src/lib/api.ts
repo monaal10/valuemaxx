@@ -163,6 +163,10 @@ export interface CallSiteRow {
   readonly spend: string | null;
   readonly outcomes: number | null;
   readonly minimumTier: string | null;
+  /* Outcomes reported against this row that could not be tied to their work at
+   * billing grade. Out of every figure above, and worth showing rather than
+   * dropping: non-zero usually means a run-id mismatch, not a quiet nothing. */
+  readonly advisoryExcluded: number | null;
 }
 
 /** Cost per outcome, grouped by call site — the workload list and its headline. */
@@ -180,6 +184,7 @@ export async function costByCallSite(): Promise<readonly CallSiteRow[]> {
     spend: cell.numerator_value,
     outcomes: cell.denominator_value === null ? null : Number(cell.denominator_value),
     minimumTier: cell.confidence?.minimum_tier ?? null,
+    advisoryExcluded: cell.advisory_excluded_count,
   }));
 }
 
@@ -304,6 +309,7 @@ export async function outcomeByCallSite(outcomeName: string): Promise<readonly C
     spend: cell.numerator_value,
     outcomes: cell.denominator_value === null ? null : Number(cell.denominator_value),
     minimumTier: cell.confidence?.minimum_tier ?? null,
+    advisoryExcluded: cell.advisory_excluded_count,
   }));
 }
 

@@ -20,6 +20,8 @@ import {
   saveProviderKey,
 } from "../lib/api";
 import { Link } from "../lib/router";
+import { listConnections } from "../lib/api";
+import type { ConnectionSummary } from "../lib/api";
 import { Shell } from "../lib/Shell";
 
 const PROVIDER_LABEL: Record<string, string> = {
@@ -45,6 +47,7 @@ export function Settings(props: {
 }): React.ReactElement {
   const { navigate, onSignOut } = props;
   const [keys, setKeys] = useState<readonly ProviderKeySummary[] | null>(null);
+  const [connections, setConnections] = useState<readonly ConnectionSummary[] | null>(null);
   const [provider, setProvider] = useState<string>("anthropic");
   const [secret, setSecret] = useState("");
   const [label, setLabel] = useState("");
@@ -63,6 +66,14 @@ export function Settings(props: {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    /* Settled, not all-or-nothing: no connections yet is the common case and
+       must not blank the keys beside it. */
+    void listConnections()
+      .then((r) => setConnections(r.connections))
+      .catch(() => setConnections([]));
+  }, []);
 
   const submit = useCallback(
     async (event: React.FormEvent) => {
@@ -104,6 +115,7 @@ export function Settings(props: {
   );
 
   const active = (keys ?? []).filter((k) => k.is_active);
+  const live = (connections ?? []).filter((c) => c.revoked_at === null);
 
   return (
     <Shell
@@ -115,6 +127,47 @@ export function Settings(props: {
     >
       <div className="setup">
         <div className="setup-main">
+      <section className="panel">
+        <div className="panel-head">
+          <span className="panel-title">Connected apps</span>
+          <span className="lab">where an outcome can come from</span>
+        </div>
+        {live.length === 0 ? (
+          <div className="panel-body">
+            <p className="empty-note">
+              Nothing connected yet. Connect an app and pick the event that means it
+              worked, or post the outcome from your own code.
+            </p>
+          </div>
+        ) : (
+          <div className="table table-conns">
+            <div className="tr th">
+              <span>Connected app</span>
+              <span>What we listen for</span>
+              <span>Fingerprint</span>
+              <span className="right">State</span>
+            </div>
+            {live.map((c) => (
+              <div className="tr" key={c.connection_id}>
+                <span>{c.provider}</span>
+                <span className="m">{c.label || "—"}</span>
+                <span className="m">{c.fingerprint}</span>
+                <span className="right">
+                  <span className={`tag ${c.first_event_at === null ? "tag-muted" : "tag-pass"}`}>
+                    {c.first_event_at === null ? "no events yet" : "receiving"}
+                  </span>
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="panel-body">
+          <Link to="/connections" navigate={navigate} className="btn btn-sm">
+            Connect an app
+          </Link>
+        </div>
+      </section>
+
       <section className="panel">
         <div className="panel-head">
           <span className="panel-title">Your provider keys</span>

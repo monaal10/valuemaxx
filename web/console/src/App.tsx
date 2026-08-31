@@ -155,6 +155,18 @@ export function App(): React.ReactElement {
     return <Workloads navigate={navigate} onSignOut={onSignOut} />;
   }
 
+  /* /task/<call site id>. The id is a customer's own path string, so it is
+   * encoded on the way in and decoded here rather than pattern-matched. */
+  if (path.startsWith("/task/")) {
+    return (
+      <Workloads
+        callSiteId={decodeURIComponent(path.slice("/task/".length))}
+        navigate={navigate}
+        onSignOut={onSignOut}
+      />
+    );
+  }
+
   if (path === "/connections") {
     return <Connections navigate={navigate} onSignOut={onSignOut} />;
   }

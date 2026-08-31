@@ -82,10 +82,12 @@ const RAMP_STAGES: readonly number[] = [1, 5, 25, 100];
 export function Workloads(props: {
   readonly navigate: (to: string) => void;
   readonly onSignOut: () => void;
+  /** Set on /task/<id>: the page shows that one task instead of the list. */
+  readonly callSiteId?: string;
 }): React.ReactElement {
-  const { navigate, onSignOut } = props;
+  const { navigate, onSignOut, callSiteId } = props;
   const [sites, setSites] = useState<readonly CallSiteRow[] | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(callSiteId ?? null);
   const [status, setStatus] = useState<OptimizationStatus | null>(null);
   const [frontier, setFrontier] = useState<readonly FrontierEntry[] | null>(null);
   const [deployment, setDeployment] = useState<ActiveDeployment | null>(null);
@@ -110,6 +112,7 @@ export function Workloads(props: {
         setSites(rows);
         // Pick the costliest workload rather than the first: it is the one with the
         // most to win, and it is what someone opening this page came to look at.
+        if (callSiteId !== undefined) return;
         const ranked = [...rows].sort((a, b) => Number(b.spend ?? 0) - Number(a.spend ?? 0));
         setSelected(ranked[0]?.callSiteId ?? null);
       } catch {
@@ -119,7 +122,7 @@ export function Workloads(props: {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [callSiteId]);
 
   useEffect(() => {
     void getSession().then((session) => {
@@ -196,6 +199,7 @@ export function Workloads(props: {
   const cycles = status?.cycles ?? [];
   /* Every panel in the rail is conditional, so a task with no policy and no
    * deployment left a 340px column of nothing beside a narrowed main column. */
+  const current = rows.find((r) => r.callSiteId === selected);
   const totalSpend = rows.reduce((n, r) => n + Number(r.spend ?? 0), 0).toFixed(2);
   const totalOutcomes = rows.reduce((n, r) => n + (r.outcomes ?? 0), 0);
   const billingGrade = rows.filter(
@@ -206,9 +210,10 @@ export function Workloads(props: {
 
   return (
     <Shell
-      title="Tasks"
-      caption="what your product does with a model"
+      title={callSiteId === undefined ? "Tasks" : taskName(callSiteId)}
+      caption={callSiteId === undefined ? "what your product does with a model" : callSiteId}
       current="/workloads"
+      workspace="Northwind"
       action={
         <button className="btn btn-sm" type="button" onClick={() => navigate("/settings")}>
           Connect an app
@@ -221,6 +226,12 @@ export function Workloads(props: {
         <div className="banner banner-bad">
           Could not reach the API. Your numbers are not missing — we just could not load them.
         </div>
+      )}
+
+      {callSiteId !== undefined && (
+        <button className="linkish back" type="button" onClick={() => navigate("/workloads")}>
+          ← All tasks
+        </button>
       )}
 
       {!failed && sites === null && (
@@ -242,7 +253,7 @@ export function Workloads(props: {
         </section>
       )}
 
-      {rows.length > 0 && (
+      {callSiteId === undefined && rows.length > 0 && (
         <section className="panel figures">
           <div>
             <span className="lab">Spend, last 30 days</span>
@@ -262,7 +273,7 @@ export function Workloads(props: {
         </section>
       )}
 
-      {rows.length > 0 && (
+      {callSiteId === undefined && rows.length > 0 && (
         <section className="panel">
           <div className="panel-head">
             <span className="panel-title">Tasks</span>
@@ -283,7 +294,7 @@ export function Workloads(props: {
                   type="button"
                   className={`tr rowx row-button${row.callSiteId === selected ? " row-active" : ""}`}
                   key={row.callSiteId}
-                  onClick={() => setSelected(row.callSiteId)}
+                  onClick={() => navigate(`/task/${encodeURIComponent(row.callSiteId)}`)}
                 >
                   <span className="left task-cell">
                     <span className="task-name">{taskName(row.callSiteId)}</span>
@@ -301,12 +312,33 @@ export function Workloads(props: {
         </section>
       )}
 
+      {callSiteId !== undefined && current !== undefined && (
+        <section className="panel figures">
+          <div>
+            <span className="lab">Cost per outcome</span>
+            <span className="fig figure-value">{money(current.costEach)}</span>
+          </div>
+          <div>
+            <span className="lab">Spend, last 30 days</span>
+            <span className="fig figure-value">{money(current.spend)}</span>
+          </div>
+          <div>
+            <span className="lab">Outcomes counted</span>
+            <span className="fig figure-value">
+              {(current.outcomes ?? 0).toLocaleString()}
+            </span>
+          </div>
+        </section>
+      )}
+
       {selected !== null && (
         <div className={hasRail ? "detail" : "detail detail-solo"}>
           <div className="detail-main">
             <section className="panel">
           <div className="panel-head">
-            <span className="panel-title task-title">{taskName(selected)}</span>
+            <span className="panel-title task-title">
+              {callSiteId === undefined ? taskName(selected) : "Optimization"}
+            </span>
             <span className="lab">
               {policy === null
                 ? "not under optimization"
