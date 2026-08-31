@@ -24,6 +24,7 @@ no concrete store, and no tiktoken (asserted by ``test_eval_imports_no_surface_o
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from decimal import ROUND_HALF_EVEN, Decimal
 from typing import TYPE_CHECKING, Protocol
 from uuid import UUID
@@ -35,7 +36,11 @@ from valuemaxx.core import AtmError
 from valuemaxx.core.eval import (
     CustomerEvalRunResult,
     EvalArmResult,
+    EvalBaseUrlEnv,
     EvalCaseResult,
+    EvalOutputFormat,
+    EvalRepoBinding,
+    EvalRunnerSpec,
     EvalRunPayload,
 )
 from valuemaxx.core.ids import TenantId
@@ -455,6 +460,38 @@ class StartEvalRunInput(BaseModel):
     experiment_id: str
 
 
+class ConfirmEvalSuiteInput(BaseModel):
+    """A human confirming which repository and command a call site's evals run from.
+
+    Discovery proposes all of this (``valuemaxx find-evals``); nothing here is inferred
+    at confirm time. A guessed eval command that silently runs the wrong thing spends
+    the customer's money on something nobody meant, so the confirmation is the gate.
+
+    ``repository_id`` is the numeric GitHub id, not the name. A name can be renamed,
+    freed and re-registered by somebody else; the OIDC check compares the id, so the id
+    is what must be stored.
+    """
+
+    tenant_id: str
+    call_site_id: str = Field(min_length=1)
+    repository: str = Field(min_length=1, pattern=r"^[^/]+/[^/]+$")
+    repository_id: str = Field(min_length=1)
+    default_branch: str = "main"
+    command: tuple[str, ...]
+    output_path: str = Field(min_length=1)
+    output_format: EvalOutputFormat
+    base_urls: tuple[EvalBaseUrlEnv, ...]
+    timeout_seconds: int = Field(default=1800, gt=0)
+
+
+class ConfirmEvalSuiteOutput(BaseModel):
+    """What was stored, so a caller can see the command it just committed to."""
+
+    call_site_id: str
+    repository: str
+    command: tuple[str, ...]
+
+
 class RecordEvalRunInput(BaseModel):
     """A customer eval run, posted by the job that produced it.
 
@@ -546,6 +583,16 @@ def record_eval_run_handler(request: RecordEvalRunInput) -> RecordEvalRunOutput:
     )
 
 
+_CONFIRM_SUITE_EXAMPLE = ConfirmEvalSuiteInput(
+    tenant_id="00000000-0000-0000-0000-000000000000",
+    call_site_id="build-alt.filter-content",
+    repository="acme/app",
+    repository_id="12345",
+    command=("bun", "run", "eval"),
+    output_path="out.json",
+    output_format=EvalOutputFormat.PROMPTFOO,
+    base_urls=(EvalBaseUrlEnv(env_var="ANTHROPIC_BASE_URL", provider="anthropic"),),
+)
 _RECORD_RUN_EXAMPLE = RecordEvalRunInput(
     tenant_id="00000000-0000-0000-0000-000000000000",
     job_id="job_1",
@@ -852,6 +899,54 @@ def register(registry: Registry) -> None:
         )
     )
 
+    def confirm_eval_suite_handler(request: ConfirmEvalSuiteInput) -> ConfirmEvalSuiteOutput:
+        bindings = holder.require().repo_binding_repo
+        if bindings is None:
+            raise EvalNotWiredError(
+                "no eval-binding store is wired; a confirmation would be accepted and "
+                "silently dropped, which is worse than refusing it"
+            )
+        tenant = TenantId(UUID(request.tenant_id))
+        binding = EvalRepoBinding(
+            tenant_id=tenant,
+            call_site_id=request.call_site_id,
+            repository=request.repository,
+            repository_id=request.repository_id,
+            default_branch=request.default_branch,
+            spec=EvalRunnerSpec(
+                command=request.command,
+                output_path=request.output_path,
+                output_format=request.output_format,
+                base_urls=request.base_urls,
+                timeout_seconds=request.timeout_seconds,
+            ),
+            confirmed_at=datetime.now(UTC),
+        )
+        bindings.upsert(tenant, binding)
+        return ConfirmEvalSuiteOutput(
+            call_site_id=binding.call_site_id,
+            repository=binding.repository,
+            command=binding.spec.command,
+        )
+
+    registry.register(
+        capability(
+            name="confirm_eval_suite",
+            input_model=ConfirmEvalSuiteInput,
+            output_model=ConfirmEvalSuiteOutput,
+            handler=confirm_eval_suite_handler,
+            description=(
+                "Confirm which repository and command a call site's evals run from, "
+                "after `valuemaxx find-evals` proposed it. Nothing can be dispatched "
+                "until this exists: it is what a GitHub OIDC token is checked against, "
+                "and it stores the numeric repository id rather than the name because a "
+                "name can be renamed and re-registered by somebody else."
+            ),
+            surfaces=_RR_SURFACES,
+            mode=Mode.REQUEST_RESPONSE,
+            examples=(_CONFIRM_SUITE_EXAMPLE,),
+        )
+    )
     registry.register(
         capability(
             name="import_promptfoo_suite",

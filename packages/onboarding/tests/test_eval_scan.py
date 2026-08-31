@@ -5,7 +5,11 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from valuemaxx.onboarding.eval_scan import discover_eval_suites
+from valuemaxx.onboarding.eval_scan import (
+    base_url_envs_for,
+    discover_eval_suites,
+    providers_in,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -91,3 +95,47 @@ def test_vendored_and_hidden_directories_are_not_searched(tmp_path: Path) -> Non
         vendored.mkdir(parents=True)
         (vendored / "promptfooconfig.yaml").write_text("providers: []\n")
     assert discover_eval_suites(tmp_path) == ()
+
+
+def test_a_vendored_tree_is_pruned_rather_than_walked(tmp_path: Path) -> None:
+    """Filtering after the walk still descends into node_modules first.
+
+    On a real repository that is the difference between seconds and minutes, and it is
+    why `find-evals` hung on vibechk. The marker file below sits somewhere only a
+    non-pruning walk would reach.
+    """
+    deep = tmp_path / "node_modules" / "pkg" / "nested" / "deeper"
+    deep.mkdir(parents=True)
+    (deep / "promptfooconfig.yaml").write_text("providers: []\n")
+    (tmp_path / "evals").mkdir()
+    (tmp_path / "evals" / "promptfooconfig.yaml").write_text("providers: []\n")
+
+    (candidate,) = discover_eval_suites(tmp_path)
+    assert candidate.config_files == ("evals/promptfooconfig.yaml",)
+
+
+def test_the_provider_a_suite_calls_is_read_from_its_own_config() -> None:
+    """The operator should not have to look up an env-var convention we can see."""
+    config = "providers:\n  - id: anthropic:messages:claude-opus-4-6\n"
+    assert providers_in(config) == ("anthropic",)
+    assert base_url_envs_for(providers_in(config)) == (("ANTHROPIC_BASE_URL", "anthropic"),)
+
+
+def test_googles_provider_prefix_maps_to_the_gateway_route_name() -> None:
+    """promptfoo says `google`; the gateway route is `gemini`. They must not drift."""
+    assert providers_in("providers:\n  - id: google:gemini-3-pro\n") == ("gemini",)
+    assert base_url_envs_for(("gemini",)) == (("GOOGLE_GEMINI_BASE_URL", "gemini"),)
+
+
+def test_a_templated_provider_is_left_for_the_human() -> None:
+    """A config that names its model at run time gives us nothing to propose.
+
+    Proposing a guess would send the suite's calls to the wrong gateway route, which
+    reads as the candidate failing rather than as a misconfiguration.
+    """
+    assert providers_in("providers:\n  - id: '{{env.MODEL}}'\n") == ()
+
+
+def test_one_provider_named_twice_is_proposed_once() -> None:
+    config = "providers:\n  - id: openai:gpt-5\n  - id: openai:gpt-5-mini\n"
+    assert providers_in(config) == ("openai",)

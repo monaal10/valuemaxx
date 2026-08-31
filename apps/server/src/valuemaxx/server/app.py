@@ -201,6 +201,9 @@ def _wire_runtimes(
     eval_service = EvalService(
         dataset_repo=bridge.eval_datasets,
         recommendation_repo=bridge.eval_recommendations,
+        # Where `confirm_eval_suite` writes. Without it the capability refuses rather
+        # than accepting a confirmation it would drop.
+        repo_binding_repo=bridge.eval_bindings,
         validator=StructuralReconstructibilityValidator(),
         judge=eval_provider,
         provider=eval_provider,

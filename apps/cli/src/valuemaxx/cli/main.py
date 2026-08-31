@@ -28,6 +28,7 @@ Every capability command prints its rollup output with ``minimum_tier`` (H7) via
 from __future__ import annotations
 
 import difflib
+import json
 import os
 import tempfile
 from pathlib import Path
@@ -40,7 +41,11 @@ from valuemaxx.eval.promptfoo import (
     import_promptfoo_tests,
 )
 from valuemaxx.onboarding.diff import build_reviewable_diff
-from valuemaxx.onboarding.eval_scan import discover_eval_suites
+from valuemaxx.onboarding.eval_scan import (
+    base_url_envs_for,
+    discover_eval_suites,
+    providers_in,
+)
 from valuemaxx.onboarding.propose import build_proposal
 from valuemaxx.onboarding.render import render_outcomes_yaml
 from valuemaxx.onboarding.scan import scan_codebase
@@ -53,9 +58,11 @@ from valuemaxx.sdk import scaffold
 # light (tree-sitter/pyyaml/pydantic), so they stay eager.
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from fastapi import FastAPI
     from valuemaxx.eval.criteria import EvalCriterion
-    from valuemaxx.onboarding.capabilities import ReviewableDiff
+    from valuemaxx.onboarding.capabilities import EvalSuiteCandidate, ReviewableDiff
 
 # Frameworks the init scaffolder can detect, by a marker file in the target repo.
 # The marker file doubles as the entry file the SDK ``init()`` call is injected into
@@ -293,19 +300,74 @@ def onboard(repo: Path = _REPO_OPTION) -> None:
     typer.echo("\nonboard: candidate outcome rules are UNCONFIRMED until you review the diff.")
 
 
+_EVAL_JSON_OPTION = typer.Option(
+    False, "--json", help="Print the confirm_eval_suite body instead of a summary."
+)
+
+
+def _confirm_payloads(suites: Sequence[EvalSuiteCandidate], repo: Path) -> list[dict[str, object]]:
+    """Shape each discovered suite as the confirm capability's input.
+
+    `repository_id` and `call_site_id` are deliberately empty: this command reads a
+    working tree, and neither the numeric GitHub id nor which call site the suite
+    measures is knowable from it. Emitting them blank asks the operator for exactly the
+    two facts we do not have, rather than inventing either.
+    """
+    payloads: list[dict[str, object]] = []
+    for suite in suites:
+        if suite.command is None:
+            continue
+        # Which provider the suite calls is readable from its own config, so it is
+        # proposed rather than left for an operator to look up the env-var convention.
+        routes: list[str] = []
+        for config in suite.config_files:
+            # config_files are repo-relative, so they are resolved against the repo
+            # rather than the working directory the command happened to run in.
+            for route in providers_in((repo / config).read_text(encoding="utf-8", errors="ignore")):
+                if route not in routes:
+                    routes.append(route)
+        payloads.append(
+            {
+                "call_site_id": "",
+                "repository": "",
+                "repository_id": "",
+                "default_branch": "main",
+                "command": list(suite.command),
+                "output_path": "valuemaxx-eval-out.json",
+                "output_format": suite.harness if suite.harness == "promptfoo" else "valuemaxx",
+                "base_urls": [
+                    {"env_var": env, "provider": route} for env, route in base_url_envs_for(routes)
+                ],
+                "timeout_seconds": 1800,
+            }
+        )
+    return payloads
+
+
 _EVAL_REPO_ARGUMENT = typer.Argument(
     Path("."), help="Repository root to search for existing eval suites."
 )
 
 
-def find_evals(repo: Path = _EVAL_REPO_ARGUMENT) -> None:
+def find_evals(
+    repo: Path = _EVAL_REPO_ARGUMENT,
+    as_json: bool = _EVAL_JSON_OPTION,
+) -> None:
     """Report the eval suites this repo already has, and the command that runs them.
 
     Runs HERE rather than server-side because it needs the code: our backend has no
     checkout of your repository. Every result is UNCONFIRMED - discovery proposes the
     suite and the command, and a human confirms before either is used.
+
+    ``--json`` prints the body `confirm_eval_suite` takes, with the two things this
+    machine cannot know left blank: the numeric GitHub repository id and the call site
+    the suite belongs to. Emitting the confirm shape directly is what stops the proposal
+    and the confirmation drifting into two descriptions of the same suite.
     """
     suites = discover_eval_suites(repo)
+    if as_json:
+        typer.echo(json.dumps(_confirm_payloads(suites, repo), indent=2))
+        return
     if not suites:
         typer.echo(f"find-evals: no eval suite found under {repo}.")
         return

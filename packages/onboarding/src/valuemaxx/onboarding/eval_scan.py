@@ -29,7 +29,7 @@ from valuemaxx.onboarding import rules
 from valuemaxx.onboarding.capabilities import EvalHarness, EvalSuiteCandidate
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Sequence
+    from collections.abc import Iterator, Mapping, Sequence
     from pathlib import Path
 
 # Filenames that identify a promptfoo suite. `promptfoo.eval.yaml` is the per-prompt
@@ -64,6 +64,48 @@ _LOCKFILES: Final[tuple[tuple[str, str], ...]] = (
 )
 
 _SOURCE_SUFFIXES: Final[tuple[str, ...]] = (".py", ".ts", ".tsx", ".js", ".mjs")
+
+# A promptfoo provider id starts with its vendor: `anthropic:messages:claude-opus-4-6`,
+# `openai:gpt-5`. That prefix is the gateway route the suite's calls must be sent
+# through, and the env var the runner sets to send them there.
+_PROVIDER_ENV: Final[Mapping[str, str]] = {
+    "anthropic": "ANTHROPIC_BASE_URL",
+    "openai": "OPENAI_BASE_URL",
+    "deepseek": "DEEPSEEK_BASE_URL",
+    "openrouter": "OPENROUTER_BASE_URL",
+    "gemini": "GOOGLE_GEMINI_BASE_URL",
+    "google": "GOOGLE_GEMINI_BASE_URL",
+}
+
+# Gateway route names, which are not always the vendor prefix promptfoo uses.
+_ROUTE: Final[Mapping[str, str]] = {"google": "gemini"}
+
+
+def providers_in(config_text: str) -> tuple[str, ...]:
+    """Return the gateway routes a promptfoo config's providers resolve to.
+
+    Read textually rather than by parsing YAML: a config may template its provider id
+    (`{{env.MODEL}}`), and a vendor prefix we can see is worth proposing while one we
+    cannot is worth leaving to the human. Discovery proposes; it never concludes.
+    """
+    found: list[str] = []
+    for line in config_text.splitlines():
+        stripped = line.strip().removeprefix("- ").removeprefix("id:").strip().strip("\"'")
+        vendor = stripped.split(":", 1)[0].strip().lower()
+        if vendor in _PROVIDER_ENV and vendor not in found:
+            found.append(vendor)
+    return tuple(_ROUTE.get(vendor, vendor) for vendor in found)
+
+
+def base_url_envs_for(vendors: Sequence[str]) -> tuple[tuple[str, str], ...]:
+    """Map gateway routes to the (env var, route) pairs a runner spec needs."""
+    pairs: list[tuple[str, str]] = []
+    for route in vendors:
+        vendor = next((k for k, v in _ROUTE.items() if v == route), route)
+        env = _PROVIDER_ENV.get(vendor)
+        if env is not None and (env, route) not in pairs:
+            pairs.append((env, route))
+    return tuple(pairs)
 
 
 def discover_eval_suites(root: Path) -> tuple[EvalSuiteCandidate, ...]:
@@ -178,15 +220,29 @@ def _package_manager(root: Path) -> str:
 
 
 def _walk(root: Path) -> Iterator[Path]:
-    """Yield files under ``root``, skipping vendored, hidden and test-fixture trees."""
+    """Yield files under ``root``, PRUNING vendored and hidden trees as it goes.
+
+    Pruning during the walk rather than filtering after it is the difference between
+    seconds and minutes on a real repository: ``rglob`` descends into ``node_modules``
+    and materialises every path there before anything is discarded. Mirrors
+    :func:`~valuemaxx.onboarding.scan._iter_source_files`, which prunes for the same
+    reason.
+    """
     ignored = frozenset(rules.IGNORED_DIRS)
-    for path in sorted(root.rglob("*")):
-        if not path.is_file():
+    stack: list[Path] = [root]
+    while stack:
+        current = stack.pop()
+        try:
+            entries = sorted(current.iterdir())
+        except (PermissionError, OSError):
             continue
-        parts = path.relative_to(root).parts[:-1]
-        if any(part in ignored or part.startswith(".") for part in parts):
-            continue
-        yield path
+        for entry in entries:
+            if entry.is_dir():
+                if entry.name in ignored or entry.name.startswith("."):
+                    continue
+                stack.append(entry)
+            elif entry.is_file():
+                yield entry
 
 
 def _relative(root: Path, path: Path) -> str:
