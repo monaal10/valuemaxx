@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Final
 
+from valuemaxx.core.eval import EVAL_WORKFLOW_FILENAME
 from valuemaxx.onboarding.capabilities import DiffHunk, ReviewableDiff
 from valuemaxx.onboarding.redact import assert_no_secret, redact
 from valuemaxx.onboarding.render import render_eval_workflow, render_outcomes_yaml
@@ -62,7 +63,7 @@ def _eval_workflow_hunk() -> DiffHunk:
     """
     body = render_eval_workflow(runner_ref=EVAL_RUNNER_REF).splitlines()
     return DiffHunk(
-        file=".github/workflows/valuemaxx-eval.yml",
+        file=f".github/workflows/{EVAL_WORKFLOW_FILENAME}",
         header=f"@@ -0,0 +1,{len(body)} @@",
         lines=tuple(f"+{line}" for line in body),
     )

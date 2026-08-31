@@ -30,8 +30,10 @@ from valuemaxx.core.eval.repositories import (
     EvalDatasetRepository,
     EvalRecommendationRepository,
 )
+from valuemaxx.core.eval.workflow import EVAL_WORKFLOW_FILENAME
 
 __all__ = [
+    "EVAL_WORKFLOW_FILENAME",
     "CostEstimate",
     "CostGatePhase",
     "CustomerEvalJob",

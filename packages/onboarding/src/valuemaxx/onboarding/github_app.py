@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Final, Protocol
 
+from valuemaxx.core.eval import EVAL_WORKFLOW_FILENAME
 from valuemaxx.onboarding.capabilities import PullRequest
 from valuemaxx.onboarding.errors import GithubDispatchError, GithubScopeError
 from valuemaxx.onboarding.redact import assert_no_secret
@@ -53,8 +54,11 @@ ALLOWED_SCOPES: Final[frozenset[str]] = frozenset(
     {"contents:read", "pull_requests:write", "workflows:write", "actions:write"}
 )
 
-# The one workflow this App may start. Not a default — the only permitted value.
-EVAL_WORKFLOW_FILE: Final[str] = "valuemaxx-eval.yml"
+# The one workflow this App may start. Not a default — the only permitted value, and
+# the SAME constant the dispatch authorization checks an OIDC token's workflow_ref
+# against. Two copies would let the installed file and the token policy disagree, and
+# the failure mode is a workflow that installs fine and can never mint a token.
+EVAL_WORKFLOW_FILE: Final[str] = EVAL_WORKFLOW_FILENAME
 
 # The inputs that workflow accepts. A closed set: an open input map would be a way to
 # pass arbitrary values into a job running in the customer's own environment.
