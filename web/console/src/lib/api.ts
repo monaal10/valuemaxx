@@ -403,22 +403,6 @@ export async function modelsForCallSite(callSiteId: string): Promise<readonly Sp
     .sort((a, b) => Number(b.spend ?? 0) - Number(a.spend ?? 0));
 }
 
-/** An eval suite found in the customer's repo. Unconfirmed: discovery proposes only. */
-export interface EvalSuiteCandidate {
-  readonly harness: string;
-  readonly config_files: readonly string[];
-  readonly command: readonly string[] | null;
-  readonly evidence: string;
-}
-
-export function discoverEvalSuites(
-  root: string,
-): Promise<{ readonly suites: readonly EvalSuiteCandidate[] }> {
-  return capability<{ suites: readonly EvalSuiteCandidate[] }>("discover_eval_suites", {
-    root,
-  });
-}
-
 export function configureOptimization(input: {
   readonly callSiteId: string;
   readonly incumbentModel: string;

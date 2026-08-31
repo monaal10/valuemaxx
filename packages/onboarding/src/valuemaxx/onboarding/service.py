@@ -39,6 +39,7 @@ from valuemaxx.onboarding.capabilities import (
 )
 from valuemaxx.onboarding.diff import build_reviewable_diff
 from valuemaxx.onboarding.dryrun import dry_run
+from valuemaxx.onboarding.eval_scan import discover_eval_suites
 from valuemaxx.onboarding.propose import build_proposal
 from valuemaxx.onboarding.render import render_outcomes_yaml
 from valuemaxx.onboarding.scan import scan_codebase
@@ -88,6 +89,10 @@ class OnboardingService:
     def scan(self, request: ScanRequest) -> ScanResult:
         """Scan the codebase at ``request.root`` (read-only, secret-redacted)."""
         return scan_codebase(Path(request.root))
+
+    def discover_evals(self, request: ScanRequest) -> EvalSuiteScanResponse:
+        """Find the eval suites at ``request.root`` (read-only; every one unconfirmed)."""
+        return EvalSuiteScanResponse(suites=discover_eval_suites(Path(request.root)))
 
     def propose(self, request: ProposeRequest) -> ProposeResponse:
         """Build the proposal + reviewable diff + rendered outcomes.yaml from a scan."""
