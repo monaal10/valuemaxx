@@ -59,6 +59,32 @@ class BaselineCause(StrEnum):
     APPLIED_CANDIDATE = "applied_candidate"
 
 
+class MeasurementSubstrate(StrEnum):
+    """What a baseline measurement was measured ON.
+
+    Part of a measurement's identity, not a label on it: replaying production traffic
+    and running the customer's own suite answer different questions, so one substrate's
+    measured incumbent is never a valid control for the other's gate.
+    """
+
+    PROD_REPLAY = "prod_replay"
+    CUSTOMER_EVAL = "customer_eval"
+
+
+class MeasurementStaleReason(StrEnum):
+    """Why a cached incumbent measurement may not be reused.
+
+    ``alias_ttl_expired`` exists because one input is not hashable: a provider silently
+    changing what a floating model alias points at. `gpt-5-mini` in November is not
+    `gpt-5-mini` in January and nothing observable says so, which makes a TTL the only
+    available defence rather than caution for its own sake. A dated snapshot is covered
+    by the fingerprint and needs no expiry at all.
+    """
+
+    FINGERPRINT_CHANGED = "fingerprint_changed"
+    ALIAS_TTL_EXPIRED = "alias_ttl_expired"
+
+
 class CandidateStatus(StrEnum):
     """Current disposition of a candidate configuration."""
 
