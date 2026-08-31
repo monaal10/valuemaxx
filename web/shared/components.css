@@ -186,14 +186,16 @@
   top: 0;
   bottom: 0;
   width: 2px;
+  border-radius: 2px;
   background: var(--vmx-ink);
+  opacity: 0;
   transform: scaleY(0);
-  transform-origin: top;
-  transition: transform 0.45s var(--vmx-ease);
+  transform-origin: center;
+  transition: transform 0.45s var(--vmx-ease), opacity 0.3s ease;
 }
 
 .rowx:hover { padding-left: 12px; }
-.rowx:hover::before { transform: scaleY(1); }
+.rowx:hover::before { transform: scaleY(0.6); opacity: 0.5; }
 
 .rowx-wide:hover { padding-left: 22px; }
 
@@ -238,9 +240,9 @@
 
 .input {
   height: 42px;
-  padding: 0 12px;
+  padding: 0 14px;
   border: var(--vmx-border) solid var(--vmx-rule);
-  border-radius: var(--vmx-radius);
+  border-radius: var(--vmx-radius-small);
   background: var(--vmx-surface);
   color: var(--vmx-ink);
   font-family: var(--vmx-font-mono);
