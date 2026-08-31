@@ -383,24 +383,38 @@
 
 .topbar {
   display: flex;
-  align-items: baseline;
-  gap: 12px;
-  padding: 15px 28px;
-  border-bottom: var(--vmx-border) solid var(--vmx-rule-strong);
-  background: var(--vmx-paper);
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+  padding: 26px 34px 20px;
+  background: transparent;
 }
 
 .topbar-title {
   font-family: var(--vmx-font-display);
-  font-size: 22px;
-  letter-spacing: -0.015em;
+  font-size: clamp(28px, 2.4vw + 18px, 40px);
+  line-height: 1;
+  letter-spacing: var(--vmx-track-tighter);
+}
+
+.topbar-head {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.topbar-action {
+  display: flex;
+  align-items: center;
+  gap: 9px;
 }
 
 .main-body {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 20px 28px 40px;
+  padding: 20px 34px 40px;
 }
 
 .banner {
@@ -487,12 +501,13 @@
 }
 
 .row-button:hover {
-  background: var(--vmx-well);
+  background: rgba(22, 22, 26, 0.035);
 }
 
-.row-active {
-  background: var(--vmx-surface);
-  box-shadow: inset 2px 0 0 var(--vmx-ink);
+.row-active,
+.row-active:hover {
+  background: rgba(22, 22, 26, 0.06);
+  border-bottom-color: transparent;
 }
 
 .left { text-align: left; }
@@ -979,6 +994,8 @@ fieldset.field {
    only one does — no breakpoint decides which. */
 @media (min-width: 1180px) {
   .detail { grid-template-columns: minmax(0, 1fr) 340px; }
+  /* Nothing to put in the rail: the main column takes the width back. */
+  .detail-solo { grid-template-columns: minmax(0, 1fr); }
 }
 
 .detail-main,
@@ -1102,7 +1119,7 @@ fieldset.field {
   text-transform: capitalize;
 }
 
-.task-path {
+.task-cell .task-path {
   font-size: 10.5px;
   color: var(--vmx-faint);
   overflow: hidden;
@@ -1172,4 +1189,67 @@ fieldset.field {
     padding-left: 18px;
     padding-right: 18px;
   }
+}
+
+/* ---- the figures a page opens with -------------------------------------
+ * Two numbers worth knowing and a sentence about what they rest on. The old
+ * "tracked / bound / not bound" tiles were three counts nobody acts on. */
+.figures {
+  display: flex;
+  align-items: flex-end;
+  gap: 54px;
+  flex-wrap: wrap;
+  padding: 22px 26px;
+}
+
+.figures > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.figure-value {
+  font-size: 46px;
+  line-height: 1;
+}
+
+.figures-note {
+  margin-left: auto;
+  text-align: right;
+  max-width: 40ch;
+}
+
+.figures-note p {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--vmx-muted);
+  margin: 6px 0 0;
+}
+
+/* A task's name is a name, not an identifier: it keeps its capitalisation
+   where the panel title would otherwise shout a file path. */
+.task-title {
+  text-transform: capitalize;
+  letter-spacing: 0;
+  font-family: var(--vmx-font-display);
+  font-size: 19px;
+  color: var(--vmx-ink);
+}
+
+.sidebar-foot {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 12px;
+}
+
+.sidebar-workspace {
+  font-size: 13px;
+}
+
+.sidebar-foot .sidebar-out {
+  margin-top: 12px;
+  align-self: flex-start;
+  padding: 0;
 }

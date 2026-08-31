@@ -29,9 +29,15 @@ export function Shell(props: {
   readonly current: string;
   readonly navigate: (to: string) => void;
   readonly onSignOut: () => void;
+  /* Page-level actions, drawn to the right of the title. A page that offers one
+     had nowhere to put it, so every screen's primary action was either dropped
+     or buried in the body. */
+  readonly action?: React.ReactNode;
+  /** Shown at the foot of the rail, so it is always clear whose data this is. */
+  readonly workspace?: string;
   readonly children: React.ReactNode;
 }): React.ReactElement {
-  const { title, caption, current, navigate, onSignOut, children } = props;
+  const { title, caption, current, navigate, onSignOut, action, workspace, children } = props;
   return (
     <div className="console vmx-dense">
       <aside className="sidebar">
@@ -52,15 +58,22 @@ export function Shell(props: {
             </Link>
           ))}
         </nav>
-        <button className="linkish sidebar-out" type="button" onClick={onSignOut}>
-          Sign out
-        </button>
+        <div className="sidebar-foot">
+          <span className="lab">Workspace</span>
+          <span className="sidebar-workspace">{workspace ?? "—"}</span>
+          <button className="linkish sidebar-out" type="button" onClick={onSignOut}>
+            Sign out
+          </button>
+        </div>
       </aside>
 
       <main className="main">
         <header className="topbar">
-          <h1 className="topbar-title">{title}</h1>
-          <span className="lab">{caption}</span>
+          <div className="topbar-head">
+            <span className="lab">{caption}</span>
+            <h1 className="topbar-title">{title}</h1>
+          </div>
+          {action !== undefined && <div className="topbar-action">{action}</div>}
         </header>
         <div className="main-body">{children}</div>
       </main>

@@ -131,6 +131,11 @@ export function Outcomes(props: {
     <Shell
       title="Outcomes"
       caption="whether the measurement can be trusted"
+      action={
+        <button className="btn btn-sm" type="button" onClick={() => navigate("/attribution")}>
+          Review unbound
+        </button>
+      }
       current="/"
       navigate={navigate}
       onSignOut={onSignOut}

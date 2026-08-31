@@ -56,7 +56,7 @@
   --vmx-fail-on-dark: #e08a76;
 
   /* ---- type ------------------------------------------------------------ */
-  --vmx-font-display: "Instrument Serif", Georgia, "Times New Roman", serif;
+  --vmx-font-display: "Instrument Serif", Georgia, serif;
   --vmx-font-ui: Geist, system-ui, -apple-system, "Segoe UI", sans-serif;
   --vmx-font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
@@ -72,7 +72,7 @@
   --vmx-size-small: 11.5px;
   --vmx-size-label: 11px;
 
-  --vmx-track-label: 0.095em;
+  --vmx-track-label: 0.1em;
   --vmx-track-tight: -0.02em;
   --vmx-track-tighter: -0.037em;
 

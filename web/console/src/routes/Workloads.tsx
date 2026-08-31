@@ -194,12 +194,26 @@ export function Workloads(props: {
   const rows = sites ?? [];
   const policy = status?.policy ?? null;
   const cycles = status?.cycles ?? [];
+  /* Every panel in the rail is conditional, so a task with no policy and no
+   * deployment left a 340px column of nothing beside a narrowed main column. */
+  const totalSpend = rows.reduce((n, r) => n + Number(r.spend ?? 0), 0).toFixed(2);
+  const totalOutcomes = rows.reduce((n, r) => n + (r.outcomes ?? 0), 0);
+  const billingGrade = rows.filter(
+    (r) => r.minimumTier === "exact" || r.minimumTier === "deterministic",
+  ).length;
+  const hasRail =
+    deployment?.found === true || policy !== null || (history?.entries.length ?? 0) > 0;
 
   return (
     <Shell
       title="Tasks"
       caption="what your product does with a model"
       current="/workloads"
+      action={
+        <button className="btn btn-sm" type="button" onClick={() => navigate("/settings")}>
+          Connect an app
+        </button>
+      }
       navigate={navigate}
       onSignOut={onSignOut}
     >
@@ -223,6 +237,26 @@ export function Workloads(props: {
               A task is one place in your code that calls a model. Send{" "}
               <code className="m">x-vmx-call-site</code> on the calls you want optimized,
               and they show up here with what they cost per outcome.
+            </p>
+          </div>
+        </section>
+      )}
+
+      {rows.length > 0 && (
+        <section className="panel figures">
+          <div>
+            <span className="lab">Spend, last 30 days</span>
+            <span className="fig figure-value">{money(totalSpend)}</span>
+          </div>
+          <div>
+            <span className="lab">Outcomes counted</span>
+            <span className="fig figure-value">{totalOutcomes.toLocaleString()}</span>
+          </div>
+          <div className="figures-note">
+            <span className="lab">{rows.length} task{rows.length === 1 ? "" : "s"}</span>
+            <p>
+              {billingGrade} of {rows.length} have billing-grade evidence. The rest are
+              measured but cannot move a decision.
             </p>
           </div>
         </section>
@@ -268,11 +302,11 @@ export function Workloads(props: {
       )}
 
       {selected !== null && (
-        <div className="detail">
+        <div className={hasRail ? "detail" : "detail detail-solo"}>
           <div className="detail-main">
             <section className="panel">
           <div className="panel-head">
-            <span className="panel-title">{selected}</span>
+            <span className="panel-title task-title">{taskName(selected)}</span>
             <span className="lab">
               {policy === null
                 ? "not under optimization"
@@ -501,6 +535,7 @@ export function Workloads(props: {
       )}
           </div>
 
+          {hasRail && (
           <aside className="detail-side">
             {deployment?.found === true && (
               <section className="panel">
@@ -613,6 +648,7 @@ export function Workloads(props: {
               </section>
             )}
           </aside>
+          )}
         </div>
       )}
     </Shell>
