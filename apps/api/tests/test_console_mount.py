@@ -14,7 +14,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol, cast
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from valuemaxx.api.console import mount_console
 
@@ -136,3 +136,36 @@ def test_the_local_dashboard_is_still_served_by_default() -> None:
     client = cast("_Client", TestClient(build_app(Registry(), api_keys={}, webhook_secret=b"s")))
 
     assert client.get("/").status_code == 200
+
+
+def test_a_deliberate_404_keeps_its_reason(built: Path) -> None:
+    """The fallback fires on ANY HTTPException(404), matched route or not.
+
+    Without this, a handler answering "this feature is not configured" had its reason
+    replaced by a bare "Not Found", and an API caller could not tell an absent route
+    from a disabled one. That is exactly how a working endpoint looked broken in
+    production: the route matched, the handler ran, and its answer was overwritten.
+    """
+    app = FastAPI()
+
+    async def configured_off() -> dict[str, str]:
+        raise HTTPException(status_code=404, detail="eval running is not configured")
+
+    app.post("/configured_off")(configured_off)
+    mount_console(app, dist=built)
+    client = cast("_Client", TestClient(app))
+    response = client.post("/configured_off", json={})
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "eval running is not configured"
+
+
+def test_an_unmatched_post_still_gets_a_bare_404(built: Path) -> None:
+    """A POST that matched nothing is a missing capability, not a page."""
+    app = FastAPI()
+    mount_console(app, dist=built)
+    client = cast("_Client", TestClient(app))
+    response = client.post("/nothing_here", json={})
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Not Found"

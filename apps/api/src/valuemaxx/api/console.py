@@ -20,7 +20,7 @@ whether the caller wanted a page or an endpoint.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -56,6 +56,11 @@ _ASSET_SUFFIXES = (
 )
 
 
+# What Starlette itself puts on an unmatched-route 404. Anything else came from a
+# route that meant it.
+_DEFAULT_404_DETAIL: Final[str] = "Not Found"
+
+
 def mount_console(app: FastAPI, *, dist: Path) -> None:
     """Mount the built console at ``/``, with an SPA history fallback.
 
@@ -76,8 +81,19 @@ def mount_console(app: FastAPI, *, dist: Path) -> None:
     if assets.is_dir():
         app.mount("/assets", StaticFiles(directory=assets), name="console-assets")
 
-    async def spa_fallback(request: Request, _exc: Exception) -> Response:
-        """Answer an unmatched GET with the shell; leave everything else a 404."""
+    async def spa_fallback(request: Request, exc: Exception) -> Response:
+        """Answer an UNMATCHED GET with the shell; leave everything else a 404.
+
+        Starlette fires a status-code exception handler for ANY ``HTTPException(404)``,
+        including one a matched route raised deliberately. So a handler that answers
+        "this feature is not configured" had its reason replaced by a bare "Not Found",
+        and an API caller could not tell an absent route from a disabled one. A 404 that
+        carries its own detail is therefore passed through untouched; only Starlette's
+        own default — which is what an unmatched path produces — becomes the shell.
+        """
+        detail = getattr(exc, "detail", None)
+        if isinstance(detail, str) and detail != _DEFAULT_404_DETAIL:
+            return JSONResponse({"detail": detail}, status_code=HTTP_404_NOT_FOUND)
         if request.method != "GET":
             # A POST that matched nothing is a missing capability, not a page.
             return JSONResponse({"detail": "Not Found"}, status_code=HTTP_404_NOT_FOUND)
