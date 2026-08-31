@@ -69,3 +69,12 @@ class UnsupportedEvalFormatError(EvalError):
     :mod:`valuemaxx.eval.promptfoo` applies when it refuses to guess at an assertion
     kind it does not support.
     """
+
+
+class EvalSuiteNotInstalledError(EvalError):
+    """A suite was confirmed for a repository the GitHub App is not installed on.
+
+    Refused rather than stored. The binding would carry no numeric repository id and no
+    default branch, so no OIDC token could ever be checked against it and no workflow
+    could ever be dispatched to it — a row that looks configured and can never run.
+    """

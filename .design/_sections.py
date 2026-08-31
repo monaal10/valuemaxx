@@ -155,7 +155,7 @@ def sections(frame: str = "") -> str:
               <pre class="m code" style="margin:0;padding:16px 18px;background:rgba(255,255,255,0.05);
                 border:1px solid rgba(255,255,255,0.10);border-radius:10px;font-size:11.5px;
                 line-height:1.75;overflow:auto;color:{DARKTXT};">client = OpenAI(
-  base_url=<span class="swap">"https://gw.valuemaxx.com/openai/v1"</span>,
+  base_url=<span class="swap">"https://valuemaxx-gw.fly.dev/openai/v1"</span>,
   default_headers={{"x-vmx-run-id": order_id}},
 )</pre></div>
             <div>

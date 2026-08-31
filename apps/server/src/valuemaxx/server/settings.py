@@ -97,8 +97,13 @@ class ServerSettings(BaseSettings):
         ),
     )
     gateway_url: str = Field(
-        default="https://gw.valuemaxx.com",
-        description="The gateway base URL handed to a user with a newly issued ingest key.",
+        default="https://valuemaxx-gw.fly.dev",
+        description=(
+            "The gateway base URL handed to a user with a newly issued ingest key, and "
+            "the one a customer's eval runner is told to send its arms through. The "
+            "default is the address that actually resolves; a self-hosted deployment "
+            "overrides it with its own gateway."
+        ),
     )
     neon_auth_base_url: str = Field(
         default="",

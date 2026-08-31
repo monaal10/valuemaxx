@@ -573,6 +573,21 @@ eval_repo_binding = Table(
 )
 
 
+github_installed_repo = Table(
+    "valuemaxx_github_installed_repo",
+    metadata,
+    # Keyed by NAME because that is what a human confirming a suite types; the numeric
+    # id is the payload, not the key.
+    Column("repository", String(), primary_key=True),
+    _tenant_id_column(),
+    Column("repository_id", String(), nullable=False),
+    Column("default_branch", String(), nullable=False),
+    Column("installation_id", String(), nullable=False),
+    Column("installed_at", DateTime(timezone=True), nullable=False),
+    Index("ix_valuemaxx_github_installed_repo_tenant", "tenant_id"),
+)
+
+
 eval_job = Table(
     "valuemaxx_eval_job",
     metadata,
@@ -605,6 +620,7 @@ __all__ = [
     "eval_job",
     "eval_recommendation",
     "eval_repo_binding",
+    "github_installed_repo",
     "metadata",
     "optimization_baseline",
     "optimization_cycle",

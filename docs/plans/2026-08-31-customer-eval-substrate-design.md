@@ -82,7 +82,7 @@ tokens — applied to the body on its way upstream.
 alongside it as a reference implementation and held all of the body-rewriting logic,
 which meant that logic was not on the customer request path at all. It has been
 deleted and its config layer ported, so there is exactly one place a request can be
-changed and it is the place `gw.valuemaxx.com` resolves to.
+changed and it is the place the configured gateway URL resolves to.
 
 ### The arm rides in the URL, not in a header
 

@@ -308,10 +308,14 @@ _EVAL_JSON_OPTION = typer.Option(
 def _confirm_payloads(suites: Sequence[EvalSuiteCandidate], repo: Path) -> list[dict[str, object]]:
     """Shape each discovered suite as the confirm capability's input.
 
-    `repository_id` and `call_site_id` are deliberately empty: this command reads a
-    working tree, and neither the numeric GitHub id nor which call site the suite
-    measures is knowable from it. Emitting them blank asks the operator for exactly the
-    two facts we do not have, rather than inventing either.
+    `repository` and `call_site_id` are deliberately empty: this command reads a working
+    tree, and neither the repository's full name nor which call site the suite measures
+    is knowable from it. Emitting them blank asks the operator for exactly what we do
+    not have, rather than inventing either.
+
+    The repository's NUMERIC id and default branch are not asked for at all — the
+    confirm resolves both from what the GitHub App installation reported, because an
+    operator does not know them and a guess produces a binding that can never dispatch.
     """
     payloads: list[dict[str, object]] = []
     for suite in suites:
@@ -330,8 +334,6 @@ def _confirm_payloads(suites: Sequence[EvalSuiteCandidate], repo: Path) -> list[
             {
                 "call_site_id": "",
                 "repository": "",
-                "repository_id": "",
-                "default_branch": "main",
                 "command": list(suite.command),
                 "output_path": "valuemaxx-eval-out.json",
                 "output_format": suite.harness if suite.harness == "promptfoo" else "valuemaxx",

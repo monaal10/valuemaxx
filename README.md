@@ -31,7 +31,7 @@ Everything reduces to two things, and both are expressible in curl.
 **2. Outcomes are one event.** At the moment a business fact becomes true, *some* code of yours is executing with the relevant business id in a variable — the one invariant every architecture shares. Deliver the tuple there:
 
 ```
-POST https://gw.valuemaxx.com/v1/outcome
+POST https://valuemaxx-gw.fly.dev/v1/outcome
 { "name": "order_fulfilled", "run_id": order_id, "identifier": evt_id, "value": 129.00 }
 ```
 
@@ -51,7 +51,7 @@ The key is shown once. We store only a hash and cannot recover it — losing it 
 
 ```python
 client = OpenAI(
-    base_url="https://gw.valuemaxx.com/openai/v1",
+    base_url="https://valuemaxx-gw.fly.dev/openai/v1",
     default_headers={"x-vmx-key": "vmx_..."},
 )
 ```

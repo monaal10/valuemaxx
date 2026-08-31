@@ -23,7 +23,10 @@ Four things need a human. Nothing else is outstanding.
    stored provider key unrecoverable**, so put it somewhere you would put a
    production database password.
 3. **A domain**, with `valuemaxx.com`, `app.valuemaxx.com`, `api.valuemaxx.com` and
-   `gw.valuemaxx.com` pointed at the Fly apps below.
+   `gw.valuemaxx.com` pointed at the Fly apps below. Until those certs exist the Fly
+   hostnames ARE the addresses — `valuemaxx-gw.fly.dev` and `valuemaxx-app.fly.dev` —
+   and they are what the docs, the landing page and the code default use, so nobody is
+   told to point at a host that does not resolve.
 4. **Rotate `NEON_API_KEY`.** It was pasted into a chat transcript during setup.
 
 Also outstanding, and not blocking a deploy: counsel review of `/privacy`, a real
@@ -132,7 +135,7 @@ The same walk that has been run against the images locally:
 2. Start free → sign up → name a workspace → issue a key.
 3. Onboarding sits on "no calls captured yet" until you send one. If it advances
    before you do, it is not watching real traffic.
-4. Point a client at `https://gw.valuemaxx.com/openai/v1` with `x-vmx-key` and make
+4. Point a client at `https://valuemaxx-gw.fly.dev/openai/v1` with `x-vmx-key` and make
    one call. Onboarding advances on its own.
 5. The dashboard shows cost per outcome once you report one.
 

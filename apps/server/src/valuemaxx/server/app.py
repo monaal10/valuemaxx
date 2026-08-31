@@ -204,6 +204,8 @@ def _wire_runtimes(
         # Where `confirm_eval_suite` writes. Without it the capability refuses rather
         # than accepting a confirmation it would drop.
         repo_binding_repo=bridge.eval_bindings,
+        # Supplies the numeric repository id and default branch a confirm must not guess.
+        github_installs=bridge.github_installs,
         validator=StructuralReconstructibilityValidator(),
         judge=eval_provider,
         provider=eval_provider,
