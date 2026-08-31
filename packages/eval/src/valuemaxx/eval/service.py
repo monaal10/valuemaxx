@@ -64,6 +64,7 @@ if TYPE_CHECKING:
     from valuemaxx.core.eval.repositories import (
         EvalDatasetRepository,
         EvalRecommendationRepository,
+        EvalRepoBindingRepository,
     )
     from valuemaxx.core.pricing import PriceBook, PriceCard
     from valuemaxx.core.repositories import (
@@ -101,6 +102,10 @@ class EvalService:
     # the funnel grades the host's REAL recorded outcomes instead of the built-in
     # sample — a recommendation computed from fabricated cases says nothing about
     # their workload, and would say it confidently.
+    # Where a confirmed eval suite is written. Optional so the pure service stays
+    # constructible without a store; absent, `confirm_eval_suite` refuses rather than
+    # accepting a confirmation it would silently drop.
+    repo_binding_repo: EvalRepoBindingRepository | None = None
     outcome_repo: OutcomeEventRepository | None = None
     # The replay corpus: captured prompts + the incumbent's real responses. With it the
     # funnel RE-RUNS those prompts against the candidate instead of comparing text the
