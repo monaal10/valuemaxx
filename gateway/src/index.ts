@@ -45,6 +45,14 @@ export interface Env {
   readonly VALUEMAXX_ENFORCEMENT_ENABLED?: string;
   /** A strictly validated, source-matched deployment snapshot. */
   readonly VALUEMAXX_DEPLOYMENT_POLICY?: string;
+  /**
+   * The arms of the comparison currently being measured. Unlike a deployment policy
+   * this is not source-matched: it applies only to a request that stamped
+   * `x-vmx-experiment` and `x-vmx-variant` itself, so traffic that never opted in is
+   * untouched. This is what lets an eval suite be served a candidate configuration
+   * without its own files being rewritten.
+   */
+  readonly VALUEMAXX_EXPERIMENT_POLICY?: string;
 }
 
 /** Where each route prefix forwards to, and how to read usage from it. */
@@ -230,6 +238,9 @@ async function proxy(
     bypass: intent.bypassOptimization,
     enforcementEnabled: enforcementEnabled(env.VALUEMAXX_ENFORCEMENT_ENABLED),
     policyRaw: env.VALUEMAXX_DEPLOYMENT_POLICY,
+    experiment: intent.experiment,
+    variant: intent.variant,
+    experimentPolicyRaw: env.VALUEMAXX_EXPERIMENT_POLICY,
   });
   const requestBody = prepared.body;
   const requestedModel = readModel(requestBody);

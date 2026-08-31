@@ -5,6 +5,7 @@ import {
   configIdentity,
   isInRollout,
   parseDeploymentPolicy,
+  parseExperimentPolicy,
   prepareRequestBody,
 } from "../src/config.js";
 
@@ -289,5 +290,132 @@ describe("rollout and policy", () => {
     expect(JSON.parse(applied.body ?? "null")).toMatchObject({ model: "gpt-5-mini" });
     expect(applied.deploymentId).toBe("dep-1");
     expect(applied.identity?.configId).not.toBe(source?.configId);
+  });
+});
+
+describe("experiment arms", () => {
+  const body = JSON.stringify({
+    model: "gpt-5",
+    messages: [{ role: "user", content: "hello" }],
+    max_tokens: 200,
+  });
+  const policyRaw = JSON.stringify({
+    experimentId: "exp_1",
+    provider: "openai",
+    callSiteId: "cs_1",
+    arms: [
+      { variant: "incumbent", patch: {} },
+      { variant: "candidate", patch: { model: "gpt-5-mini" } },
+    ],
+  });
+  const base = {
+    provider: "openai" as const,
+    originalBody: body,
+    runId: "run_1",
+    callSiteId: "cs_1",
+    bypass: false,
+    enforcementEnabled: true,
+    policyRaw: undefined,
+    experiment: "exp_1" as string | undefined,
+    variant: "candidate" as string | undefined,
+    experimentPolicyRaw: policyRaw as string | undefined,
+  };
+
+  it("serves the candidate arm's patch to a request that stamped the arm", async () => {
+    const prepared = await prepareRequestBody(base);
+    expect(JSON.parse(prepared.body ?? "{}").model).toBe("gpt-5-mini");
+    expect(prepared.arm).toEqual({ variant: "candidate", applied: true });
+  });
+
+  it("serves the incumbent arm unchanged but still reports it as served", async () => {
+    const prepared = await prepareRequestBody({ ...base, variant: "incumbent" });
+    expect(prepared.body).toBe(body);
+    expect(prepared.arm).toEqual({ variant: "incumbent", applied: true });
+  });
+
+  // The whole safety story for this path: an arm applies ONLY because the caller
+  // stamped the header itself. Production traffic that never opted in is untouched,
+  // which is why no source-config match is required here (unlike a rollout policy).
+  it("never touches a request that did not stamp an experiment", async () => {
+    const prepared = await prepareRequestBody({
+      ...base,
+      experiment: undefined,
+      variant: undefined,
+    });
+    expect(prepared.body).toBe(body);
+    expect(prepared.arm).toBeUndefined();
+  });
+
+  it("ignores an experiment, variant, provider or call site the policy does not name", async () => {
+    for (const override of [
+      { experiment: "exp_other" },
+      { variant: "not_an_arm" },
+      { callSiteId: "cs_other" },
+      { provider: "anthropic" as const },
+    ]) {
+      const prepared = await prepareRequestBody({ ...base, ...override });
+      expect(prepared.body).toBe(body);
+      expect(prepared.arm).toBeUndefined();
+    }
+  });
+
+  // If a candidate arm cannot be served, both arms are the incumbent and every
+  // candidate looks at parity. That false positive is worse than no result, so an
+  // unservable arm is reported rather than silently degraded.
+  it("reports an unserved arm instead of silently serving the incumbent", async () => {
+    const disabled = await prepareRequestBody({ ...base, enforcementEnabled: false });
+    expect(disabled.body).toBe(body);
+    expect(disabled.arm).toEqual({ variant: "candidate", applied: false });
+
+    // Gemini selects its model in the URL, so a model patch is refused there.
+    const unpatchable = await prepareRequestBody({
+      ...base,
+      provider: "gemini",
+      experimentPolicyRaw: policyRaw.replace('"openai"', '"gemini"'),
+    });
+    expect(unpatchable.arm).toEqual({ variant: "candidate", applied: false });
+  });
+
+  it("lets bypass beat an experiment arm", async () => {
+    const prepared = await prepareRequestBody({ ...base, bypass: true });
+    expect(prepared.body).toBe(body);
+    expect(prepared.arm).toBeUndefined();
+  });
+
+  // Stacking a rollout patch onto a measured arm means the arm we served is not the
+  // arm we reported, so a matched arm takes the request out of rollout entirely.
+  it("takes a request in an arm out of deployment rollout", async () => {
+    const identity = await configIdentity("openai", body);
+    const prepared = await prepareRequestBody({
+      ...base,
+      policyRaw: JSON.stringify({
+        id: "dep_1",
+        provider: "openai",
+        callSiteId: "cs_1",
+        sourceConfigId: identity?.configId,
+        rolloutPercent: 100,
+        patch: { model: "gpt-5-nano" },
+      }),
+    });
+    expect(JSON.parse(prepared.body ?? "{}").model).toBe("gpt-5-mini");
+    expect(prepared.deploymentId).toBeUndefined();
+  });
+
+  it("accepts only bounded arms with distinct variants", () => {
+    expect(parseExperimentPolicy(policyRaw)?.arms).toHaveLength(2);
+    expect(parseExperimentPolicy(undefined)).toBeUndefined();
+    expect(parseExperimentPolicy("{")).toBeUndefined();
+    for (const bad of [
+      { experimentId: "", provider: "openai", callSiteId: "cs_1", arms: [{ variant: "a", patch: {} }] },
+      { experimentId: "e", provider: "nope", callSiteId: "cs_1", arms: [{ variant: "a", patch: {} }] },
+      { experimentId: "e", provider: "openai", callSiteId: "cs_1", arms: [] },
+      // duplicate variant: which arm served is then unknowable
+      { experimentId: "e", provider: "openai", callSiteId: "cs_1", arms: [{ variant: "a", patch: {} }, { variant: "a", patch: {} }] },
+      // outside the three authorized levers
+      { experimentId: "e", provider: "openai", callSiteId: "cs_1", arms: [{ variant: "a", patch: { temperature: 0.5 } }] },
+      { experimentId: "e", provider: "openai", callSiteId: "cs_1", arms: [{ variant: "a", patch: { maxTokens: -1 } }] },
+    ]) {
+      expect(parseExperimentPolicy(JSON.stringify(bad))).toBeUndefined();
+    }
   });
 });

@@ -24,10 +24,42 @@ export interface ConfigIdentity {
   readonly configId: string;
 }
 
+/**
+ * One arm of a comparison: the variant name, and a bounded patch that serves it.
+ * An EMPTY patch is legal and means the incumbent — serve the host's own body. That
+ * is not the same as no arm, and the difference is why `AppliedArm` exists.
+ */
+export interface ExperimentArm {
+  readonly variant: string;
+  readonly patch: BoundedConfigPatch;
+}
+
+export interface ExperimentPolicy {
+  readonly experimentId: string;
+  readonly provider: Provider;
+  readonly callSiteId: string;
+  readonly arms: readonly ExperimentArm[];
+}
+
+/**
+ * What actually happened to a request that stamped an arm.
+ *
+ * `applied: false` is the important state. If a candidate arm cannot be served, the
+ * request goes upstream as the incumbent — and if that were reported as nothing, both
+ * arms would be the incumbent and EVERY candidate would look at parity. A false
+ * equivalence is worse than a missing result, so an unservable arm is reported and the
+ * backend drops the run rather than grading it.
+ */
+export interface AppliedArm {
+  readonly variant: string;
+  readonly applied: boolean;
+}
+
 export interface PreparedRequest {
   readonly body: string | undefined;
   readonly identity: ConfigIdentity | undefined;
   readonly deploymentId: string | undefined;
+  readonly arm: AppliedArm | undefined;
 }
 
 /**
@@ -42,22 +74,30 @@ export async function prepareRequestBody(args: {
   bypass: boolean;
   enforcementEnabled: boolean;
   policyRaw: string | undefined;
+  experiment?: string | undefined;
+  variant?: string | undefined;
+  experimentPolicyRaw?: string | undefined;
 }): Promise<PreparedRequest> {
   const originalIdentity = await configIdentity(args.provider, args.originalBody);
   const unchanged: PreparedRequest = {
     body: args.originalBody,
     identity: originalIdentity,
     deploymentId: undefined,
+    arm: undefined,
   };
-  if (
-    !args.enforcementEnabled ||
-    args.bypass ||
-    !args.originalBody ||
-    !args.callSiteId ||
-    !originalIdentity
-  ) {
+  if (args.bypass || !args.originalBody || !args.callSiteId || !originalIdentity) {
     return unchanged;
   }
+
+  // An arm is checked BEFORE a rollout and takes the request out of it. A rollout
+  // patch stacked onto a measured arm would mean the arm we served is not the arm we
+  // reported, which silently corrupts the comparison the experiment exists to make.
+  const arm = matchingArm(args);
+  if (arm) {
+    return served(args, arm, originalIdentity, unchanged);
+  }
+
+  if (!args.enforcementEnabled) return unchanged;
   const policy = parseDeploymentPolicy(args.policyRaw);
   if (
     !policy ||
@@ -72,7 +112,95 @@ export async function prepareRequestBody(args: {
   if (!body) return unchanged;
   const identity = await configIdentity(args.provider, body);
   if (!identity) return unchanged;
-  return { body, identity, deploymentId: policy.id };
+  return { body, identity, deploymentId: policy.id, arm: undefined };
+}
+
+/**
+ * The arm this request asked to be in, if the policy names it.
+ *
+ * Deliberately NOT source-config matched, unlike a deployment policy. A rollout
+ * rewrites traffic the host never opted into per request, so it must prove the config
+ * is the one that was measured. An arm applies only because the caller stamped
+ * `x-vmx-experiment` and `x-vmx-variant` itself, and an eval suite legitimately sends
+ * configs that never appeared in production — requiring a source match would refuse
+ * every one of them.
+ */
+function matchingArm(args: {
+  provider: Provider;
+  callSiteId: string | undefined;
+  experiment?: string | undefined;
+  variant?: string | undefined;
+  experimentPolicyRaw?: string | undefined;
+}): ExperimentArm | undefined {
+  if (!args.experiment || !args.variant) return undefined;
+  const policy = parseExperimentPolicy(args.experimentPolicyRaw);
+  if (
+    !policy ||
+    policy.experimentId !== args.experiment ||
+    policy.provider !== args.provider ||
+    policy.callSiteId !== args.callSiteId
+  ) {
+    return undefined;
+  }
+  return policy.arms.find((candidate) => candidate.variant === args.variant);
+}
+
+async function served(
+  args: { provider: Provider; originalBody: string | undefined; enforcementEnabled: boolean },
+  arm: ExperimentArm,
+  originalIdentity: ConfigIdentity,
+  unchanged: PreparedRequest,
+): Promise<PreparedRequest> {
+  const unserved: PreparedRequest = {
+    ...unchanged,
+    arm: { variant: arm.variant, applied: false },
+  };
+  // The env kill switch still stops a rewrite, but it reports the arm as unserved
+  // rather than quietly turning a candidate into a second incumbent.
+  if (!args.enforcementEnabled) return unserved;
+
+  const applied: AppliedArm = { variant: arm.variant, applied: true };
+  if (!hasLever(arm.patch)) {
+    // The incumbent arm: the host's own body IS the configuration under test.
+    return { ...unchanged, arm: applied };
+  }
+  const body = applyBoundedPatch(args.provider, args.originalBody ?? "", arm.patch);
+  if (!body) return unserved;
+  const identity = await configIdentity(args.provider, body);
+  if (!identity) return unserved;
+  return { body, identity, deploymentId: undefined, arm: applied };
+}
+
+/**
+ * Parse an env-delivered experiment policy strictly; malformed control-plane state is
+ * inert. Variants must be distinct — with a duplicate, which arm served a request is
+ * unknowable, and an unknowable arm is a corrupted comparison rather than a near miss.
+ */
+export function parseExperimentPolicy(raw: string | undefined): ExperimentPolicy | undefined {
+  const value = parseObject(raw);
+  if (!value) return undefined;
+  if (!hasOnlyKeys(value, ["experimentId", "provider", "callSiteId", "arms"])) return undefined;
+  const { experimentId, provider, callSiteId, arms } = value;
+  if (typeof experimentId !== "string" || experimentId.trim() === "") return undefined;
+  if (!isProvider(provider)) return undefined;
+  if (typeof callSiteId !== "string" || callSiteId.trim() === "") return undefined;
+  if (!Array.isArray(arms) || arms.length === 0) return undefined;
+
+  const parsed: ExperimentArm[] = [];
+  const seen = new Set<string>();
+  for (const entry of arms) {
+    if (!isObject(entry) || !hasOnlyKeys(entry, ["variant", "patch"])) return undefined;
+    const { variant, patch } = entry;
+    if (typeof variant !== "string" || variant.trim() === "") return undefined;
+    if (seen.has(variant)) return undefined;
+    if (!isObject(patch) || !hasOnlyKeys(patch, ["model", "reasoningEffort", "maxTokens"])) {
+      return undefined;
+    }
+    if (!validArmPatch(patch)) return undefined;
+    seen.add(variant);
+    parsed.push({ variant, patch });
+  }
+  return { experimentId, provider, callSiteId, arms: parsed };
 }
 
 type JsonObject = Record<string, unknown>;
@@ -289,6 +417,24 @@ function applyGeminiPatch(body: JsonObject, patch: BoundedConfigPatch): void {
   }
   if (patch.maxTokens !== undefined) generation["maxOutputTokens"] = patch.maxTokens;
   if (Object.keys(generation).length > 0) body["generationConfig"] = generation;
+}
+
+/**
+ * An arm's patch, which unlike a deployment patch MAY be empty: the incumbent arm
+ * serves the host's own configuration, so "no lever" is the whole point of it.
+ */
+function validArmPatch(
+  value: JsonObject | BoundedConfigPatch,
+): value is BoundedConfigPatch {
+  return hasLever(value) ? validPatch(value) : Object.keys(value).length === 0;
+}
+
+function hasLever(value: JsonObject | BoundedConfigPatch): boolean {
+  return (
+    value.model !== undefined ||
+    value.reasoningEffort !== undefined ||
+    value.maxTokens !== undefined
+  );
 }
 
 function validPatch(value: JsonObject | BoundedConfigPatch): value is BoundedConfigPatch {
