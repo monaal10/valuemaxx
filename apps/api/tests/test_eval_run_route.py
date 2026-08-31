@@ -123,6 +123,7 @@ class _Reporter:
         return RecordEvalRunOutput(
             decided=True,
             not_evaluated=None,
+            arms_verified=False,
             paired_cases=4,
             incumbent_pass_rate="0.75",
             candidate_pass_rate="0.75",
