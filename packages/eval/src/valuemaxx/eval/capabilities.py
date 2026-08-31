@@ -430,6 +430,12 @@ class StartEvalRunInput(BaseModel):
     ``oidc`` is a GitHub Actions OIDC token. It is the ONLY thing that establishes who
     the caller is — the request says which experiment it wants, never which tenant it
     belongs to.
+
+    Deliberately NOT a registered capability. Every capability route resolves a tenant
+    from an API key or a console session, and this caller has neither by design: a
+    long-lived credential in a customer's repository is the thing OIDC exists to avoid.
+    It is mounted as a fixed transport route instead, like the OTLP collector, whose
+    transport likewise does not fit the capability shape.
     """
 
     oidc: str
@@ -812,31 +818,6 @@ def register(registry: Registry) -> None:
         )
     )
 
-    def start_eval_run_handler(request: StartEvalRunInput) -> EvalRunPayload:
-        return holder.require_starter().start(
-            oidc=request.oidc, experiment_id=request.experiment_id
-        )
-
-    registry.register(
-        capability(
-            name="start_eval_run",
-            input_model=StartEvalRunInput,
-            output_model=EvalRunPayload,
-            handler=start_eval_run_handler,
-            description=(
-                "Hand a customer's CI the job it was dispatched to run, after its "
-                "GitHub OIDC token proves which repository it is. The response carries "
-                "the confirmed command and the arm token - returned here rather than "
-                "passed as a workflow input, where the Actions UI would show it to "
-                "anyone who can read the repository. A repository with no eval binding, "
-                "a workflow that is not the one we installed, a run from any branch but "
-                "the default, or an experiment with no open job all get nothing."
-            ),
-            surfaces=Surface.API,
-            mode=Mode.REQUEST_RESPONSE,
-            examples=(StartEvalRunInput(oidc="<github-oidc-jwt>", experiment_id="exp_1"),),
-        )
-    )
     registry.register(
         capability(
             name="record_eval_run",

@@ -35,11 +35,13 @@ from valuemaxx.api.principal import (
 )
 from valuemaxx.api.webhooks import verify_signature
 from valuemaxx.attribution.capabilities import attribution_request_scope
+from valuemaxx.auth.github_oidc import GithubOidcInvalidError
 from valuemaxx.capabilities import Mode, Surface
 from valuemaxx.capture.capabilities import IngestNotWiredError, ingest_attribute_maps
 from valuemaxx.capture.otlp.collector import otlp_json_to_attribute_maps
 from valuemaxx.core.alias import EntityAlias
 from valuemaxx.core.ids import TenantId
+from valuemaxx.eval.dispatch_auth import EvalDispatchDeniedError
 from valuemaxx.metrics.capabilities import metric_tenant_scope
 
 if TYPE_CHECKING:
@@ -49,6 +51,7 @@ if TYPE_CHECKING:
     from fastapi import FastAPI
     from valuemaxx.api.jobs import JobStore
     from valuemaxx.capabilities import AnyCapability, Registry
+    from valuemaxx.eval.capabilities import EvalRunStarter
 
     NowFn = Callable[[], datetime]
 
@@ -316,6 +319,44 @@ def _validated_occurred_at(raw: object) -> str:
             ),
         )
     return parsed.isoformat()
+
+
+def mount_eval_run_route(app: FastAPI, starter: EvalRunStarter | None) -> None:
+    """`POST /start_eval_run` — a customer's CI claiming the job it was dispatched.
+
+    A FIXED TRANSPORT ROUTE, not a capability projection, and for the same reason the
+    OTLP collector is one: it does not fit the capability shape. Every capability route
+    resolves a tenant from an API key or a console session, and this caller has neither
+    by design — a long-lived valuemaxx credential sitting in a customer's repository is
+    exactly what an OIDC token exists to avoid.
+
+    So the OIDC token IS the authentication, and it is also what establishes the tenant:
+    the request says which experiment it wants and never which tenant it belongs to.
+    Verification happens inside ``starter``, before anything is looked up.
+
+    Absent a ``starter`` the route is not mounted at all, rather than mounted and
+    failing: a deployment that has not wired eval running should 404 here, not 500.
+    """
+    if starter is None:
+        return
+
+    async def handler(request: Request) -> dict[str, object]:
+        payload = await _request_payload(request)
+        oidc = payload.get("oidc")
+        experiment_id = payload.get("experiment_id")
+        if not isinstance(oidc, str) or not oidc:
+            raise HTTPException(status_code=422, detail="'oidc' is required")
+        if not isinstance(experiment_id, str) or not experiment_id:
+            raise HTTPException(status_code=422, detail="'experiment_id' is required")
+        try:
+            result = starter.start(oidc=oidc, experiment_id=experiment_id)
+        except (EvalDispatchDeniedError, GithubOidcInvalidError) as exc:
+            # One shape for every refusal. A caller must not be able to learn whether an
+            # experiment exists, or whether a repository is bound, by reading the error.
+            raise HTTPException(status_code=403, detail="not authorized for this run") from exc
+        return result.model_dump(mode="json")
+
+    app.post("/start_eval_run", name="start_eval_run")(handler)
 
 
 def mount_outcome_alias_route(app: FastAPI, registry: Registry, auth: PrincipalResolver) -> None:
