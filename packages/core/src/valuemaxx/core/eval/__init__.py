@@ -2,6 +2,16 @@
 
 from __future__ import annotations
 
+from valuemaxx.core.eval.customer_eval import (
+    CustomerEvalJob,
+    CustomerEvalRunResult,
+    EvalArmResult,
+    EvalAssertionKind,
+    EvalAssertionResult,
+    EvalCaseResult,
+    EvalJobArm,
+    EvalNotEvaluatedReason,
+)
 from valuemaxx.core.eval.models import (
     CostEstimate,
     CostGatePhase,
@@ -21,11 +31,19 @@ from valuemaxx.core.eval.repositories import (
 __all__ = [
     "CostEstimate",
     "CostGatePhase",
+    "CustomerEvalJob",
+    "CustomerEvalRunResult",
+    "EvalArmResult",
+    "EvalAssertionKind",
+    "EvalAssertionResult",
     "EvalCandidateDisposition",
     "EvalCandidateTrial",
     "EvalCase",
+    "EvalCaseResult",
     "EvalDataset",
     "EvalDatasetRepository",
+    "EvalJobArm",
+    "EvalNotEvaluatedReason",
     "EvalRecommendation",
     "EvalRecommendationRepository",
     "ModelCandidate",
