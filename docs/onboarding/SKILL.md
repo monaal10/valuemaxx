@@ -158,7 +158,7 @@ hosted signup yet, and an agent that assumes one will stall at the first step:
 ```bash
 docker run -p 8000:8000 -v valuemaxx-data:/home/valuemaxx/data \
   ghcr.io/monaal10/valuemaxx-backend:latest          # the backend
-cd gateway && bunx wrangler deploy \
+fly deploy -c fly/gateway/fly.toml \
   --var VALUEMAXX_BACKEND:https://<your-backend>    # the gateway
 ```
 

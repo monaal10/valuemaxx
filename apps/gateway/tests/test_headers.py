@@ -1,6 +1,6 @@
 """The gateway's request contract — what a caller can say with headers alone.
 
-Ported case-for-case from the TypeScript gateway. Two behaviours here are subtle
+Two behaviours here are subtle
 enough to be worth stating plainly:
 
 **Variant assignment is a pure function of (experiment, run id).** A unit of work

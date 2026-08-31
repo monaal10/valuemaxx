@@ -275,7 +275,7 @@ so the unit cost silently excludes the anonymous half of the story.
 
 RUNNING IT. There is no hosted signup yet — the user runs both pieces:
   docker run -p 8000:8000 ghcr.io/monaal10/valuemaxx-backend:latest
-  cd gateway && bunx wrangler deploy --var VALUEMAXX_BACKEND:https://<backend>
+  fly deploy -c fly/gateway/fly.toml   # VALUEMAXX_GATEWAY_BACKEND=https://<backend>
 The key is whatever `VALUEMAXX_INGEST_KEYS` maps ({key: tenant-uuid}); unset, the
 backend serves a single dev key `dev`. Do not write `vmx_live_...` into a host's
 config without telling them where it comes from.

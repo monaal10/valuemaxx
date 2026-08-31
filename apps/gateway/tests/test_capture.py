@@ -1,6 +1,6 @@
 """Turning a provider HTTP exchange into an observation — the Python port.
 
-These mirror the TypeScript gateway's tests case for case. That is deliberate: the
+These pin the capture behaviour case by case. That is deliberate: the
 arithmetic here encodes bugs already found and fixed once (Anthropic's cumulative
 output overwrite, Gemini's cached-content subset rule, DeepSeek's cache-hit clamp),
 and a port that re-derives them from scratch re-earns them.
