@@ -63,6 +63,31 @@ class ScanResult(StrictModel):
     warnings: tuple[str, ...]
 
 
+# The harnesses discovery can name. `unknown` is deliberate: finding a suite is useful
+# even when we cannot tell which tool runs it, and a human can supply the rest.
+EvalHarness = Literal["promptfoo", "deepeval", "ragas", "braintrust", "langsmith", "unknown"]
+
+
+class EvalSuiteCandidate(StrictModel):
+    """An eval suite found in a repo — PROPOSED, never concluded.
+
+    Discovery proposes; a human confirms. ``confirmed`` is ``Literal[False]`` so a
+    self-confirmed candidate is unrepresentable, mirroring
+    :class:`OutcomeRuleCandidate` and ``discover.py``'s unconfirmed clusters. A guessed
+    eval command that silently runs the wrong thing is worse than asking.
+
+    ``command`` is ``None`` when no runnable script could be derived. That is still a
+    useful result: knowing the suite exists and where it lives is most of the answer,
+    and the command is one question rather than a discovery problem.
+    """
+
+    harness: EvalHarness
+    config_files: tuple[str, ...]
+    command: tuple[str, ...] | None = None
+    evidence: str = Field(min_length=1)
+    confirmed: Literal[False] = False
+
+
 class RunIdInjection(StrictModel):
     """A declarative run_id-injection block (§6.1) for an echoing external system."""
 
