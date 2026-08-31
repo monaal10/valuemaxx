@@ -8,9 +8,10 @@
   * ``get_recommendation`` — read the latest recommendation for an incumbent
     (request_response, also projected onto **NOTIFY** for digests);
   * ``approve_gate`` — record a human cost-gate approval (request_response);
-  * ``record_eval_run`` — ingest the result of a customer's own eval suite, run in
-    their CI against both arms (request_response). This is the substrate's boundary:
-    everything before it happened on the customer's runner.
+Ingesting a customer eval run is NOT among them: its caller is a runner in a customer's
+CI with no API key, so it is a fixed transport route (``valuemaxx.api``) rather than a
+capability projection. The handler logic lives here all the same, so there is one
+implementation of what a run establishes.
 
 The pydantic classes below are **capability I/O contracts**, not domain types — they
 shape one capability's request/response envelope and are on the fixed config-AST
@@ -49,6 +50,8 @@ from valuemaxx.eval.runner import verify_arms_served
 from valuemaxx.eval.stats import required_sample_size
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from valuemaxx.capabilities import Registry
     from valuemaxx.eval.service import EvalService
     from valuemaxx.eval.types import CapturedCall
@@ -339,6 +342,16 @@ class EvalRunStarter(Protocol):
     def start(self, *, oidc: str, experiment_id: str) -> EvalRunPayload: ...
 
 
+class EvalResultReporter(Protocol):
+    """Accepts a run reported by a customer's CI, authenticated by its job token.
+
+    Injected rather than imported: resolving a token to its job is a database read, and
+    the store has no business being a dependency of this package.
+    """
+
+    def report(self, *, job_token: str, payload: Mapping[str, object]) -> RecordEvalRunOutput: ...
+
+
 class _RuntimeHolder:
     """A late-bound slot for one registry's EvalService and run starter."""
 
@@ -444,6 +457,11 @@ class StartEvalRunInput(BaseModel):
 
 class RecordEvalRunInput(BaseModel):
     """A customer eval run, posted by the job that produced it.
+
+    Deliberately NOT a registered capability, for the same reason as
+    :class:`StartEvalRunInput`: the only caller is a runner in a customer's CI, which
+    has no API key and no console session. It authenticates with the job token it was
+    handed, which resolves to exactly one job and therefore to exactly one tenant.
 
     ``served_counts`` comes from the GATEWAY, not from the runner, and is the last
     place a false parity can be caught: a harness whose cache we did not know to switch
@@ -818,26 +836,6 @@ def register(registry: Registry) -> None:
         )
     )
 
-    registry.register(
-        capability(
-            name="record_eval_run",
-            input_model=RecordEvalRunInput,
-            output_model=RecordEvalRunOutput,
-            handler=record_eval_run_handler,
-            description=(
-                "Ingest the result of a customer's own eval suite, run in their CI "
-                "against both arms. Reports each arm's pass rate over the cases both "
-                "ran, and the rung the suite earned - exact checks the customer wrote "
-                "sit at customer_eval, an llm-rubric assertion drops to llm_judge, and "
-                "neither can ever reach `reliable`: passing their suite proves their "
-                "proxy for the outcome held, not that the outcome held. An arm the "
-                "gateway never served is refused rather than graded."
-            ),
-            surfaces=_RR_SURFACES,
-            mode=Mode.REQUEST_RESPONSE,
-            examples=(_RECORD_RUN_EXAMPLE,),
-        )
-    )
     registry.register(
         capability(
             name="import_promptfoo_suite",

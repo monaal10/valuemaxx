@@ -18,6 +18,7 @@ from valuemaxx.core.eval import (
     EvalRunPayload,
 )
 from valuemaxx.core.ids import TenantId
+from valuemaxx.eval.capabilities import RecordEvalRunOutput
 from valuemaxx.eval.dispatch_auth import EvalDispatchDeniedError
 
 _NOW = datetime(2026, 8, 31, 12, 0, tzinfo=UTC)
@@ -107,3 +108,67 @@ def test_a_deployment_that_never_wired_eval_running_404s_rather_than_500s() -> N
     """A 404 is honest about an unmounted feature; a 500 reads as our outage."""
     response = post(_client(None), "/start_eval_run", json={"oidc": "j", "experiment_id": "e"})
     assert response.status_code == 404
+
+
+class _Reporter:
+    def __init__(self, *, deny: bool = False) -> None:
+        self.deny = deny
+        self.seen: list[str] = []
+
+    def report(self, *, job_token: str, payload: object) -> RecordEvalRunOutput:
+        del payload
+        self.seen.append(job_token)
+        if self.deny:
+            raise EvalDispatchDeniedError("unknown or already-reported job")
+        return RecordEvalRunOutput(
+            decided=True,
+            not_evaluated=None,
+            paired_cases=4,
+            incumbent_pass_rate="0.75",
+            candidate_pass_rate="0.75",
+            label_source="customer_eval",
+            grade="directional",
+        )
+
+
+def _result_client(reporter: _Reporter | None) -> TestClient:
+    app = build_app(
+        Registry(),
+        api_keys={},
+        webhook_secret=b"secret",
+        dashboard=False,
+        eval_result_reporter=reporter,
+    )
+    return TestClient(app)
+
+
+def test_a_run_is_reported_with_its_job_token_and_no_api_key() -> None:
+    """The other end of the loop: the runner has a job token and nothing else."""
+    reporter = _Reporter()
+    response = post(
+        _result_client(reporter),
+        "/record_eval_run",
+        json={"arms": []},
+        headers={"authorization": "Bearer jt_a1b2"},
+    )
+    assert response.status_code == 200
+    assert response.json()["grade"] == "directional"
+    assert reporter.seen == ["jt_a1b2"]
+
+
+def test_a_report_without_a_token_is_refused_before_anything_is_read() -> None:
+    reporter = _Reporter()
+    assert post(_result_client(reporter), "/record_eval_run", json={}).status_code == 401
+    assert reporter.seen == []
+
+
+def test_an_unknown_or_already_reported_job_gets_the_same_refusal() -> None:
+    """A second result would silently overwrite the first comparison."""
+    response = post(
+        _result_client(_Reporter(deny=True)),
+        "/record_eval_run",
+        json={},
+        headers={"authorization": "Bearer jt_a1b2"},
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"] == "not authorized for this run"

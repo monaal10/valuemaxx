@@ -65,6 +65,10 @@ jobs:
       - name: Report the result
         if: always()
         run: |
+          # Authenticated by the job token the exchange handed us - the runner has no
+          # API key, and is never given one.
+          token=$(jq -r .job_token job.json)
           curl -sSf -X POST "${{ inputs.api_base }}/record_eval_run" \
+            -H "authorization: Bearer $token" \
             -H 'content-type: application/json' \
             --data-binary @result.json

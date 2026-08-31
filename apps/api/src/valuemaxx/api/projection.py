@@ -51,7 +51,7 @@ if TYPE_CHECKING:
     from fastapi import FastAPI
     from valuemaxx.api.jobs import JobStore
     from valuemaxx.capabilities import AnyCapability, Registry
-    from valuemaxx.eval.capabilities import EvalRunStarter
+    from valuemaxx.eval.capabilities import EvalResultReporter, EvalRunStarter
 
     NowFn = Callable[[], datetime]
 
@@ -357,6 +357,37 @@ def mount_eval_run_route(app: FastAPI, starter: EvalRunStarter | None) -> None:
         return result.model_dump(mode="json")
 
     app.post("/start_eval_run", name="start_eval_run")(handler)
+
+
+def mount_eval_result_route(app: FastAPI, reporter: EvalResultReporter | None) -> None:
+    """`POST /record_eval_run` — a customer's CI reporting what its suite produced.
+
+    The mirror of :func:`mount_eval_run_route`, and a fixed transport route for the same
+    reason: the only caller is a runner with no API key and no console session. It
+    authenticates with the job token it was handed, which resolves to exactly one job
+    and therefore to exactly one tenant — the run cannot tell us whose it is, and is
+    never asked to.
+
+    A token that resolves to nothing, and a job already reported, get the same refusal.
+    A run may be reported once: a second result would silently overwrite the first
+    comparison, and nothing downstream could tell which one it was reading.
+    """
+    if reporter is None:
+        return
+
+    async def handler(
+        request: Request, authorization: str | None = Header(default=None)
+    ) -> dict[str, object]:
+        token = (authorization or "").removeprefix("Bearer ").strip()
+        if not token:
+            raise HTTPException(status_code=401, detail="a job token is required")
+        try:
+            result = reporter.report(job_token=token, payload=await _request_payload(request))
+        except EvalDispatchDeniedError as exc:
+            raise HTTPException(status_code=403, detail="not authorized for this run") from exc
+        return result.model_dump(mode="json")
+
+    app.post("/record_eval_run", name="record_eval_run")(handler)
 
 
 def mount_outcome_alias_route(app: FastAPI, registry: Registry, auth: PrincipalResolver) -> None:
