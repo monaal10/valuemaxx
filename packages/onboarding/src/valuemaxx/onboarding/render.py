@@ -139,20 +139,12 @@ def render_eval_workflow(*, runner_ref: str) -> str:
         "name": "valuemaxx eval",
         # Quoted so YAML 1.1's boolean `on` does not parse as True.
         "on": {
-            "workflow_dispatch": {
-                "inputs": {
-                    "experiment_id": {"required": True, "type": "string"},
-                    "job_token": {"required": True, "type": "string"},
-                }
-            }
+            "workflow_dispatch": {"inputs": {"experiment_id": {"required": True, "type": "string"}}}
         },
         "jobs": {
             "eval": {
                 "uses": f"{_RUNNER_WORKFLOW}@{runner_ref}",
-                "with": {
-                    "experiment_id": "${{ inputs.experiment_id }}",
-                    "job_token": "${{ inputs.job_token }}",
-                },
+                "with": {"experiment_id": "${{ inputs.experiment_id }}"},
                 # Their provider keys stay theirs: inherited by the job, used by their
                 # own code, never sent to us.
                 "secrets": "inherit",

@@ -24,16 +24,14 @@ more than it measured.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime
 from enum import StrEnum
-from typing import TYPE_CHECKING, Final
+from typing import Final
 
 from pydantic import Field, model_validator
 from valuemaxx.core.base import StrictModel, TenantScopedModel
 from valuemaxx.core.enums import LABEL_SOURCE_STRENGTH, LabelSource
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping
 
 
 class EvalAssertionKind(StrEnum):
@@ -145,6 +143,88 @@ class CustomerEvalJob(TenantScopedModel):
                 "arm variants must be distinct; the served arm is otherwise unknowable"
             )
         return self
+
+
+class EvalRepoBinding(TenantScopedModel):
+    """The repository, and the command inside it, that a call site's evals run from.
+
+    Durable configuration, written once a human confirms what discovery proposed. It is
+    what makes a dispatch possible at all, and what an OIDC token is checked against.
+
+    ``repository_id`` is stored alongside ``repository`` and is the one the
+    authorization compares: a repository NAME can be renamed, deleted and re-registered
+    by somebody else, and the numeric id cannot.
+    """
+
+    call_site_id: str = Field(min_length=1)
+    repository: str = Field(min_length=1, pattern=r"^[^/]+/[^/]+$")
+    repository_id: str = Field(min_length=1)
+    default_branch: str = Field(min_length=1)
+    spec: EvalRunnerSpec
+    confirmed_at: datetime
+
+
+class EvalJobStatus(StrEnum):
+    """Where a dispatched job is in its one-way life."""
+
+    ISSUED = "issued"
+    REPORTED = "reported"
+
+
+class EvalJobRecord(TenantScopedModel):
+    """One dispatched job, as we keep it while the customer's CI runs it.
+
+    The job TOKEN is never stored — only its SHA-256. The token is what authorizes the
+    gateway to serve an arm, so storing it would make read access to this table enough
+    to serve yourself a candidate configuration. Same discipline as an ingest key or a
+    connection's inbound URL.
+    """
+
+    job_id: str = Field(min_length=1)
+    experiment_id: str = Field(min_length=1)
+    call_site_id: str = Field(min_length=1)
+    token_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+    arms: tuple[EvalJobArm, ...]
+    status: EvalJobStatus
+    issued_at: datetime
+    deadline: datetime
+
+    @model_validator(mode="after")
+    def _needs_two_distinctly_named_arms(self) -> EvalJobRecord:
+        if len(self.arms) < 2:
+            raise ValueError("a job needs at least two arms; one arm compares nothing")
+        variants = [arm.variant for arm in self.arms]
+        if len(set(variants)) != len(variants):
+            raise ValueError(
+                "arm variants must be distinct; the served arm is otherwise unknowable"
+            )
+        return self
+
+    def reported(self) -> EvalJobRecord:
+        """Mark this job reported. A job may be reported exactly once.
+
+        A second result for one job would silently overwrite the first comparison, and
+        nothing downstream could tell which run it was looking at.
+        """
+        if self.status is EvalJobStatus.REPORTED:
+            raise ValueError(f"job {self.job_id!r} was already reported")
+        return self.model_copy(update={"status": EvalJobStatus.REPORTED})
+
+
+class EvalRunPayload(StrictModel):
+    """Everything a customer's CI needs to run one job, and nothing else.
+
+    This is the wire contract between the exchange endpoint and the runner: the runner
+    reads exactly this. It carries the job token in plaintext because the runner must
+    build arm URLs with it — which is why it is only ever produced after an OIDC token
+    proved the caller is that repository's workflow, and travels only over TLS to it.
+    """
+
+    job: CustomerEvalJob
+    spec: EvalRunnerSpec
+    job_token: str = Field(min_length=1)
+    cwd: str = "."
+    env: Mapping[str, str] = Field(default_factory=dict)
 
 
 class EvalAssertionResult(StrictModel):

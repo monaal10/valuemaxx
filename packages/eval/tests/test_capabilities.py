@@ -36,6 +36,7 @@ _EXPECTED = {
     "get_recommendation",
     "approve_gate",
     "record_eval_run",
+    "start_eval_run",
 }
 
 

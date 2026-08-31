@@ -14,6 +14,10 @@ from valuemaxx.store.repositories.connection import PgConnectionRepository
 from valuemaxx.store.repositories.cost_event import PgCostEventRepository
 from valuemaxx.store.repositories.entity_alias import PgEntityAliasRepository
 from valuemaxx.store.repositories.eval_dataset import PgEvalDatasetRepository
+from valuemaxx.store.repositories.eval_job import (
+    PgEvalJobRepository,
+    PgEvalRepoBindingRepository,
+)
 from valuemaxx.store.repositories.eval_recommendation import PgEvalRecommendationRepository
 from valuemaxx.store.repositories.ingest_key import PgIngestKeyRepository
 from valuemaxx.store.repositories.optimization import (
@@ -41,7 +45,9 @@ __all__ = [
     "PgDeploymentRepository",
     "PgEntityAliasRepository",
     "PgEvalDatasetRepository",
+    "PgEvalJobRepository",
     "PgEvalRecommendationRepository",
+    "PgEvalRepoBindingRepository",
     "PgExperimentRepository",
     "PgFindingRepository",
     "PgFrontierRepository",

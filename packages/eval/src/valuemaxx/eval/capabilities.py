@@ -24,14 +24,19 @@ no concrete store, and no tiktoken (asserted by ``test_eval_imports_no_surface_o
 from __future__ import annotations
 
 from decimal import ROUND_HALF_EVEN, Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 from uuid import UUID
 from weakref import WeakKeyDictionary
 
 from pydantic import BaseModel, Field
 from valuemaxx.capabilities import Mode, Surface, capability
 from valuemaxx.core import AtmError
-from valuemaxx.core.eval import CustomerEvalRunResult, EvalArmResult, EvalCaseResult
+from valuemaxx.core.eval import (
+    CustomerEvalRunResult,
+    EvalArmResult,
+    EvalCaseResult,
+    EvalRunPayload,
+)
 from valuemaxx.core.ids import TenantId
 from valuemaxx.eval.grade import grade_for_label_source
 from valuemaxx.eval.optimization import evaluate_switch
@@ -323,13 +328,25 @@ class ApproveGateOutput(BaseModel):
     approved: bool
 
 
-class _RuntimeHolder:
-    """A late-bound slot for one registry's EvalService."""
+class EvalRunStarter(Protocol):
+    """Turns a workflow's OIDC token into the job it may run, or refuses.
 
-    __slots__ = ("service",)
+    Injected rather than imported. Verifying the token's signature needs cryptography
+    and a key set fetched over the network; neither belongs in this package, which is
+    installed on customers' CI runners.
+    """
+
+    def start(self, *, oidc: str, experiment_id: str) -> EvalRunPayload: ...
+
+
+class _RuntimeHolder:
+    """A late-bound slot for one registry's EvalService and run starter."""
+
+    __slots__ = ("run_starter", "service")
 
     def __init__(self) -> None:
         self.service: EvalService | None = None
+        self.run_starter: EvalRunStarter | None = None
 
     def require(self) -> EvalService:
         """Return the bound service, or raise if the app never wired it."""
@@ -339,6 +356,15 @@ class _RuntimeHolder:
                 "valuemaxx.eval.bind_runtime(registry, service) at app startup"
             )
         return self.service
+
+    def require_starter(self) -> EvalRunStarter:
+        """Return the bound run starter, or raise if the app never wired one."""
+        if self.run_starter is None:
+            raise EvalNotWiredError(
+                "eval run starting is not wired; pass run_starter to "
+                "valuemaxx.eval.bind_runtime(registry, service, run_starter=...)"
+            )
+        return self.run_starter
 
 
 # Keyed by the registry OBJECT, weakly — never by ``id()``. CPython recycles memory
@@ -396,6 +422,18 @@ _EVALUATE_SWITCH_EXAMPLE = EvaluateSwitchInput(
 _APPROVE_EXAMPLE = ApproveGateInput(
     tenant_id="00000000-0000-0000-0000-000000000000", phase="smoke", approved=True
 )
+
+
+class StartEvalRunInput(BaseModel):
+    """A workflow claiming the job it was dispatched to run.
+
+    ``oidc`` is a GitHub Actions OIDC token. It is the ONLY thing that establishes who
+    the caller is — the request says which experiment it wants, never which tenant it
+    belongs to.
+    """
+
+    oidc: str
+    experiment_id: str
 
 
 class RecordEvalRunInput(BaseModel):
@@ -773,6 +811,32 @@ def register(registry: Registry) -> None:
             examples=(_DISCOVER_EXAMPLE,),
         )
     )
+
+    def start_eval_run_handler(request: StartEvalRunInput) -> EvalRunPayload:
+        return holder.require_starter().start(
+            oidc=request.oidc, experiment_id=request.experiment_id
+        )
+
+    registry.register(
+        capability(
+            name="start_eval_run",
+            input_model=StartEvalRunInput,
+            output_model=EvalRunPayload,
+            handler=start_eval_run_handler,
+            description=(
+                "Hand a customer's CI the job it was dispatched to run, after its "
+                "GitHub OIDC token proves which repository it is. The response carries "
+                "the confirmed command and the arm token - returned here rather than "
+                "passed as a workflow input, where the Actions UI would show it to "
+                "anyone who can read the repository. A repository with no eval binding, "
+                "a workflow that is not the one we installed, a run from any branch but "
+                "the default, or an experiment with no open job all get nothing."
+            ),
+            surfaces=Surface.API,
+            mode=Mode.REQUEST_RESPONSE,
+            examples=(StartEvalRunInput(oidc="<github-oidc-jwt>", experiment_id="exp_1"),),
+        )
+    )
     registry.register(
         capability(
             name="record_eval_run",
@@ -931,7 +995,9 @@ def register(registry: Registry) -> None:
     )
 
 
-def bind_runtime(registry: Registry, service: EvalService) -> None:
+def bind_runtime(
+    registry: Registry, service: EvalService, *, run_starter: EvalRunStarter | None = None
+) -> None:
     """Wire ``service`` into the capabilities registered for ``registry``.
 
     Raises :class:`EvalNotWiredError` if :func:`register` was never called for this
@@ -943,6 +1009,8 @@ def bind_runtime(registry: Registry, service: EvalService) -> None:
             "no eval capabilities registered for this registry; call register() first"
         )
     holder.service = service
+    if run_starter is not None:
+        holder.run_starter = run_starter
 
 
 def _calls_from(request: DiscoverAgentsInput) -> tuple[CapturedCall, ...]:
