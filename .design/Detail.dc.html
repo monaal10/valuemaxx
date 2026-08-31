@@ -1,0 +1,105 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><script src="./support.js"></script></head><body><x-dc>
+<helmet>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap">
+  <style>
+    body { margin: 0; }
+    .k { font-family:'JetBrains Mono',monospace; font-size:10.5px; letter-spacing:0.10em;
+         text-transform:uppercase; color:#8f9299; }
+    .m { font-family:'JetBrains Mono',monospace; }
+    .fig { font-family:'Instrument Serif',Georgia,serif; font-weight:400; letter-spacing:-0.028em; }
+    a { color:#14161a; }
+    .row { border-bottom:1px solid #e6e2d8; transition:background 140ms ease; }
+    .row:hover { background:#e6e2d8; }
+    .pill { font-family:'JetBrains Mono',monospace; font-size:10px; padding:2px 7px;
+            letter-spacing:0.04em; text-transform:uppercase; }
+    .ghost { border:1px solid #e6e2d8; background:transparent; color:#14161a;
+             font:inherit; font-size:12.5px; padding:7px 13px; cursor:pointer; }
+    .ghost:hover { border-color:#14161a; }
+  </style>
+</helmet>
+<div style="width:1440px;height:900px;overflow:hidden;background:#faf8f3;color:#14161a;
+  font-family:'DM Sans',system-ui,sans-serif;display:grid;grid-template-columns:200px minmax(0,1fr);">
+  <aside style="padding:36px 26px;display:flex;flex-direction:column;gap:34px;border-right:1px solid #e6e2d8;">
+    <div class="m" style="font-size:13px;">valuemaxx</div>
+    <div class="k">vibechk</div>
+    <nav style="display:flex;flex-direction:column;gap:2px;">
+      <div style="padding:5px 0;font-size:14px;color:#5b5f68">Outcomes</div>
+      <div style="padding:5px 0;font-size:14px;font-weight:500;">Tasks<span style="float:right" class="k">—</span></div>
+      <div style="padding:5px 0;font-size:14px;color:#5b5f68">Setup</div>
+    </nav>
+    <div style="margin-top:auto;"><div class="k" style="color:#1f7a52">Capturing</div>
+      <div class="m" style="font-size:10.5px;color:#8f9299;margin-top:3px;">40s ago · 3 sources</div></div>
+  </aside>
+
+  <main style="padding:34px 46px;overflow:hidden;">
+    <a href="#" class="k" style="text-decoration:none;">← All tasks</a>
+
+    <!-- Everything about the CURRENT state lives in this band. History and settings are
+         a different moment, so they are a link, not a column. -->
+    <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:40px;margin-top:6px;">
+      <div>
+        <div style="display:flex;align-items:baseline;gap:16px;">
+          <h1 class="fig" style="margin:0;font-size:46px;line-height:1.05;">Support reply</h1>
+          <span class="m" style="font-size:11.5px;color:#8f9299;">workers/support/reply.py:41</span></div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <button class="ghost">Settings</button>
+        <button style="border:1px solid #14161a;background:#14161a;color:#faf8f3;font:inherit;
+          font-size:12.5px;padding:7px 15px;cursor:pointer;">Stop, back to baseline</button>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:30px;
+      padding:22px 0;border-top:1px solid #e6e2d8;border-bottom:1px solid #e6e2d8;margin-top:20px;">
+      <div><div class="k">Cost per resolved ticket</div>
+        <div style="display:flex;align-items:baseline;gap:9px;margin-top:4px;">
+          <span class="fig" style="font-size:38px;line-height:1;">$1.62</span>
+          <span style="font-size:12px;color:#1f7a52;">&minus;23%</span></div></div>
+      <div><div class="k">Spend, 30 days</div>
+        <div class="fig" style="font-size:38px;line-height:1;margin-top:4px;">$3,910</div></div>
+      <div><div class="k">Resolved tickets</div>
+        <div class="fig" style="font-size:38px;line-height:1;margin-top:4px;">2,412</div></div>
+      <div><div class="k">Running now</div>
+        <div class="m" style="font-size:13.5px;margin-top:9px;">claude-haiku-4-5</div>
+        <div class="m" style="font-size:10.5px;color:#8f9299;">effort=low · max 1024</div></div>
+      <div><div class="k">Rollout</div>
+        <div style="display:flex;align-items:flex-end;gap:9px;height:44px;margin-top:6px;"><div style="display:flex;flex-direction:column;gap:4px;align-items:center;"><div style="width:14px;height:5px;background:#1f7a52;"></div><span class="k" style="font-size:9px;letter-spacing:0.03em;">1</span></div><div style="display:flex;flex-direction:column;gap:4px;align-items:center;"><div style="width:14px;height:11px;background:#1f7a52;"></div><span class="k" style="font-size:9px;letter-spacing:0.03em;">5</span></div><div style="display:flex;flex-direction:column;gap:4px;align-items:center;"><div style="width:14px;height:23px;background:#1f7a52;"></div><span class="k" style="font-size:9px;letter-spacing:0.03em;">25</span></div><div style="display:flex;flex-direction:column;gap:4px;align-items:center;"><div style="width:14px;height:42px;background:#e6e2d8;"></div><span class="k" style="font-size:9px;letter-spacing:0.03em;">100</span></div></div></div>
+    </div>
+
+    <!-- The candidates get the whole width. They are the reason anyone opens this page. -->
+    <div style="margin-top:26px;">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;padding-bottom:8px;border-bottom:1px solid #14161a;">
+        <span class="k">Candidates, priced on your own traffic</span>
+        <span class="k">quality floor −3.0% · latency budget 1.05×</span></div>
+      <div style="display:grid;grid-template-columns:2.1fr .8fr .8fr .8fr .8fr 1fr;padding:9px 0 6px;" class="k">
+        <span>Configuration</span><span>Cost each</span><span>Parity</span><span>Latency</span>
+        <span>Replayed on</span><span style="justify-self:end">Verdict</span></div>
+      <div class="row" style="display:grid;grid-template-columns:2.1fr .8fr .8fr .8fr .8fr 1fr;align-items:baseline;padding:13px 0;"><div><div class="m" style="font-size:13.5px;">claude-haiku-4-5</div><div class="m" style="font-size:10.5px;color:#8f9299;margin-top:2px;">effort=low · max 1024 · cache on</div></div><span class="m" style="font-size:14.5px;">$1.30</span><span class="m" style="font-size:13px;color:#5b5f68">+0.4%</span><span class="m" style="font-size:13px;color:#5b5f68">0.91×</span><span class="m" style="font-size:13px;color:#5b5f68">1,204</span><span class="pill" style="color:#1f7a52;justify-self:end;">live · 25%</span></div><div class="row" style="display:grid;grid-template-columns:2.1fr .8fr .8fr .8fr .8fr 1fr;align-items:baseline;padding:13px 0;"><div><div class="m" style="font-size:13.5px;">gpt-5.5-mini</div><div class="m" style="font-size:10.5px;color:#8f9299;margin-top:2px;">effort=medium · max 1024</div></div><span class="m" style="font-size:14.5px;">$1.44</span><span class="m" style="font-size:13px;color:#5b5f68">−1.2%</span><span class="m" style="font-size:13px;color:#5b5f68">1.02×</span><span class="m" style="font-size:13px;color:#5b5f68">1,204</span><span class="pill" style="color:#1f7a52;justify-self:end;">passed</span></div><div class="row" style="display:grid;grid-template-columns:2.1fr .8fr .8fr .8fr .8fr 1fr;align-items:baseline;padding:13px 0;"><div><div class="m" style="font-size:13.5px;">deepseek-v4</div><div class="m" style="font-size:10.5px;color:#8f9299;margin-top:2px;">effort=medium · max 2048</div></div><span class="m" style="font-size:14.5px;">$0.98</span><span class="m" style="font-size:13px;color:#5b5f68">−4.1%</span><span class="m" style="font-size:13px;color:#5b5f68">1.31×</span><span class="m" style="font-size:13px;color:#5b5f68">1,204</span><span class="pill" style="color:#8a3324;justify-self:end;">below floor</span></div><div class="row" style="display:grid;grid-template-columns:2.1fr .8fr .8fr .8fr .8fr 1fr;align-items:baseline;padding:13px 0;"><div><div class="m" style="font-size:13.5px;">gpt-5.5-nano</div><div class="m" style="font-size:10.5px;color:#8f9299;margin-top:2px;">effort=minimal · max 512</div></div><span class="m" style="font-size:14.5px;">$0.71</span><span class="m" style="font-size:13px;color:#5b5f68">−9.6%</span><span class="m" style="font-size:13px;color:#5b5f68">0.68×</span><span class="m" style="font-size:13px;color:#5b5f68">1,204</span><span class="pill" style="color:#8a3324;justify-self:end;">below floor</span></div><div class="row" style="display:grid;grid-template-columns:2.1fr .8fr .8fr .8fr .8fr 1fr;align-items:baseline;padding:13px 0;"><div><div class="m" style="font-size:13.5px;">claude-sonnet-5</div><div class="m" style="font-size:10.5px;color:#8f9299;margin-top:2px;">effort=high · max 2048</div></div><span class="m" style="font-size:14.5px;">$2.60</span><span class="m" style="font-size:13px;color:#5b5f68">+1.1%</span><span class="m" style="font-size:13px;color:#5b5f68">1.44×</span><span class="m" style="font-size:13px;color:#5b5f68">1,204</span><span class="pill" style="color:#8a6a1f;justify-self:end;">too slow</span></div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:1.6fr 1fr;gap:52px;margin-top:26px;">
+      <div>
+        <div style="display:flex;justify-content:space-between;margin-bottom:10px;">
+          <span class="k">Cost per resolved ticket, by day</span>
+          <span class="k">rollout began 2 days ago</span></div>
+        <div style="display:flex;align-items:flex-end;gap:5px;height:52px;">
+          <div style="flex:1 1 0;height:34%;background:#14161a;"></div><div style="flex:1 1 0;height:52%;background:#14161a;"></div><div style="flex:1 1 0;height:41%;background:#14161a;"></div><div style="flex:1 1 0;height:60%;background:#14161a;"></div><div style="flex:1 1 0;height:48%;background:#14161a;"></div><div style="flex:1 1 0;height:55%;background:#14161a;"></div><div style="flex:1 1 0;height:38%;background:#14161a;"></div><div style="flex:1 1 0;height:66%;background:#14161a;"></div><div style="flex:1 1 0;height:58%;background:#14161a;"></div><div style="flex:1 1 0;height:44%;background:#14161a;"></div><div style="flex:1 1 0;height:71%;background:#14161a;"></div><div style="flex:1 1 0;height:62%;background:#14161a;"></div><div style="flex:1 1 0;height:50%;background:#14161a;"></div><div style="flex:1 1 0;height:68%;background:#14161a;"></div><div style="flex:1 1 0;height:57%;background:#14161a;"></div><div style="flex:1 1 0;height:74%;background:#14161a;"></div><div style="flex:1 1 0;height:49%;background:#14161a;"></div><div style="flex:1 1 0;height:63%;background:#14161a;"></div><div style="flex:1 1 0;height:55%;background:#14161a;"></div><div style="flex:1 1 0;height:70%;background:#14161a;"></div><div style="flex:1 1 0;height:46%;background:#14161a;"></div><div style="flex:1 1 0;height:59%;background:#14161a;"></div><div style="flex:1 1 0;height:67%;background:#14161a;"></div><div style="flex:1 1 0;height:52%;background:#14161a;"></div><div style="flex:1 1 0;height:61%;background:#1f7a52;"></div><div style="flex:1 1 0;height:73%;background:#1f7a52;"></div><div style="flex:1 1 0;height:58%;background:#1f7a52;"></div><div style="flex:1 1 0;height:64%;background:#1f7a52;"></div><div style="flex:1 1 0;height:69%;background:#1f7a52;"></div><div style="flex:1 1 0;height:77%;background:#1f7a52;"></div>
+        </div>
+      </div>
+      <div style="align-self:end;">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;padding-bottom:7px;border-bottom:1px solid #e6e2d8;">
+          <span class="k">History</span>
+          <a href="#" class="k" style="text-decoration:none;">All 3 ↗</a></div>
+        <div style="font-size:13px;color:#5b5f68;padding-top:9px;line-height:1.6;">
+          Live since 2 days ago. Before that, <span class="m" style="color:#14161a">gpt-5.5-mini</span>
+          was stopped by Alice &mdash; conversion dropped.</div>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {}
+</script>
+</body></html>

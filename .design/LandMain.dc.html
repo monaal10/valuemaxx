@@ -1,0 +1,703 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><script src="./support.js"></script></head><body><x-dc>
+<helmet>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500&family=Geist+Mono:wght@400;500&display=swap">
+  <style>
+    body { margin:0; }
+    a { color:#16161a; }
+    .k { font-family:'Geist Mono',ui-monospace,monospace; font-size:10.5px; letter-spacing:0.09em;
+         text-transform:uppercase; color:#83848a; }
+    .m { font-family:'Geist Mono',ui-monospace,monospace; }
+    /* Weight 400 with tight negative tracking is what makes a display serif read as
+       confident rather than decorative. */
+    .fig { font-family:'Instrument Serif',Georgia,serif; font-weight:400; letter-spacing:-0.037em; }
+    .pill { border-radius:999px; border:0; font:inherit; font-size:13.5px; padding:11px 22px;
+            cursor:pointer; font-family:'Geist',system-ui,sans-serif; }
+    .pill-solid { background:#16161a; color:#d7d7d0; }
+    /* Corner brackets instead of a border: the secondary action reads as a drafting mark
+       rather than a second button competing with the first. */
+    .pill-ghost { background:transparent; color:#16161a; position:relative; padding:11px 24px; }
+    .pill-ghost::before, .pill-ghost::after {
+      content:""; position:absolute; width:9px; height:9px; border:1px solid #16161a; opacity:0.45; }
+    .pill-ghost::before { left:0; top:0; border-right:0; border-bottom:0; }
+    .pill-ghost::after { right:0; bottom:0; border-left:0; border-top:0; }
+    .navpill { background:rgba(255,255,255,0.42); border-radius:999px; padding:9px 8px;
+               display:flex; align-items:center; gap:4px; }
+    .navlink { font-family:'Geist',system-ui,sans-serif; font-size:13px; color:#55565c;
+               padding:5px 13px; border-radius:999px; text-decoration:none; }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+    /* Nothing animates until its SECTION is on screen. Two sequences firing on load
+       meant the second one played out below the fold with nobody watching. */
+    @keyframes reveal { from { opacity:0; transform:translateY(6px); } to { opacity:1; } }
+    @keyframes rise { from { opacity:0; transform:translateY(18px); }
+                   to { opacity:1; transform:none; } }
+    @keyframes grow { from { transform:scaleY(0); } to { transform:scaleY(1); } }
+    @keyframes land { from { opacity:0; transform:translateY(-9px) scale(.4); }
+                   to { opacity:1; transform:none; } }
+    @keyframes draw { from { stroke-dashoffset:900; } to { stroke-dashoffset:0; } }
+    /* Colour ARRIVES when a result is proven, rather than being there from the start.
+       Everything begins in ink; green appears on what passed, rust on what failed. */
+    @keyframes toGreen { to { background:#1f7a52; } }
+    @keyframes toGreenFill { to { fill:#1f7a52; } }
+    @keyframes toGreenText { to { color:#1f7a52; } }
+    @keyframes toRust { to { fill:#b3502c; opacity:0.34; } }
+    @keyframes toHold { to { fill:#1f7a52; opacity:0.52; } }
+    @keyframes strike { to { text-decoration-color:#55565c; color:#55565c; } }
+
+    .frame { opacity:0; }
+    .go .frame { animation:rise 1100ms 220ms both; }
+    .r { display:grid; grid-template-columns:1.7fr 1.1fr .6fr .7fr; align-items:baseline; gap:12px;
+         padding:9px 0; border-bottom:1px solid #e6e2d8; opacity:0; }
+    .run .r { animation:reveal 720ms both; }
+    .price { font-size:11.5px; }
+    .price.beat { text-decoration:line-through; text-decoration-color:transparent; }
+    .go .price.beat { animation:strike 460ms 1400ms both; }
+    .verd { font-size:9px; letter-spacing:0.05em; text-transform:uppercase; justify-self:end;
+            color:#83848a; }
+    .run .verd.won { animation:toGreenText 640ms 1100ms both; }
+    .bar { flex:1 1 0; background:#16161a; transform-origin:bottom; transform:scaleY(0); }
+    .run .bar { animation:grow 620ms both; }
+    .run .bar.late { animation:grow 620ms both, toGreen 580ms both; }
+    .rb { width:10px; background:#1f7a52; transform-origin:bottom; transform:scaleY(0); }
+    .rb2 { width:64px; background:#1f7a52; transform-origin:bottom; transform:scaleY(0); }
+    .go .rb2 { animation:grow 620ms both; }
+
+    /* Section motion. Each one draws the sentence beside it rather than decorating it. */
+    .spend-good { transform:scaleX(0); transform-origin:left; }
+    .go .spend-good { animation:growX 900ms 200ms both; }
+    .spend-waste { background:#16161a; transform:scaleX(0); transform-origin:left; }
+    .go .spend-waste { animation:growX 900ms 200ms both, toRustBg 700ms 1500ms both; }
+    .waste-lab { color:#83848a; }
+    .go .waste-lab { animation:toRustText 700ms 1500ms both; }
+    @keyframes growX { from { transform:scaleX(0); } to { transform:scaleX(1); } }
+    @keyframes toRustBg { to { background:#b3502c; } }
+    @keyframes toRustText { to { color:#b3502c; } }
+
+    /* The single line a customer actually changes marks itself, once the block has landed. */
+    .swap { padding:2px 4px; margin:0 -4px; border-radius:3px; }
+    .go .swap { animation:mark 1100ms 1600ms both; }
+    @keyframes mark { from { background:transparent; color:inherit; }
+                      40% { background:rgba(95,211,155,0.42); color:#0f1416; }
+                      to { background:rgba(95,211,155,0.20); color:#a7e3c4; } }
+
+    /* Connector tiles. The marks are PLACEHOLDERS — simple geometry standing in for
+       real logos, which are trademarks and not mine to draw from memory. */
+    .conns { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:10px; }
+    .conn { position:relative; display:flex; flex-direction:column; align-items:center; gap:9px;
+            padding:16px 8px 12px; border-radius:12px; opacity:0;
+            border:1px solid rgba(255,255,255,0.12); background:rgba(255,255,255,0.04);
+            color:#8f9299; }
+    .go .conn { animation:reveal 720ms both; }
+    .conn-name { font-family:'Geist Mono',ui-monospace,monospace; font-size:10px;
+                 letter-spacing:0.04em; }
+
+    .route { opacity:0; }
+    .go .route { animation:reveal 720ms both; }
+    .guard { opacity:0; }
+    .go .guard { animation:reveal 620ms both; }
+    .run .rb { animation:grow 620ms both; }
+    .delta { opacity:0; }
+    .go .delta { animation:reveal 860ms 6200ms both; }
+    .settled { opacity:0; }
+    .go .settled { animation:reveal 820ms 5500ms both; }
+    /* The bill as one block, then as the calls it was actually made of. Gap is the
+       whole trick: at zero the grid reads as a single object. */
+    .probGrid { display:grid; grid-template-columns:repeat(40,1fr); gap:0; margin-top:26px;
+                max-width:900px; transition:gap 900ms cubic-bezier(.2,.8,.25,1); }
+    .probGrid i { aspect-ratio:1; background:#16161a; opacity:0; border-radius:1.5px;
+                  transition:opacity 520ms ease, background 620ms ease; }
+    .probGrid[data-p="1"] i, .probGrid[data-p="2"] i, .probGrid[data-p="3"] i,
+    .probGrid[data-p="4"] i { opacity:0.86; }
+    .probGrid[data-p="2"], .probGrid[data-p="3"], .probGrid[data-p="4"] { gap:3px; }
+    /* Only the wasted share changes colour. Painting both halves turned 840 cells
+       into a quilt and the eye had nowhere to land. */
+    .probGrid[data-p="3"] i.nil { background:#b3502c; opacity:1; }
+    /* Four drains the colour back out. The section has to END on not knowing. */
+    .probGrid[data-p="4"] i { background:#16161a; opacity:0.5; }
+
+    .probCaps { position:relative; height:62px; margin-top:20px; }
+    .pcap { position:absolute; inset:0; font-family:'Instrument Serif',Georgia,serif;
+            font-size:21px; line-height:1.35; color:#16161a; max-width:60ch;
+            opacity:0; transform:translateY(8px);
+            transition:opacity 520ms ease, transform 520ms cubic-bezier(.2,.8,.25,1); }
+    .probGrid[data-p="1"] ~ * { }
+    .probLeg { opacity:0; transition:opacity 520ms ease; }
+
+    .phases { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:26px;
+              margin-top:30px; }
+    .ph { opacity:0; }
+    .go .ph { animation:rise 760ms both; }
+
+    /* The two calls, on one 9s loop: the request out and back, then the outcome
+       arriving from wherever it happened. offset-path carries the packets so the
+       route is declared once, in the geometry, not duplicated in keyframes. */
+    .nl { font-family:'Geist Mono',ui-monospace,monospace; font-size:11px;
+          letter-spacing:0.09em; fill:#e9e6df; }
+    .fl { font-family:'Geist Mono',ui-monospace,monospace; font-size:10px;
+          letter-spacing:0.09em; fill:#8f9299; }
+    .node { opacity:0; }
+    .go .node { animation:reveal 700ms both; }
+    .go .node.vmx { animation-delay:260ms; }
+    .pk { opacity:0; offset-rotate:0deg; }
+    .go .pk { animation:pk 9s linear infinite; }
+    .go .pk.a { offset-path:path("M 148 78 L 400 78"); animation-delay:0.9s; }
+    .go .pk.b { offset-path:path("M 500 78 L 752 78"); animation-delay:2.0s; }
+    .go .pk.c { offset-path:path("M 752 106 L 148 106"); animation-delay:3.1s; }
+    .go .pk.d { offset-path:path("M 265 186 C 265 150 350 118 424 112");
+                 animation-delay:5.4s; }
+    .go .pk.e { offset-path:path("M 635 186 C 635 150 550 118 476 112");
+                 animation-delay:6.7s; }
+    @keyframes pk {
+      0%   { offset-distance:0%;   opacity:0; }
+      2%   { opacity:1; }
+      11%  { offset-distance:100%; opacity:1; }
+      13%  { offset-distance:100%; opacity:0; }
+      100% { offset-distance:100%; opacity:0; }
+    }
+    .fl-late { opacity:0; }
+    .go .fl-late { animation:blip 9s linear infinite; animation-delay:5.0s; }
+    @keyframes blip { 0% { opacity:0; } 4% { opacity:1; } 26% { opacity:1; }
+                      32% { opacity:0; } 100% { opacity:0; } }
+    .flow { margin-top:26px; }
+
+    .stage { height:2320px; position:relative; }
+    .stick { position:sticky; top:0; height:900px; box-sizing:border-box;
+             padding:120px 56px 50px; display:flex; align-items:center; }
+    /* --p is the scroll through the stage, 0 to 1, written by the scroll handler.
+       Everything the growth touches is a calc off that one number. */
+    .heroGrid { --p:0; display:grid; width:100%;
+                grid-template-columns: calc(400px * (1 - var(--p))) minmax(0,1fr);
+                gap: calc(50px * (1 - var(--p))); align-items:center; }
+    .heroText { opacity: calc(1 - var(--p) * 1.7); transform: translateX(calc(var(--p) * -46px));
+                overflow:hidden; }
+    /* Tabular figures so the digits do not jostle as the number falls. */
+    #fall { font-variant-numeric:tabular-nums; }
+    .hero-fig { opacity:0; }
+    .go .hero-fig { animation:reveal 950ms 200ms both; }
+
+    /* Both populations start ink and take their colour only once the floor is drawn —
+       so the grading is something you watch happen, not something already decided. */
+    .dot { fill:#16161a; opacity:0; }
+    .go .dot { animation:land 950ms cubic-bezier(.2,.8,.3,1) both; }
+    .go .dot.hold { animation:land 950ms cubic-bezier(.2,.8,.3,1) both, toHold 800ms both; }
+    .go .dot.fail { animation:land 950ms cubic-bezier(.2,.8,.3,1) both, toRust 800ms both; }
+    .front { stroke-dasharray:900; stroke-dashoffset:900; }
+    .go .front { animation:draw 2300ms 3100ms cubic-bezier(.4,0,.2,1) both; }
+    .call { opacity:0; }
+    .go .call { animation:reveal 820ms both; }
+    .win { fill:#16161a; opacity:0; }
+    .go .win { animation:reveal 640ms 5200ms both, toGreenFill 640ms 5700ms both; }
+
+    /* The centre pill collapses to its mark once you leave the hero. Animating
+       max-width rather than width lets the wordmark set its own size, so the pill
+       never has a hard-coded number in it that a longer name would break. */
+    .brand { display:flex; align-items:center; gap:9px; background:rgba(255,255,255,0.42);
+             border-radius:999px; padding:9px 18px;
+             transition: padding 420ms cubic-bezier(.4,0,.2,1); }
+    .brand .word { max-width:140px; opacity:1; overflow:hidden; white-space:nowrap;
+                   font-family:'Geist',system-ui,sans-serif; font-size:14px;
+                   transition: max-width 420ms cubic-bezier(.4,0,.2,1),
+                               opacity 220ms ease, margin 420ms cubic-bezier(.4,0,.2,1); }
+    .brand.tight { padding:9px 11px; }
+    .brand.tight .word { max-width:0; opacity:0; margin-left:-9px; }
+    .mark { display:block; width:16px; height:16px; flex:none; }
+    .mark i { position:absolute; width:3px; height:3px; border-radius:50%; background:#16161a;
+              transition: transform 620ms cubic-bezier(.4,0,.2,1), opacity 420ms ease; }
+    /* One JS phase counter; everything else is a transition keyed off [data-phase].
+       Transitions rather than keyframes so a step can be held or retimed without
+       rewriting six sets of percentages. */
+    .viz { position:relative; }
+    .viz svg * { transition:opacity 620ms ease, transform 620ms cubic-bezier(.2,.8,.25,1),
+                  fill 700ms ease; }
+    .axl, .gl { font-family:'Geist Mono',ui-monospace,monospace; letter-spacing:0.09em; }
+    .gl { font-size: calc(11px * (1 - var(--p, 0) * 0.34)); }
+    .axl { font-size: calc(14px * (1 - var(--p, 0) * 0.34)); fill:#16161a; fill-opacity:0.62; }
+
+    /* The step rail is the thing that makes the caption legible: it shows what is
+       running, what came before it and what is still to come. A single swapping line
+       at the foot of the graph read as an accident. */
+    .rail { display:flex; align-items:center; gap:0; margin-bottom:15px; }
+    .stp { font-family:'Geist Mono',ui-monospace,monospace; font-size:10px;
+           letter-spacing:0.085em; text-transform:uppercase; color:#83848a; opacity:0.45;
+           display:flex; align-items:center; gap:7px; padding-right:20px;
+           transition:opacity 420ms ease, color 420ms ease; }
+    .stp .dot { width:6px; height:6px; border-radius:50%; background:#83848a;
+                transition:background 420ms ease, transform 420ms cubic-bezier(.2,.8,.25,1); }
+    .viz[data-phase="1"] .stp[data-p="1"], .viz[data-phase="2"] .stp[data-p="2"],
+    .viz[data-phase="3"] .stp[data-p="3"], .viz[data-phase="4"] .stp[data-p="4"],
+    .viz[data-phase="5"] .stp[data-p="5"] { opacity:1; color:#16161a; }
+    .viz[data-phase="1"] .stp[data-p="1"] .dot, .viz[data-phase="2"] .stp[data-p="2"] .dot,
+    .viz[data-phase="3"] .stp[data-p="3"] .dot, .viz[data-phase="4"] .stp[data-p="4"] .dot,
+    .viz[data-phase="5"] .stp[data-p="5"] .dot { background:#1f7a52; transform:scale(1.5); }
+
+    .caps { position:relative; height:56px; margin-bottom:10px; }
+    .cap { position:absolute; inset:0; font-family:'Instrument Serif',Georgia,serif;
+           font-size:23px; line-height:1.25; letter-spacing:-0.02em; color:#16161a;
+           opacity:0; transform:translateY(9px); max-width:54ch;
+           transition:opacity 520ms ease, transform 520ms cubic-bezier(.2,.8,.25,1); }
+    .viz[data-phase="1"] .cap[data-p="1"], .viz[data-phase="2"] .cap[data-p="2"],
+    .viz[data-phase="3"] .cap[data-p="3"], .viz[data-phase="4"] .cap[data-p="4"],
+    .viz[data-phase="5"] .cap[data-p="5"] { opacity:1; transform:none; }
+
+    .ax, .base, .floor, .cand, .win, .ramp, .strikes { opacity:0; }
+    .cand { transform:scale(.3); transform-origin:center; transform-box:fill-box; fill:#83848a; }
+    .base { transform:translateY(10px); }
+    .win  { transform:scale(.4); transform-origin:center; transform-box:fill-box; }
+    .rmp rect { transform:scaleY(0); transform-origin:bottom; transform-box:fill-box;
+                transition:transform 700ms cubic-bezier(.2,.8,.25,1); }
+
+    .viz:not([data-phase="0"]) .ax { opacity:1; }
+    .viz:not([data-phase="0"]) .base { opacity:1; transform:none; }
+    .viz[data-phase="2"] .cand, .viz[data-phase="3"] .cand, .viz[data-phase="4"] .cand,
+    .viz[data-phase="5"] .cand { opacity:1; transform:none; }
+
+    /* Colour arrives at step three, and both guards apply in that one step: the
+       floor sweeps and the too-slow marks land a beat later, close enough to read as
+       one screening pass rather than two rounds. */
+    .viz[data-phase="3"] .floor, .viz[data-phase="4"] .floor,
+    .viz[data-phase="5"] .floor { opacity:1; }
+    .viz[data-phase="3"] .cand.qfail, .viz[data-phase="4"] .cand.qfail,
+    .viz[data-phase="5"] .cand.qfail { fill:#b3502c; opacity:0.2; }
+    .viz[data-phase="3"] .cand.lfail, .viz[data-phase="4"] .cand.lfail,
+    .viz[data-phase="5"] .cand.lfail { fill:#b3502c; opacity:0.2; transition-delay:340ms; }
+    .viz[data-phase="3"] .strikes, .viz[data-phase="4"] .strikes,
+    .viz[data-phase="5"] .strikes { opacity:1; transition-delay:340ms; }
+    .viz[data-phase="3"] .cand.ok, .viz[data-phase="4"] .cand.ok,
+    .viz[data-phase="5"] .cand.ok { fill:#1f7a52; }
+
+    .viz[data-phase="4"] .win, .viz[data-phase="5"] .win { opacity:1; transform:none; }
+    .viz[data-phase="4"] .cand.isw, .viz[data-phase="5"] .cand.isw { opacity:0; }
+    .viz[data-phase="4"] .ring { animation:halo 1.9s ease-out infinite; }
+    @keyframes halo { 0% { r:9; opacity:.9; } 100% { r:30; opacity:0; } }
+
+    .viz[data-phase="5"] .ramp { opacity:1; }
+    .viz[data-phase="5"] .rmp rect { transform:none; }
+    /* The field steps back rather than clearing, so the rollout reads as the
+       consequence of the pick and not a different screen. */
+    .viz[data-phase="5"] .cand:not(.isw), .viz[data-phase="5"] .base { opacity:0.14; }
+    .viz[data-phase="5"] .strikes { opacity:0.14; }
+    .viz[data-phase="5"] .floor { opacity:0.28; }
+
+    #fall { font-variant-numeric:tabular-nums; transition:opacity 340ms ease; }
+    #fall.rewind { opacity:0; }
+    #delta { opacity:0; transition:opacity 500ms ease; }
+    #delta.on { opacity:1; }
+
+  </style>
+</helmet>
+<div style="width:1440px;height:900px;position:relative;overflow:hidden;background:#d7d7d0;
+  color:#16161a;font-family:'Geist',system-ui,sans-serif;">
+
+  <header style="position:absolute;top:22px;left:0;right:0;display:flex;align-items:center;
+    justify-content:space-between;padding:0 34px;z-index:5;">
+    <div class="navpill">
+      <a class="navlink" href="#">The problem</a>
+      <a class="navlink" href="#">How it works</a>
+      <a class="navlink" href="#">Turning it on</a>
+    </div>
+    <div class="navpill" style="padding:7px 7px 7px 16px;gap:10px;">
+      <a class="navlink" href="#" style="padding:0;">Sign in</a>
+      <button class="pill pill-solid" style="font-size:12.5px;padding:8px 16px;">Start free</button>
+    </div>
+  </header>
+
+  <div id="scroller" style="position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;">
+    <section class="stage" id="stage">
+      <div class="stick">
+        <div class="heroGrid" id="hg">
+          <div class="heroText" id="ht">
+            <div class="k" style="margin-bottom:6px;">Cost per resolved ticket</div>
+            <div style="display:flex;align-items:baseline;gap:18px;">
+              <span id="fall" class="fig" style="font-size:104px;line-height:0.9;">$2.10</span>
+              <div id="delta" style="display:flex;flex-direction:column;gap:1px;padding-bottom:15px;">
+                <span class="fig" style="font-size:29px;line-height:1;color:#1f7a52;">&minus;23%</span>
+                <span class="k" style="font-size:9.5px;letter-spacing:0.05em;">quality &amp; speed held</span></div>
+            </div>
+            <h1 class="fig" style="margin:20px 0 0;font-size:35px;line-height:1.05;">Your AI got cheaper<br>while you read this.</h1>
+            <p style="font-family:'Instrument Serif',Georgia,serif;font-size:18.5px;line-height:1.45;
+              color:#55565c;margin:14px 0 0;max-width:40ch;">
+              We match each call to what it actually got you &mdash; a ticket resolved, a deal won,
+              an invoice paid, even days later. Then it finds a cheaper way to get the same
+              thing.</p>
+            <div style="display:flex;gap:10px;margin-top:24px;">
+              <button class="pill pill-solid">Start free</button>
+              <button class="pill pill-ghost">See the integration</button>
+            </div>
+            <div class="k" style="margin-top:20px;">No card &middot; five minutes to your first number</div>
+          </div>
+          <div class="viz" id="viz" data-phase="0">
+    <div class="rail"><div class="stp" data-p="1"><span class="dot"></span>Today</div><div class="stp" data-p="2"><span class="dot"></span>Search</div><div class="stp" data-p="3"><span class="dot"></span>Your limits</div><div class="stp" data-p="4"><span class="dot"></span>Winner</div><div class="stp" data-p="5"><span class="dot"></span>Rollout</div></div>
+    <div class="caps"><div class="cap" data-p="1">What you run now, priced by the result it earned.</div><div class="cap" data-p="2">It tries other setups on your own traffic — model, prompt, parameters.</div><div class="cap" data-p="3">Out goes anything that answers worse than your floor, or slower than your users will wait.</div><div class="cap" data-p="4">The cheapest one still standing takes over — $1.62 a ticket once all your traffic is on it.</div><div class="cap" data-p="5">Your traffic moves to it in stages — then it starts looking again.</div></div>
+    <svg viewBox="0 0 880 400" style="width:100%;display:block;overflow:visible;">
+      <line class="ax" x1="46" y1="344" x2="812" y2="344" stroke="#16161a"
+        stroke-opacity="0.26" stroke-dasharray="1 4"/>
+      <line class="ax" x1="46" y1="24" x2="46" y2="344" stroke="#16161a"
+        stroke-opacity="0.26" stroke-dasharray="1 4"/>
+      <text class="ax axl" x="812" y="374" text-anchor="end">COST PER OUTCOME  →</text>
+      <text class="ax axl" x="46" y="15">↑  ANSWER QUALITY</text>
+
+      <g class="floor">
+        <line x1="46" y1="246" x2="812" y2="246" stroke="#b3502c" stroke-opacity="0.5"
+          stroke-dasharray="6 5"/>
+        <text x="812" y="237" text-anchor="end" class="gl"
+          fill="#b3502c">YOUR QUALITY FLOOR</text>
+      </g>
+
+      <circle class="cand qfail" cx="83" cy="308" r="5.5" style="transition-delay:0ms"/><circle class="cand qfail" cx="118" cy="328" r="5.5" style="transition-delay:46ms"/><circle class="cand qfail" cx="139" cy="280" r="5.5" style="transition-delay:92ms"/><circle class="cand qfail" cx="168" cy="310" r="5.5" style="transition-delay:138ms"/><circle class="cand qfail" cx="193" cy="297" r="5.5" style="transition-delay:184ms"/><circle class="cand lfail" cx="230" cy="239" r="5.5" style="transition-delay:230ms"/><circle class="cand qfail" cx="254" cy="249" r="5.5" style="transition-delay:276ms"/><circle class="cand qfail" cx="278" cy="275" r="5.5" style="transition-delay:322ms"/><circle class="cand lfail" cx="298" cy="200" r="5.5" style="transition-delay:368ms"/><circle class="cand ok isw" cx="342" cy="208" r="5.5" style="transition-delay:414ms"/><circle class="cand ok" cx="353" cy="198" r="5.5" style="transition-delay:460ms"/><circle class="cand ok" cx="383" cy="229" r="5.5" style="transition-delay:506ms"/><circle class="cand ok" cx="407" cy="169" r="5.5" style="transition-delay:552ms"/><circle class="cand ok" cx="441" cy="179" r="5.5" style="transition-delay:598ms"/><circle class="cand ok" cx="475" cy="187" r="5.5" style="transition-delay:644ms"/><circle class="cand ok" cx="490" cy="138" r="5.5" style="transition-delay:690ms"/><circle class="cand ok" cx="526" cy="180" r="5.5" style="transition-delay:736ms"/><circle class="cand ok" cx="536" cy="159" r="5.5" style="transition-delay:782ms"/><circle class="cand ok" cx="580" cy="140" r="5.5" style="transition-delay:828ms"/><circle class="cand ok" cx="593" cy="146" r="5.5" style="transition-delay:874ms"/><circle class="cand ok" cx="630" cy="96" r="5.5" style="transition-delay:920ms"/><circle class="cand ok" cx="655" cy="91" r="5.5" style="transition-delay:966ms"/><circle class="cand ok" cx="768" cy="125" r="5.5" style="transition-delay:1012ms"/>
+      <g class="strikes"><g class="strike"><line x1="224" y1="233" x2="236" y2="245" stroke="#b3502c" stroke-width="1.4"/><line x1="236" y1="233" x2="224" y2="245" stroke="#b3502c" stroke-width="1.4"/></g><g class="strike"><line x1="292" y1="194" x2="304" y2="206" stroke="#b3502c" stroke-width="1.4"/><line x1="304" y1="194" x2="292" y2="206" stroke="#b3502c" stroke-width="1.4"/></g>
+        <text x="264" y="226" text-anchor="middle" class="gl"
+          fill="#b3502c">TOO SLOW</text>
+      </g>
+
+      <g class="base">
+        <circle cx="712" cy="108" r="8" fill="#16161a"/>
+        <text x="712" y="89" text-anchor="middle" class="gl"
+          fill="#16161a">TODAY &#183; $2.10</text>
+      </g>
+
+      <g class="win">
+        <circle class="ring" cx="342" cy="208" r="9" fill="none"
+          stroke="#1f7a52" stroke-width="1.5"/>
+        <circle cx="342" cy="208" r="8" fill="#1f7a52"/>
+        <text x="342" y="189" text-anchor="middle" class="gl"
+          fill="#1f7a52">$1.62</text>
+      </g>
+
+      <g class="ramp">
+        <rect x="38" y="36" width="200" height="150" fill="#d7d7d0"
+          stroke="#16161a" stroke-opacity="0.12" rx="8"/>
+        <text x="54" y="54" class="gl" fill="#83848a">SHARE OF YOUR TRAFFIC</text>
+        <g class="rmp" style="transition-delay:0ms"><rect x="54" y="145" width="30" height="9" fill="#1f7a52" rx="1.5"/><text x="69" y="170" text-anchor="middle" font-size="9.5" font-family="Geist Mono,ui-monospace,monospace" letter-spacing="0.06em" fill="#83848a">1%</text></g><g class="rmp" style="transition-delay:260ms"><rect x="98" y="132" width="30" height="22" fill="#1f7a52" rx="1.5"/><text x="113" y="170" text-anchor="middle" font-size="9.5" font-family="Geist Mono,ui-monospace,monospace" letter-spacing="0.06em" fill="#83848a">5%</text></g><g class="rmp" style="transition-delay:520ms"><rect x="142" y="106" width="30" height="48" fill="#1f7a52" rx="1.5"/><text x="157" y="170" text-anchor="middle" font-size="9.5" font-family="Geist Mono,ui-monospace,monospace" letter-spacing="0.06em" fill="#83848a">25%</text></g><g class="rmp" style="transition-delay:780ms"><rect x="186" y="66" width="30" height="88" fill="#1f7a52" rx="1.5"/><text x="201" y="170" text-anchor="middle" font-size="9.5" font-family="Geist Mono,ui-monospace,monospace" letter-spacing="0.06em" fill="#83848a">100%</text></g>
+      </g>
+    </svg>
+  </div>
+        </div>
+      </div>
+    </section>
+    
+    <section class="sec" style="border-top:1px solid rgba(22,22,26,0.16);padding:64px 60px 70px;">
+      <div style="display:grid;grid-template-columns:150px minmax(0,1fr);gap:44px;">
+        <div class="k">The problem</div>
+        <div>
+          <h2 class="fig" style="margin:0;font-size:38px;line-height:1.12;max-width:24ch;">
+            You know the bill. You do not know what it bought.</h2>
+
+          <div class="probCaps">
+            <div class="pcap" data-p="1">Last month your model calls came to
+              <span class="m" style="font-size:19px;">$82,400</span>. On your bill that is one line.</div>
+            <div class="pcap" data-p="2">It was
+              <span class="m" style="font-size:19px;">2,412</span> separate calls, each one either
+              worth making or not.</div>
+            <div class="pcap" data-p="3">Some booked a meeting.
+              <span style="color:#b3502c;">Some produced nothing at all.</span></div>
+            <div class="pcap" data-p="4">Nothing you have today tells you which was which &mdash;
+              or that a cheaper model would have booked just as many.</div>
+          </div>
+
+          <div class="probGrid" id="prob" data-p="0"><i class="nil" style="transition-delay:154ms"></i><i class="earn" style="transition-delay:49ms"></i><i class="nil" style="transition-delay:548ms"></i><i class="nil" style="transition-delay:596ms"></i><i class="nil" style="transition-delay:519ms"></i><i class="nil" style="transition-delay:88ms"></i><i class="earn" style="transition-delay:71ms"></i><i class="nil" style="transition-delay:564ms"></i><i class="earn" style="transition-delay:579ms"></i><i class="nil" style="transition-delay:228ms"></i><i class="earn" style="transition-delay:596ms"></i><i class="earn" style="transition-delay:590ms"></i><i class="earn" style="transition-delay:50ms"></i><i class="earn" style="transition-delay:47ms"></i><i class="earn" style="transition-delay:136ms"></i><i class="nil" style="transition-delay:147ms"></i><i class="earn" style="transition-delay:584ms"></i><i class="nil" style="transition-delay:185ms"></i><i class="nil" style="transition-delay:584ms"></i><i class="earn" style="transition-delay:381ms"></i><i class="nil" style="transition-delay:64ms"></i><i class="earn" style="transition-delay:210ms"></i><i class="earn" style="transition-delay:544ms"></i><i class="earn" style="transition-delay:321ms"></i><i class="earn" style="transition-delay:464ms"></i><i class="nil" style="transition-delay:254ms"></i><i class="earn" style="transition-delay:249ms"></i><i class="nil" style="transition-delay:307ms"></i><i class="earn" style="transition-delay:351ms"></i><i class="earn" style="transition-delay:294ms"></i><i class="earn" style="transition-delay:74ms"></i><i class="nil" style="transition-delay:428ms"></i><i class="nil" style="transition-delay:350ms"></i><i class="nil" style="transition-delay:500ms"></i><i class="earn" style="transition-delay:79ms"></i><i class="earn" style="transition-delay:586ms"></i><i class="earn" style="transition-delay:321ms"></i><i class="nil" style="transition-delay:358ms"></i><i class="earn" style="transition-delay:593ms"></i><i class="earn" style="transition-delay:70ms"></i><i class="earn" style="transition-delay:276ms"></i><i class="earn" style="transition-delay:66ms"></i><i class="nil" style="transition-delay:317ms"></i><i class="earn" style="transition-delay:456ms"></i><i class="nil" style="transition-delay:395ms"></i><i class="earn" style="transition-delay:355ms"></i><i class="nil" style="transition-delay:472ms"></i><i class="nil" style="transition-delay:119ms"></i><i class="earn" style="transition-delay:223ms"></i><i class="earn" style="transition-delay:132ms"></i><i class="earn" style="transition-delay:407ms"></i><i class="earn" style="transition-delay:508ms"></i><i class="nil" style="transition-delay:459ms"></i><i class="earn" style="transition-delay:284ms"></i><i class="earn" style="transition-delay:440ms"></i><i class="earn" style="transition-delay:285ms"></i><i class="earn" style="transition-delay:367ms"></i><i class="earn" style="transition-delay:389ms"></i><i class="earn" style="transition-delay:154ms"></i><i class="nil" style="transition-delay:154ms"></i><i class="nil" style="transition-delay:238ms"></i><i class="nil" style="transition-delay:603ms"></i><i class="nil" style="transition-delay:288ms"></i><i class="nil" style="transition-delay:429ms"></i><i class="earn" style="transition-delay:579ms"></i><i class="nil" style="transition-delay:128ms"></i><i class="earn" style="transition-delay:527ms"></i><i class="earn" style="transition-delay:55ms"></i><i class="earn" style="transition-delay:572ms"></i><i class="earn" style="transition-delay:408ms"></i><i class="earn" style="transition-delay:493ms"></i><i class="earn" style="transition-delay:63ms"></i><i class="nil" style="transition-delay:213ms"></i><i class="earn" style="transition-delay:112ms"></i><i class="nil" style="transition-delay:53ms"></i><i class="nil" style="transition-delay:580ms"></i><i class="nil" style="transition-delay:103ms"></i><i class="earn" style="transition-delay:26ms"></i><i class="nil" style="transition-delay:212ms"></i><i class="earn" style="transition-delay:152ms"></i><i class="earn" style="transition-delay:355ms"></i><i class="earn" style="transition-delay:485ms"></i><i class="nil" style="transition-delay:499ms"></i><i class="earn" style="transition-delay:477ms"></i><i class="earn" style="transition-delay:319ms"></i><i class="nil" style="transition-delay:104ms"></i><i class="earn" style="transition-delay:271ms"></i><i class="earn" style="transition-delay:165ms"></i><i class="earn" style="transition-delay:210ms"></i><i class="earn" style="transition-delay:540ms"></i><i class="nil" style="transition-delay:556ms"></i><i class="earn" style="transition-delay:540ms"></i><i class="nil" style="transition-delay:93ms"></i><i class="earn" style="transition-delay:267ms"></i><i class="earn" style="transition-delay:171ms"></i><i class="nil" style="transition-delay:228ms"></i><i class="earn" style="transition-delay:514ms"></i><i class="nil" style="transition-delay:228ms"></i><i class="earn" style="transition-delay:199ms"></i><i class="earn" style="transition-delay:410ms"></i><i class="earn" style="transition-delay:232ms"></i><i class="nil" style="transition-delay:504ms"></i><i class="nil" style="transition-delay:29ms"></i><i class="earn" style="transition-delay:286ms"></i><i class="earn" style="transition-delay:198ms"></i><i class="earn" style="transition-delay:352ms"></i><i class="earn" style="transition-delay:357ms"></i><i class="earn" style="transition-delay:373ms"></i><i class="nil" style="transition-delay:104ms"></i><i class="nil" style="transition-delay:201ms"></i><i class="nil" style="transition-delay:494ms"></i><i class="earn" style="transition-delay:1ms"></i><i class="earn" style="transition-delay:352ms"></i><i class="earn" style="transition-delay:86ms"></i><i class="earn" style="transition-delay:122ms"></i><i class="earn" style="transition-delay:204ms"></i><i class="earn" style="transition-delay:182ms"></i><i class="earn" style="transition-delay:340ms"></i><i class="nil" style="transition-delay:405ms"></i><i class="earn" style="transition-delay:86ms"></i><i class="earn" style="transition-delay:174ms"></i><i class="earn" style="transition-delay:28ms"></i><i class="nil" style="transition-delay:476ms"></i><i class="earn" style="transition-delay:149ms"></i><i class="earn" style="transition-delay:610ms"></i><i class="earn" style="transition-delay:358ms"></i><i class="nil" style="transition-delay:561ms"></i><i class="nil" style="transition-delay:14ms"></i><i class="earn" style="transition-delay:105ms"></i><i class="earn" style="transition-delay:142ms"></i><i class="earn" style="transition-delay:199ms"></i><i class="earn" style="transition-delay:216ms"></i><i class="nil" style="transition-delay:217ms"></i><i class="nil" style="transition-delay:246ms"></i><i class="earn" style="transition-delay:333ms"></i><i class="nil" style="transition-delay:429ms"></i><i class="earn" style="transition-delay:62ms"></i><i class="earn" style="transition-delay:362ms"></i><i class="earn" style="transition-delay:597ms"></i><i class="earn" style="transition-delay:529ms"></i><i class="earn" style="transition-delay:513ms"></i><i class="nil" style="transition-delay:155ms"></i><i class="earn" style="transition-delay:19ms"></i><i class="earn" style="transition-delay:187ms"></i><i class="earn" style="transition-delay:153ms"></i><i class="nil" style="transition-delay:484ms"></i><i class="earn" style="transition-delay:123ms"></i><i class="earn" style="transition-delay:333ms"></i><i class="earn" style="transition-delay:543ms"></i><i class="earn" style="transition-delay:108ms"></i><i class="earn" style="transition-delay:58ms"></i><i class="nil" style="transition-delay:283ms"></i><i class="nil" style="transition-delay:100ms"></i><i class="earn" style="transition-delay:575ms"></i><i class="nil" style="transition-delay:64ms"></i><i class="earn" style="transition-delay:517ms"></i><i class="earn" style="transition-delay:204ms"></i><i class="earn" style="transition-delay:463ms"></i><i class="earn" style="transition-delay:489ms"></i><i class="earn" style="transition-delay:253ms"></i><i class="earn" style="transition-delay:265ms"></i><i class="earn" style="transition-delay:207ms"></i><i class="earn" style="transition-delay:140ms"></i><i class="earn" style="transition-delay:401ms"></i><i class="earn" style="transition-delay:74ms"></i><i class="earn" style="transition-delay:438ms"></i><i class="nil" style="transition-delay:310ms"></i><i class="earn" style="transition-delay:158ms"></i><i class="earn" style="transition-delay:374ms"></i><i class="nil" style="transition-delay:140ms"></i><i class="earn" style="transition-delay:224ms"></i><i class="earn" style="transition-delay:96ms"></i><i class="earn" style="transition-delay:498ms"></i><i class="nil" style="transition-delay:229ms"></i><i class="nil" style="transition-delay:441ms"></i><i class="earn" style="transition-delay:413ms"></i><i class="nil" style="transition-delay:200ms"></i><i class="nil" style="transition-delay:94ms"></i><i class="earn" style="transition-delay:19ms"></i><i class="nil" style="transition-delay:469ms"></i><i class="earn" style="transition-delay:18ms"></i><i class="earn" style="transition-delay:529ms"></i><i class="earn" style="transition-delay:524ms"></i><i class="earn" style="transition-delay:115ms"></i><i class="earn" style="transition-delay:234ms"></i><i class="earn" style="transition-delay:107ms"></i><i class="nil" style="transition-delay:278ms"></i><i class="nil" style="transition-delay:185ms"></i><i class="nil" style="transition-delay:132ms"></i><i class="earn" style="transition-delay:264ms"></i><i class="earn" style="transition-delay:549ms"></i><i class="earn" style="transition-delay:584ms"></i><i class="earn" style="transition-delay:334ms"></i><i class="nil" style="transition-delay:58ms"></i><i class="earn" style="transition-delay:187ms"></i><i class="earn" style="transition-delay:74ms"></i><i class="nil" style="transition-delay:17ms"></i><i class="earn" style="transition-delay:266ms"></i><i class="nil" style="transition-delay:227ms"></i><i class="nil" style="transition-delay:124ms"></i><i class="earn" style="transition-delay:347ms"></i><i class="earn" style="transition-delay:427ms"></i><i class="earn" style="transition-delay:274ms"></i><i class="earn" style="transition-delay:44ms"></i><i class="earn" style="transition-delay:244ms"></i><i class="earn" style="transition-delay:165ms"></i><i class="nil" style="transition-delay:185ms"></i><i class="nil" style="transition-delay:319ms"></i><i class="earn" style="transition-delay:543ms"></i><i class="earn" style="transition-delay:296ms"></i><i class="earn" style="transition-delay:182ms"></i><i class="nil" style="transition-delay:18ms"></i><i class="earn" style="transition-delay:37ms"></i><i class="nil" style="transition-delay:517ms"></i><i class="earn" style="transition-delay:194ms"></i><i class="earn" style="transition-delay:251ms"></i><i class="earn" style="transition-delay:108ms"></i><i class="earn" style="transition-delay:442ms"></i><i class="earn" style="transition-delay:559ms"></i><i class="earn" style="transition-delay:402ms"></i><i class="earn" style="transition-delay:315ms"></i><i class="earn" style="transition-delay:235ms"></i><i class="nil" style="transition-delay:143ms"></i><i class="earn" style="transition-delay:355ms"></i><i class="earn" style="transition-delay:132ms"></i><i class="nil" style="transition-delay:261ms"></i><i class="earn" style="transition-delay:56ms"></i><i class="nil" style="transition-delay:390ms"></i><i class="earn" style="transition-delay:288ms"></i><i class="earn" style="transition-delay:300ms"></i><i class="nil" style="transition-delay:189ms"></i><i class="nil" style="transition-delay:456ms"></i><i class="nil" style="transition-delay:372ms"></i><i class="earn" style="transition-delay:560ms"></i><i class="nil" style="transition-delay:35ms"></i><i class="earn" style="transition-delay:316ms"></i><i class="nil" style="transition-delay:187ms"></i><i class="nil" style="transition-delay:390ms"></i><i class="nil" style="transition-delay:285ms"></i><i class="earn" style="transition-delay:205ms"></i><i class="nil" style="transition-delay:5ms"></i><i class="nil" style="transition-delay:91ms"></i><i class="nil" style="transition-delay:600ms"></i><i class="nil" style="transition-delay:23ms"></i><i class="nil" style="transition-delay:238ms"></i><i class="nil" style="transition-delay:541ms"></i><i class="earn" style="transition-delay:158ms"></i><i class="earn" style="transition-delay:610ms"></i><i class="earn" style="transition-delay:333ms"></i><i class="earn" style="transition-delay:506ms"></i><i class="nil" style="transition-delay:148ms"></i><i class="nil" style="transition-delay:525ms"></i><i class="earn" style="transition-delay:517ms"></i><i class="nil" style="transition-delay:536ms"></i><i class="earn" style="transition-delay:582ms"></i><i class="earn" style="transition-delay:16ms"></i><i class="earn" style="transition-delay:598ms"></i><i class="earn" style="transition-delay:235ms"></i><i class="nil" style="transition-delay:42ms"></i><i class="nil" style="transition-delay:369ms"></i><i class="earn" style="transition-delay:385ms"></i><i class="earn" style="transition-delay:571ms"></i><i class="nil" style="transition-delay:19ms"></i><i class="earn" style="transition-delay:250ms"></i><i class="earn" style="transition-delay:3ms"></i><i class="earn" style="transition-delay:71ms"></i><i class="earn" style="transition-delay:515ms"></i><i class="earn" style="transition-delay:94ms"></i><i class="earn" style="transition-delay:67ms"></i><i class="earn" style="transition-delay:485ms"></i><i class="nil" style="transition-delay:76ms"></i><i class="earn" style="transition-delay:240ms"></i><i class="earn" style="transition-delay:210ms"></i><i class="nil" style="transition-delay:471ms"></i><i class="earn" style="transition-delay:391ms"></i><i class="nil" style="transition-delay:294ms"></i><i class="earn" style="transition-delay:203ms"></i><i class="nil" style="transition-delay:150ms"></i><i class="nil" style="transition-delay:311ms"></i><i class="earn" style="transition-delay:136ms"></i><i class="nil" style="transition-delay:62ms"></i><i class="earn" style="transition-delay:101ms"></i><i class="earn" style="transition-delay:501ms"></i><i class="nil" style="transition-delay:528ms"></i><i class="nil" style="transition-delay:477ms"></i><i class="earn" style="transition-delay:121ms"></i><i class="earn" style="transition-delay:562ms"></i><i class="nil" style="transition-delay:87ms"></i><i class="earn" style="transition-delay:17ms"></i><i class="nil" style="transition-delay:78ms"></i><i class="earn" style="transition-delay:460ms"></i><i class="earn" style="transition-delay:396ms"></i><i class="nil" style="transition-delay:215ms"></i><i class="nil" style="transition-delay:92ms"></i><i class="nil" style="transition-delay:536ms"></i><i class="nil" style="transition-delay:368ms"></i><i class="nil" style="transition-delay:520ms"></i><i class="nil" style="transition-delay:115ms"></i><i class="earn" style="transition-delay:236ms"></i><i class="earn" style="transition-delay:497ms"></i><i class="earn" style="transition-delay:162ms"></i><i class="nil" style="transition-delay:503ms"></i><i class="earn" style="transition-delay:415ms"></i><i class="nil" style="transition-delay:144ms"></i><i class="earn" style="transition-delay:385ms"></i><i class="nil" style="transition-delay:339ms"></i><i class="nil" style="transition-delay:346ms"></i><i class="earn" style="transition-delay:122ms"></i><i class="earn" style="transition-delay:200ms"></i><i class="earn" style="transition-delay:296ms"></i><i class="nil" style="transition-delay:66ms"></i><i class="earn" style="transition-delay:603ms"></i><i class="nil" style="transition-delay:438ms"></i><i class="earn" style="transition-delay:49ms"></i><i class="nil" style="transition-delay:52ms"></i><i class="earn" style="transition-delay:292ms"></i><i class="earn" style="transition-delay:152ms"></i><i class="nil" style="transition-delay:272ms"></i><i class="earn" style="transition-delay:323ms"></i><i class="nil" style="transition-delay:382ms"></i><i class="earn" style="transition-delay:438ms"></i><i class="earn" style="transition-delay:409ms"></i><i class="earn" style="transition-delay:567ms"></i><i class="earn" style="transition-delay:82ms"></i><i class="nil" style="transition-delay:420ms"></i><i class="earn" style="transition-delay:141ms"></i><i class="earn" style="transition-delay:293ms"></i><i class="earn" style="transition-delay:563ms"></i><i class="nil" style="transition-delay:483ms"></i><i class="earn" style="transition-delay:288ms"></i><i class="nil" style="transition-delay:266ms"></i><i class="earn" style="transition-delay:244ms"></i><i class="nil" style="transition-delay:570ms"></i><i class="earn" style="transition-delay:122ms"></i><i class="nil" style="transition-delay:165ms"></i><i class="nil" style="transition-delay:512ms"></i><i class="earn" style="transition-delay:509ms"></i><i class="earn" style="transition-delay:463ms"></i><i class="earn" style="transition-delay:460ms"></i><i class="earn" style="transition-delay:560ms"></i><i class="nil" style="transition-delay:92ms"></i><i class="nil" style="transition-delay:569ms"></i><i class="nil" style="transition-delay:244ms"></i><i class="nil" style="transition-delay:583ms"></i><i class="nil" style="transition-delay:20ms"></i><i class="earn" style="transition-delay:422ms"></i><i class="earn" style="transition-delay:536ms"></i><i class="nil" style="transition-delay:276ms"></i><i class="nil" style="transition-delay:63ms"></i><i class="earn" style="transition-delay:588ms"></i><i class="earn" style="transition-delay:128ms"></i><i class="earn" style="transition-delay:541ms"></i><i class="earn" style="transition-delay:221ms"></i><i class="nil" style="transition-delay:254ms"></i><i class="earn" style="transition-delay:456ms"></i><i class="earn" style="transition-delay:319ms"></i><i class="earn" style="transition-delay:22ms"></i><i class="nil" style="transition-delay:435ms"></i><i class="earn" style="transition-delay:484ms"></i><i class="earn" style="transition-delay:501ms"></i><i class="nil" style="transition-delay:400ms"></i><i class="earn" style="transition-delay:540ms"></i><i class="earn" style="transition-delay:459ms"></i><i class="nil" style="transition-delay:111ms"></i><i class="nil" style="transition-delay:155ms"></i><i class="earn" style="transition-delay:111ms"></i><i class="earn" style="transition-delay:468ms"></i><i class="nil" style="transition-delay:40ms"></i><i class="nil" style="transition-delay:128ms"></i><i class="nil" style="transition-delay:38ms"></i><i class="earn" style="transition-delay:311ms"></i><i class="earn" style="transition-delay:257ms"></i><i class="earn" style="transition-delay:447ms"></i><i class="earn" style="transition-delay:114ms"></i><i class="nil" style="transition-delay:307ms"></i><i class="earn" style="transition-delay:596ms"></i><i class="nil" style="transition-delay:267ms"></i><i class="nil" style="transition-delay:615ms"></i><i class="nil" style="transition-delay:550ms"></i><i class="nil" style="transition-delay:471ms"></i><i class="nil" style="transition-delay:323ms"></i><i class="earn" style="transition-delay:248ms"></i><i class="earn" style="transition-delay:240ms"></i><i class="earn" style="transition-delay:29ms"></i><i class="earn" style="transition-delay:314ms"></i><i class="nil" style="transition-delay:198ms"></i><i class="earn" style="transition-delay:430ms"></i><i class="nil" style="transition-delay:233ms"></i><i class="earn" style="transition-delay:379ms"></i><i class="nil" style="transition-delay:34ms"></i><i class="earn" style="transition-delay:430ms"></i><i class="nil" style="transition-delay:405ms"></i><i class="nil" style="transition-delay:299ms"></i><i class="earn" style="transition-delay:516ms"></i><i class="nil" style="transition-delay:507ms"></i><i class="earn" style="transition-delay:319ms"></i><i class="earn" style="transition-delay:198ms"></i><i class="nil" style="transition-delay:226ms"></i><i class="nil" style="transition-delay:302ms"></i><i class="nil" style="transition-delay:507ms"></i></div>
+
+          <div style="display:flex;justify-content:space-between;margin-top:12px;">
+            <span class="k">Each square is six calls</span>
+            <span class="k probLeg">62% earned an outcome &middot; 38% bought nothing</span>
+          </div>
+
+          <div style="display:flex;gap:44px;margin-top:34px;flex-wrap:wrap;">
+            <div><div class="k">Works with</div>
+              <div class="m" style="font-size:13px;line-height:1.9;margin-top:6px;">
+                openai &middot; anthropic &middot; gemini<br>deepseek &middot; openrouter</div></div>
+            <div><div class="k">Sits under</div>
+              <div class="m" style="font-size:13px;line-height:1.9;margin-top:6px;">
+                vercel ai sdk &middot; langchain<br>opentelemetry &middot; raw http</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+
+    <section class="sec" style="border-top:1px solid rgba(22,22,26,0.16);padding:64px 60px;">
+      <div style="display:grid;grid-template-columns:150px minmax(0,1fr);gap:44px;">
+        <div class="k">How it works</div>
+        <div>
+          <h2 class="fig" style="margin:0;font-size:38px;line-height:1.12;max-width:26ch;">
+            The same five steps, over and over, for as long as you leave it on.</h2>
+          <p style="font-family:'Instrument Serif',Georgia,serif;font-size:19px;line-height:1.5;
+            color:#55565c;margin:16px 0 0;max-width:60ch;">
+            You do not drive any of it. This is the screen it all lands on.</p>
+          <div class="phases"><div class="ph" style="animation-delay:160ms"><span class="k" style="color:#83848a;">01</span><h4 class="fig" style="margin:7px 0 6px;font-size:21px;line-height:1.2;">Today</h4><p style="font-size:13.5px;line-height:1.6;color:#55565c;margin:0;">We price what you already run by the result it earned, not by tokens.</p></div><div class="ph" style="animation-delay:350ms"><span class="k" style="color:#83848a;">02</span><h4 class="fig" style="margin:7px 0 6px;font-size:21px;line-height:1.2;">Search</h4><p style="font-size:13.5px;line-height:1.6;color:#55565c;margin:0;">Other setups are tried on your own traffic — model, prompt, parameters.</p></div><div class="ph" style="animation-delay:540ms"><span class="k" style="color:#83848a;">03</span><h4 class="fig" style="margin:7px 0 6px;font-size:21px;line-height:1.2;">Your limits</h4><p style="font-size:13.5px;line-height:1.6;color:#55565c;margin:0;">Out goes anything that answers worse than your floor, or slower than your users will wait.</p></div><div class="ph" style="animation-delay:730ms"><span class="k" style="color:#83848a;">04</span><h4 class="fig" style="margin:7px 0 6px;font-size:21px;line-height:1.2;">Winner</h4><p style="font-size:13.5px;line-height:1.6;color:#55565c;margin:0;">The cheapest one still standing takes over.</p></div><div class="ph" style="animation-delay:920ms"><span class="k" style="color:#83848a;">05</span><h4 class="fig" style="margin:7px 0 6px;font-size:21px;line-height:1.2;">Rollout</h4><p style="font-size:13.5px;line-height:1.6;color:#55565c;margin:0;">Your traffic moves to it in stages, and the search starts again.</p></div></div>
+          <div style="margin-top:40px;"><div class="frame" style="background:#faf8f3;border-radius:18px;overflow:hidden;
+    box-shadow:0 2px 4px rgba(22,22,26,0.06),0 40px 80px -30px rgba(22,22,26,0.44);">
+    <div style="display:flex;align-items:center;gap:7px;padding:11px 16px;border-bottom:1px solid #e6e2d8;">
+      <span style="width:8px;height:8px;border-radius:50%;background:#e6e2d8;"></span>
+      <span style="width:8px;height:8px;border-radius:50%;background:#e6e2d8;"></span>
+      <span class="m" style="font-size:10px;color:#83848a;margin-left:8px;">valuemaxx · support reply</span>
+    </div>
+    <div style="padding:24px 26px 26px;">
+      <div class="k" style="font-size:9.5px;">Spend, last 30 days</div>
+      <div style="display:flex;align-items:baseline;gap:20px;margin-top:4px;">
+        <span class="settled fig" style="font-size:60px;line-height:0.96;font-variant-numeric:tabular-nums;">$3,910</span>
+        <div class="delta" style="display:flex;flex-direction:column;gap:1px;padding-bottom:9px;">
+          <span class="m" style="font-size:13px;">2,412 tickets</span>
+          <span class="k" style="font-size:9px;letter-spacing:0.05em;">resolved</span></div>
+        <div style="margin-left:auto;text-align:right;padding-bottom:10px;padding-right:2px;">
+          <div class="k" style="font-size:9px;white-space:nowrap;">Rollout</div>
+          <div style="display:flex;align-items:flex-end;gap:5px;height:34px;margin-top:5px;">
+            <div class="rb" style="height:4px;animation-delay:4600ms"></div><div class="rb" style="height:9px;animation-delay:5360ms"></div><div class="rb" style="height:19px;animation-delay:6120ms"></div><div class="rb" style="height:32px;animation-delay:6880ms"></div></div></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;padding:18px 0 7px;
+        border-top:1px solid #e6e2d8;margin-top:18px;">
+        <span class="k" style="font-size:9.5px;">What it tried, on your own traffic</span>
+        <span class="k" style="font-size:9.5px;">floor −3.0% · budget 1.05×</span></div>
+      <div class="r" style="animation-delay:1400ms"><span class="m" style="font-size:11.5px;">claude-sonnet-5</span><span class="m" style="font-size:9.5px;color:#83848a">effort=high · max 2048</span><span class="m price beat" style="font-size:11.5px;">$2.10</span><span class="m verd" style="animation-delay:1400ms">incumbent</span></div><div class="r" style="animation-delay:2850ms"><span class="m" style="font-size:11.5px;">claude-sonnet-5</span><span class="m" style="font-size:9.5px;color:#83848a">effort=med · max 2048</span><span class="m price beat" style="font-size:11.5px;">$1.94</span><span class="m verd" style="animation-delay:2850ms">beaten</span></div><div class="r" style="animation-delay:4300ms"><span class="m" style="font-size:11.5px;">gpt-5.5-mini</span><span class="m" style="font-size:9.5px;color:#83848a">effort=med · max 1024</span><span class="m price beat" style="font-size:11.5px;">$1.71</span><span class="m verd" style="animation-delay:4300ms">beaten</span></div><div class="r" style="animation-delay:5750ms"><span class="m" style="font-size:11.5px;">claude-haiku-4-5</span><span class="m" style="font-size:9.5px;color:#83848a">effort=low · max 1024</span><span class="m price won" style="font-size:11.5px;">$1.62</span><span class="m verd won" style="animation-delay:5750ms">live · 100%</span></div>
+      <div style="display:flex;justify-content:space-between;margin-top:16px;margin-bottom:7px;">
+        <span class="k" style="font-size:9.5px;">Cost per ticket, by day</span>
+        <span class="k" style="font-size:9.5px;">rollout began 2 days ago</span></div>
+      <div style="display:flex;align-items:flex-end;gap:3px;height:46px;"><div class="bar" style="height:40%;animation-delay:1000ms"></div><div class="bar" style="height:54%;animation-delay:1054ms"></div><div class="bar" style="height:46%;animation-delay:1108ms"></div><div class="bar" style="height:62%;animation-delay:1162ms"></div><div class="bar" style="height:50%;animation-delay:1216ms"></div><div class="bar" style="height:58%;animation-delay:1270ms"></div><div class="bar" style="height:43%;animation-delay:1324ms"></div><div class="bar" style="height:67%;animation-delay:1378ms"></div><div class="bar" style="height:59%;animation-delay:1432ms"></div><div class="bar" style="height:47%;animation-delay:1486ms"></div><div class="bar" style="height:72%;animation-delay:1540ms"></div><div class="bar" style="height:64%;animation-delay:1594ms"></div><div class="bar" style="height:53%;animation-delay:1648ms"></div><div class="bar" style="height:69%;animation-delay:1702ms"></div><div class="bar" style="height:58%;animation-delay:1756ms"></div><div class="bar" style="height:75%;animation-delay:1810ms"></div><div class="bar" style="height:51%;animation-delay:1864ms"></div><div class="bar" style="height:65%;animation-delay:1918ms"></div><div class="bar late" style="height:57%;animation-delay:1972ms,5200ms"></div><div class="bar late" style="height:71%;animation-delay:2026ms,5310ms"></div><div class="bar late" style="height:49%;animation-delay:2080ms,5420ms"></div><div class="bar late" style="height:61%;animation-delay:2134ms,5530ms"></div><div class="bar late" style="height:68%;animation-delay:2188ms,5640ms"></div><div class="bar late" style="height:56%;animation-delay:2242ms,5750ms"></div><div class="bar late" style="height:63%;animation-delay:2296ms,5860ms"></div></div>
+    </div>
+  </div></div>
+          <div style="display:flex;align-items:baseline;gap:14px;margin-top:20px;flex-wrap:wrap;">
+            <span class="k" style="white-space:nowrap;">If you want it to stop</span>
+            <span style="font-size:15px;color:#55565c;">One click puts every call back on your
+              baseline, within seconds &mdash; and it does that by itself the moment anything
+              slips.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+
+    <section class="sec" style="background:#15161a;color:#e9e6df;padding:64px 60px;">
+      <div style="display:grid;grid-template-columns:150px minmax(0,1fr);gap:44px;">
+        <div class="k" style="color:#1f7a52;">Turning it on</div>
+        <div>
+          <h2 class="fig" style="margin:0;font-size:38px;line-height:1.12;">Two calls. That is the whole integration.</h2>
+
+          <div class="flow">
+            <svg viewBox="0 0 900 236" style="width:100%;display:block;overflow:visible;">
+              <defs>
+                <path id="fwd" d="M 148 78 L 400 78"/>
+                <path id="fwd2" d="M 500 78 L 752 78"/>
+                <path id="ret" d="M 752 106 L 148 106"/>
+                <path id="late" d="M 265 186 C 265 150 350 118 424 112"/>
+                <path id="late2" d="M 635 186 C 635 150 550 118 476 112"/>
+              </defs>
+
+              <g class="node">
+                <rect x="18" y="52" width="130" height="52" rx="9" fill="none"
+                  stroke="rgba(255,255,255,0.30)"/>
+                <text x="83" y="83" text-anchor="middle" class="nl">YOUR APP</text>
+              </g>
+              <g class="node vmx">
+                <rect x="400" y="46" width="100" height="64" rx="9" fill="#1f7a52"
+                  fill-opacity="0.16" stroke="#1f7a52"/>
+                <text x="450" y="83" text-anchor="middle" class="nl"
+                  fill="#7fe0b0">valuemaxx</text>
+              </g>
+              <g class="node">
+                <rect x="752" y="52" width="130" height="52" rx="9" fill="none"
+                  stroke="rgba(255,255,255,0.30)"/>
+                <text x="817" y="83" text-anchor="middle" class="nl">YOUR PROVIDER</text>
+              </g>
+
+              <line x1="148" y1="78" x2="400" y2="78" stroke="rgba(255,255,255,0.16)"/>
+              <line x1="500" y1="78" x2="752" y2="78" stroke="rgba(255,255,255,0.16)"/>
+              <line x1="148" y1="106" x2="752" y2="106" stroke="rgba(255,255,255,0.10)"
+                stroke-dasharray="3 4"/>
+              <path d="M 265 186 C 265 150 350 118 424 112" fill="none"
+                stroke="rgba(255,255,255,0.14)" stroke-dasharray="4 5"/>
+              <path d="M 635 186 C 635 150 550 118 476 112" fill="none"
+                stroke="rgba(255,255,255,0.14)" stroke-dasharray="4 5"/>
+
+              <g class="node">
+                <rect x="150" y="188" width="230" height="42" rx="9" fill="none"
+                  stroke="rgba(255,255,255,0.24)" stroke-dasharray="4 4"/>
+                <text x="265" y="207" text-anchor="middle" class="fl"
+                  fill="rgba(233,230,223,0.78)">FROM YOUR OWN CODE</text>
+                <text x="265" y="221" text-anchor="middle" class="fl">one line where it happens</text>
+              </g>
+              <g class="node">
+                <rect x="520" y="188" width="230" height="42" rx="9" fill="none"
+                  stroke="rgba(255,255,255,0.24)" stroke-dasharray="4 4"/>
+                <text x="635" y="207" text-anchor="middle" class="fl"
+                  fill="rgba(233,230,223,0.78)">FROM AN APP YOU ALREADY USE</text>
+                <text x="635" y="221" text-anchor="middle" class="fl">connect it once, we listen</text>
+              </g>
+
+              <circle class="pk a" r="4.5" fill="#7fe0b0"/>
+              <circle class="pk b" r="4.5" fill="#7fe0b0"/>
+              <circle class="pk c" r="4.5" fill="#e9e6df"/>
+              <circle class="pk d" r="5" fill="#7fe0b0"/>
+              <circle class="pk e" r="5" fill="#7fe0b0"/>
+
+              <text x="274" y="42" text-anchor="middle" class="fl">the call, one line changed</text>
+              <text x="817" y="130" text-anchor="middle" class="fl">on your own key, untouched</text>
+              <text x="450" y="160" text-anchor="middle" class="fl fl-late">either one &mdash; minutes, or days, later</text>
+            </svg>
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:34px;">
+            <div>
+              <div class="k" style="color:#8f9299;margin-bottom:9px;">01 &middot; point your calls at us</div>
+              <pre class="m code" style="margin:0;padding:16px 18px;background:rgba(255,255,255,0.05);
+                border:1px solid rgba(255,255,255,0.10);border-radius:10px;font-size:11.5px;
+                line-height:1.75;overflow:auto;color:#e9e6df;">client = OpenAI(
+  base_url=<span class="swap">"https://gw.valuemaxx.com/openai/v1"</span>,
+  default_headers={"x-vmx-run-id": order_id},
+)</pre></div>
+            <div>
+              <div class="k" style="color:#8f9299;margin-bottom:9px;">02 &middot; tell us when it worked</div>
+              <pre class="m code" style="margin:0;padding:16px 18px;background:rgba(255,255,255,0.05);
+                border:1px solid rgba(255,255,255,0.10);border-radius:10px;font-size:11.5px;
+                line-height:1.75;overflow:auto;color:#e9e6df;">POST /v1/outcome
+{ "name": "order_fulfilled",
+  "run_id": order_id, "value": 129.00 }</pre></div>
+          </div>
+
+          <div style="margin-top:34px;padding-top:24px;border-top:1px solid rgba(255,255,255,0.14);">
+            <div style="margin-bottom:20px;">
+              <span class="k" style="color:#1f7a52;">Connected in one click</span>
+              <p style="font-family:'Instrument Serif',Georgia,serif;font-size:21px;line-height:1.4;
+                color:#e9e6df;margin:9px 0 0;max-width:60ch;">
+                Pick the event that means it worked. Or point any webhook you already send
+                at us.</p>
+            </div>
+            <div class="conns"><div class="conn"><svg viewBox="0 0 24 24" width="21" height="21" fill="#635BFF" aria-hidden="true"><path d="M13.976 9.15c-2.172-.806-3.356-1.426-3.356-2.409 0-.831.683-1.305 1.901-1.305 2.227 0 4.515.858 6.09 1.631l.89-5.494C18.252.975 15.697 0 12.165 0 9.667 0 7.589.654 6.104 1.872 4.56 3.147 3.757 4.992 3.757 7.218c0 4.039 2.467 5.76 6.476 7.219 2.585.92 3.445 1.574 3.445 2.583 0 .98-.84 1.545-2.354 1.545-1.875 0-4.965-.921-6.99-2.109l-.9 5.555C5.175 22.99 8.385 24 11.714 24c2.641 0 4.843-.624 6.328-1.813 1.664-1.305 2.525-3.236 2.525-5.732 0-4.128-2.524-5.851-6.594-7.305h.003z"/></svg><span class="conn-name">stripe</span></div><div class="conn"><svg viewBox="0 0 24 24" width="21" height="21" fill="#FF7A59" aria-hidden="true"><path d="M18.164 7.93V5.084a2.198 2.198 0 001.267-1.978v-.067A2.2 2.2 0 0017.238.845h-.067a2.2 2.2 0 00-2.193 2.193v.067a2.196 2.196 0 001.252 1.973l.013.006v2.852a6.22 6.22 0 00-2.969 1.31l.012-.01-7.828-6.095A2.497 2.497 0 104.3 4.656l-.012.006 7.697 5.991a6.176 6.176 0 00-1.038 3.446c0 1.343.425 2.588 1.147 3.607l-.013-.02-2.342 2.343a1.968 1.968 0 00-.58-.095h-.002a2.033 2.033 0 102.033 2.033 1.978 1.978 0 00-.1-.595l.005.014 2.317-2.317a6.247 6.247 0 104.782-11.134l-.036-.005zm-.964 9.378a3.206 3.206 0 113.215-3.207v.002a3.206 3.206 0 01-3.207 3.207z"/></svg><span class="conn-name">hubspot</span></div><div class="conn"><svg viewBox="0 0 24 24" width="21" height="21" fill="#78A300" aria-hidden="true"><path d="M12.914 2.904V16.29L24 2.905H12.914zM0 2.906C0 5.966 2.483 8.45 5.543 8.45s5.542-2.484 5.543-5.544H0zm11.086 4.807L0 21.096h11.086V7.713zm7.37 7.84c-3.063 0-5.542 2.48-5.542 5.543H24c0-3.06-2.48-5.543-5.543-5.543z"/></svg><span class="conn-name">zendesk</span></div><div class="conn"><svg viewBox="0 0 24 24" width="21" height="21" fill="#00A1E0" aria-hidden="true"><path d="M10.006 5.415a4.195 4.195 0 013.045-1.306c1.56 0 2.954.9 3.69 2.205.63-.3 1.35-.45 2.1-.45 2.85 0 5.159 2.34 5.159 5.22s-2.31 5.22-5.176 5.22c-.345 0-.69-.044-1.02-.104a3.75 3.75 0 01-3.3 1.95c-.6 0-1.155-.15-1.65-.375A4.314 4.314 0 018.88 20.4a4.302 4.302 0 01-4.05-2.82c-.27.062-.54.076-.825.076-2.204 0-4.005-1.8-4.005-4.05 0-1.5.811-2.805 2.01-3.51-.255-.57-.39-1.2-.39-1.846 0-2.58 2.1-4.65 4.65-4.65 1.53 0 2.85.705 3.72 1.8"/></svg><span class="conn-name">salesforce</span></div><div class="conn"><svg viewBox="0 0 24 24" width="21" height="21" fill="#5E6AD2" aria-hidden="true"><path d="M2.886 4.18A11.982 11.982 0 0 1 11.99 0C18.624 0 24 5.376 24 12.009c0 3.64-1.62 6.903-4.18 9.105L2.887 4.18ZM1.817 5.626l16.556 16.556c-.524.33-1.075.62-1.65.866L.951 7.277c.247-.575.537-1.126.866-1.65ZM.322 9.163l14.515 14.515c-.71.172-1.443.282-2.195.322L0 11.358a12 12 0 0 1 .322-2.195Zm-.17 4.862 9.823 9.824a12.02 12.02 0 0 1-9.824-9.824Z"/></svg><span class="conn-name">linear</span></div><div class="conn"><svg viewBox="0 0 24 24" width="21" height="21" fill="#7AB55C" aria-hidden="true"><path d="M15.337 23.979l7.216-1.561s-2.604-17.613-2.625-17.73c-.018-.116-.114-.192-.211-.192s-1.929-.136-1.929-.136-1.275-1.274-1.439-1.411c-.045-.037-.075-.057-.121-.074l-.914 21.104h.023zM11.71 11.305s-.81-.424-1.774-.424c-1.447 0-1.504.906-1.504 1.141 0 1.232 3.24 1.715 3.24 4.629 0 2.295-1.44 3.76-3.406 3.76-2.354 0-3.54-1.465-3.54-1.465l.646-2.086s1.245 1.066 2.28 1.066c.675 0 .975-.545.975-.932 0-1.619-2.654-1.694-2.654-4.359-.034-2.237 1.571-4.416 4.827-4.416 1.257 0 1.875.361 1.875.361l-.945 2.715-.02.01zM11.17.83c.136 0 .271.038.405.135-.984.465-2.064 1.639-2.508 3.992-.656.213-1.293.405-1.889.578C7.697 3.75 8.951.84 11.17.84V.83zm1.235 2.949v.135c-.754.232-1.583.484-2.394.736.466-1.777 1.333-2.645 2.085-2.971.193.501.309 1.176.309 2.1zm.539-2.234c.694.074 1.141.867 1.429 1.755-.349.114-.735.231-1.158.366v-.252c0-.752-.096-1.371-.271-1.871v.002zm2.992 1.289c-.02 0-.06.021-.078.021s-.289.075-.714.21c-.423-1.233-1.176-2.37-2.508-2.37h-.115C12.135.209 11.669 0 11.265 0 8.159 0 6.675 3.877 6.21 5.846c-1.194.365-2.063.636-2.16.674-.675.213-.694.232-.772.87-.075.462-1.83 14.063-1.83 14.063L15.009 24l.927-21.166z"/></svg><span class="conn-name">shopify</span></div><div class="conn"><svg viewBox="0 0 24 24" width="21" height="21" fill="#1F8DED" aria-hidden="true"><path d="M21 0H3C1.343 0 0 1.343 0 3v18c0 1.658 1.343 3 3 3h18c1.658 0 3-1.342 3-3V3c0-1.657-1.342-3-3-3zm-5.801 4.399c0-.44.36-.8.802-.8.44 0 .8.36.8.8v10.688c0 .442-.36.801-.8.801-.443 0-.802-.359-.802-.801V4.399zM11.2 3.994c0-.44.357-.799.8-.799s.8.359.8.799v11.602c0 .44-.357.8-.8.8s-.8-.36-.8-.8V3.994zm-4 .405c0-.44.359-.8.799-.8.443 0 .802.36.802.8v10.688c0 .442-.36.801-.802.801-.44 0-.799-.359-.799-.801V4.399zM3.199 6c0-.442.36-.8.802-.8.44 0 .799.358.799.8v7.195c0 .441-.359.8-.799.8-.443 0-.802-.36-.802-.8V6zM20.52 18.202c-.123.105-3.086 2.593-8.52 2.593-5.433 0-8.397-2.486-8.521-2.593-.335-.288-.375-.792-.086-1.128.285-.334.79-.375 1.125-.09.047.041 2.693 2.211 7.481 2.211 4.848 0 7.456-2.186 7.479-2.207.334-.289.839-.25 1.128.086.289.336.25.84-.086 1.128zm.281-5.007c0 .441-.36.8-.801.8-.441 0-.801-.36-.801-.8V6c0-.442.361-.8.801-.8.441 0 .801.357.801.8v7.195z"/></svg><span class="conn-name">intercom</span></div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+
+
+    <section class="sec" style="border-top:1px solid rgba(22,22,26,0.16);padding:78px 60px 64px;">
+      <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:50px;flex-wrap:wrap;">
+        <div>
+          <h2 class="fig" style="margin:0;font-size:54px;line-height:1.04;max-width:15ch;">
+            Find out what one outcome costs you.</h2>
+          <p style="font-size:16px;color:#55565c;margin:16px 0 0;max-width:46ch;">
+            One changed base URL. Your first cost-per-outcome figure, with its confidence,
+            in about five minutes.</p>
+          <div style="display:flex;gap:10px;margin-top:26px;">
+            <button class="pill pill-solid">Start free</button>
+            <button class="pill pill-ghost">Talk to us</button>
+          </div>
+        </div>
+        <div class="m" style="font-size:12.5px;line-height:2;color:#83848a;">
+          1 &middot; sign in<br>2 &middot; copy your vmx_ key<br>3 &middot; point base_url at us<br>4 &middot; watch the first call land</div>
+      </div>
+      <div style="display:flex;gap:52px;margin-top:44px;padding-top:22px;
+        border-top:1px solid rgba(22,22,26,0.16);flex-wrap:wrap;">
+        <div style="max-width:34ch;">
+          <div class="k" style="margin-bottom:5px;">If we go down</div>
+          <span style="font-size:14.5px;color:#55565c;">Your app keeps working. Calls fall
+            straight through to your provider on your own key.</span></div>
+        <div style="max-width:34ch;">
+          <div class="k" style="margin-bottom:5px;">What we can see</div>
+          <span style="font-size:14.5px;color:#55565c;">What each call cost and whether it
+            worked. Not what it said.</span></div>
+      </div>
+    </section>
+
+    <footer style="border-top:1px solid rgba(22,22,26,0.16);padding:26px 60px 34px;display:flex;
+      justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;">
+      <span class="m" style="font-size:12px;color:#83848a;">© 2026 valuemaxx</span>
+      <span class="m" style="font-size:12px;color:#83848a;">Security · Privacy · Terms · Sign in</span>
+    </footer>
+
+  </div>
+</div>
+</x-dc>
+<script data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  componentDidMount() {
+    // Each section starts its own sequence when it arrives, once. The hero's number
+    // counts with the ledger beneath it, so both begin from the same signal.
+    const start = (sec) => {
+      sec.classList.add("go");
+      if (sec.contains(prob) && !probRunning) { probRunning = true; probTick(); }
+      const fr = sec.querySelector(".frame");
+      if (fr && !sec.dataset.looping) {
+        sec.dataset.looping = "1";
+        const run = () => { fr.classList.remove("run"); void fr.offsetWidth; fr.classList.add("run"); };
+        run();
+        setInterval(run, 11800);
+      }
+    };
+    // the nav pill tightens the moment the hero leaves
+    const scroller = document.getElementById("scroller");
+    const brand = document.getElementById("brand");
+    const hg = document.getElementById("hg");
+    // The graph takes the screen over across the first 780px of scroll, then the
+    // stage releases and the page carries on underneath it.
+    const GROW = 620;
+    if (scroller) {
+      scroller.addEventListener("scroll", () => {
+        const y = scroller.scrollTop;
+        if (brand) brand.classList.toggle("tight", y > 90);
+        hg.style.setProperty("--p", String(Math.min(Math.max(y / GROW, 0), 1)));
+      }, { passive: true });
+    }
+
+    // The search animation runs on its own clock; it is the page, not a section.
+    const viz = document.getElementById("viz");
+    const fall = document.getElementById("fall");
+    const delta = document.getElementById("delta");
+    // The number runs off its own clock across the whole cycle rather than stepping
+    // with one phase, so it is always moving while the search is on screen.
+    const SPAN = 17800, TOP = 2.10, LOW = 1.62;
+    let t0 = performance.now();
+    setInterval(() => {
+      const t = Math.min((performance.now() - t0) / SPAN, 1);
+      fall.textContent = "$" + (TOP - (TOP - LOW) * (1 - Math.pow(1 - t, 1.25))).toFixed(2);
+    }, 140);
+
+    const beats = [[1, 2700], [2, 3300], [3, 4400], [4, 3400], [5, 4200], [0, 900]];
+    let bi = 0;
+    const beat = () => {
+      const [p, hold] = beats[bi];
+      viz.dataset.phase = String(p);
+      if (p === 5) setTimeout(() => delta.classList.add("on"), 2300);
+      // The wrap is the one moment the figure jumps back up, so it goes out with the
+      // graph rather than snapping in place beside it.
+      if (p === 0) { delta.classList.remove("on"); fall.classList.add("rewind"); }
+      else fall.classList.remove("rewind");
+      if (p === 1) t0 = performance.now();
+      bi = (bi + 1) % beats.length;
+      setTimeout(beat, hold);
+    };
+    beat();
+
+    // The problem grid runs its own four beats, started when the section arrives and
+    // looping while it is on screen. Same shape as the hero's machine.
+    const prob = document.getElementById("prob");
+    const probCaps = [...document.querySelectorAll(".pcap")];
+    const probLeg = document.querySelector(".probLeg");
+    const probBeats = [[1, 2600], [2, 3200], [3, 3600], [4, 3800]];
+    let pi = 0, probRunning = false;
+    const probTick = () => {
+      const [p, hold] = probBeats[pi];
+      prob.dataset.p = String(p);
+      probCaps.forEach((c) => {
+        const on = c.dataset.p === String(p);
+        c.style.opacity = on ? "1" : "0";
+        c.style.transform = on ? "none" : "translateY(8px)";
+      });
+      if (probLeg) probLeg.style.opacity = p === 3 ? "1" : "0";
+      pi = (pi + 1) % probBeats.length;
+      setTimeout(probTick, hold);
+    };
+
+    const secs = [...document.querySelectorAll(".sec")];
+    if (!("IntersectionObserver" in window)) { secs.forEach(start); return; }
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue;
+        start(e.target);
+        io.unobserve(e.target);
+      }
+    }, { root: document.getElementById("scroller"),
+         rootMargin: "-32% 0px -32% 0px", threshold: 0 });
+    secs.forEach((s) => io.observe(s));
+  }
+}
+</script>
+</body></html>

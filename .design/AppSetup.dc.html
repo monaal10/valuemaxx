@@ -1,0 +1,146 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><script src="./support.js"></script></head><body><x-dc>
+<helmet>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500&family=Geist+Mono:wght@400;500&display=swap">
+  <style>
+    body { margin:0; }
+    .k { font-family:'Geist Mono',ui-monospace,monospace; font-size:9.5px; letter-spacing:0.1em;
+         text-transform:uppercase; color:#83848a; }
+    .m { font-family:'Geist Mono',ui-monospace,monospace; font-variant-numeric:tabular-nums; }
+    .fig { font-family:'Instrument Serif',Georgia,serif; font-weight:400; letter-spacing:-0.035em; }
+    .pill { border-radius:999px; border:0; font:inherit; font-size:12.5px; padding:8px 17px;
+            cursor:pointer; font-family:'Geist',system-ui,sans-serif; }
+    .pill-solid { background:#16161a; color:#d7d7d0; }
+    .pill-ghost { background:transparent; color:#16161a; position:relative; padding:8px 19px; }
+    .pill-ghost::before, .pill-ghost::after {
+      content:""; position:absolute; width:8px; height:8px; border:1px solid #16161a; opacity:0.42; }
+    .pill-ghost::before { left:0; top:0; border-right:0; border-bottom:0; }
+    .pill-ghost::after { right:0; bottom:0; border-left:0; border-top:0; }
+
+    /* No cards. Rows are separated by a hairline and nothing else — the same move
+       the landing page makes, and it is what keeps a dense table from reading as a
+       stack of boxes. */
+    .row { display:grid; align-items:center; gap:18px; padding:12px 0;
+           border-bottom:1px solid rgba(22,22,26,0.09); }
+    .row:last-child { border-bottom:0; }
+    .head { padding-bottom:9px; border-bottom:1px solid rgba(22,22,26,0.13); }
+    .name { font-family:'Instrument Serif',Georgia,serif; font-size:19px; letter-spacing:-0.02em;
+            line-height:1.15; }
+    .path { font-family:'Geist Mono',ui-monospace,monospace; font-size:10.5px; color:#83848a;
+            margin-top:3px; }
+    .num { font-family:'Geist Mono',ui-monospace,monospace; font-size:13px;
+           font-variant-numeric:tabular-nums; }
+    .tag { font-family:'Geist Mono',ui-monospace,monospace; font-size:9.5px; letter-spacing:0.08em;
+           text-transform:uppercase; padding:3px 8px; border-radius:999px; white-space:nowrap; }
+    .tag-live { color:#1f7a52; background:rgba(31,122,82,0.11); }
+    .tag-ramp { color:#16161a; background:rgba(22,22,26,0.07); }
+    .tag-idle { color:#83848a; background:rgba(22,22,26,0.05); }
+    .tag-warn { color:#b3502c; background:rgba(179,80,44,0.11); }
+    .navlink { font-family:'Geist',system-ui,sans-serif; font-size:13.5px; color:#55565c;
+               text-decoration:none; display:block; padding:7px 12px; border-radius:8px; }
+    .navlink.on { color:#16161a; background:rgba(22,22,26,0.06); }
+    .mark i { position:absolute; width:3px; height:3px; border-radius:50%; background:#16161a; }
+
+    /* Panels lift off the ground the way the landing page's dashboard does: a warm
+       near-white, a large radius, and one long soft shadow rather than a border. */
+    .panel { background:#f3f0e9; border-radius:18px; padding:22px 26px;
+             box-shadow:0 1px 2px rgba(22,22,26,0.05), 0 26px 48px -30px rgba(22,22,26,0.40);
+             border:1px solid rgba(255,255,255,0.55); box-sizing:border-box; }
+    .panel + .panel { margin-top:20px; }
+    .panel-title { display:flex; align-items:baseline; justify-content:space-between;
+                   gap:20px; padding-bottom:12px; border-bottom:1px solid rgba(22,22,26,0.09); }
+
+    .conn { grid-template-columns: 170px minmax(0,1fr) 190px 130px; }
+    .conn > div:last-child { text-align:right; }
+    .key { grid-template-columns: 150px 110px minmax(0,1fr) 90px 80px; }
+    .code { font-family:'Geist Mono',ui-monospace,monospace; font-size:11.5px; line-height:1.8;
+            background:rgba(22,22,26,0.045); border:1px solid rgba(22,22,26,0.09); border-radius:10px;
+            padding:15px 17px; margin:0; color:#16161a;
+            white-space:pre-wrap; overflow-wrap:anywhere; }
+    .swap { background:rgba(31,122,82,0.16); border-radius:3px; padding:1px 3px; }
+
+  </style>
+</helmet>
+<div style="width:1440px;height:900px;display:flex;background:#d7d7d0;color:#16161a;
+  font-family:'Geist',system-ui,sans-serif;overflow:hidden;">
+
+  <aside style="width:196px;flex:none;padding:24px 14px;display:flex;flex-direction:column;
+    box-sizing:border-box;">
+    <div style="display:flex;align-items:center;gap:9px;padding:0 12px 26px;">
+      <span class="mark" style="position:relative;display:block;width:16px;height:16px;flex:none;">
+        <i style="left:0;top:6px"></i><i style="left:6px;top:0"></i><i style="left:6px;top:6px"></i>
+        <i style="left:6px;top:12px"></i><i style="left:12px;top:3px"></i><i style="left:12px;top:9px"></i>
+      </span>
+      <span class="m" style="font-size:13px;">valuemaxx</span>
+    </div>
+    <a class="navlink" href="#">Tasks</a><a class="navlink" href="#">Outcomes</a><a class="navlink on" href="#">Setup</a>
+    <div style="margin-top:auto;padding:0 12px;">
+      <div class="k" style="margin-bottom:6px;">Workspace</div>
+      <div style="font-size:13px;">Northwind</div>
+      <div class="k" style="margin-top:16px;">Sign out</div>
+    </div>
+  </aside>
+
+  <main style="flex:1;min-width:0;padding:26px 34px 0;box-sizing:border-box;overflow:hidden;">
+    <header style="display:flex;align-items:flex-end;justify-content:space-between;gap:24px;
+      padding-bottom:20px;">
+      <div>
+        <div class="k" style="margin-bottom:7px;">Keys, connections, and the two calls</div>
+        <h1 class="fig" style="margin:0;font-size:40px;line-height:1;">Setup</h1>
+      </div>
+      
+    </header>
+    
+    <div style="display:grid;grid-template-columns:minmax(0,1fr) 404px;gap:44px;">
+      <div>
+        <div class="panel">
+        <div class="row head conn"><span class="k">Connected app</span>
+          <span class="k">What we listen for</span><span class="k">Volume</span>
+          <span class="k" style="text-align:right;">State</span></div>
+        <div class="row conn"><div style="display:flex;align-items:center;gap:12px;"><svg viewBox="0 0 24 24" width="19" height="19" fill="#635BFF"><path d="M13.976 9.15c-2.172-.806-3.356-1.426-3.356-2.409 0-.831.683-1.305 1.901-1.305 2.227 0 4.515.858 6.09 1.631l.89-5.494C18.252.975 15.697 0 12.165 0 9.667 0 7.589.654 6.104 1.872 4.56 3.147 3.757 4.992 3.757 7.218c0 4.039 2.467 5.76 6.476 7.219 2.585.92 3.445 1.574 3.445 2.583 0 .98-.84 1.545-2.354 1.545-1.875 0-4.965-.921-6.99-2.109l-.9 5.555C5.175 22.99 8.385 24 11.714 24c2.641 0 4.843-.624 6.328-1.813 1.664-1.305 2.525-3.236 2.525-5.732 0-4.128-2.524-5.851-6.594-7.305h.003z"/></svg><span style="font-size:14px;">stripe</span></div><div class="m" style="font-size:12px;color:#55565c;">invoice_paid · charge_succeeded</div><div class="m" style="font-size:12px;color:#83848a;">1,204 last 30 days</div><div><span class="tag tag-live">receiving</span></div></div><div class="row conn"><div style="display:flex;align-items:center;gap:12px;"><svg viewBox="0 0 24 24" width="19" height="19" fill="#FF7A59"><path d="M18.164 7.93V5.084a2.198 2.198 0 001.267-1.978v-.067A2.2 2.2 0 0017.238.845h-.067a2.2 2.2 0 00-2.193 2.193v.067a2.196 2.196 0 001.252 1.973l.013.006v2.852a6.22 6.22 0 00-2.969 1.31l.012-.01-7.828-6.095A2.497 2.497 0 104.3 4.656l-.012.006 7.697 5.991a6.176 6.176 0 00-1.038 3.446c0 1.343.425 2.588 1.147 3.607l-.013-.02-2.342 2.343a1.968 1.968 0 00-.58-.095h-.002a2.033 2.033 0 102.033 2.033 1.978 1.978 0 00-.1-.595l.005.014 2.317-2.317a6.247 6.247 0 104.782-11.134l-.036-.005zm-.964 9.378a3.206 3.206 0 113.215-3.207v.002a3.206 3.206 0 01-3.207 3.207z"/></svg><span style="font-size:14px;">hubspot</span></div><div class="m" style="font-size:12px;color:#55565c;">deal → closedwon</div><div class="m" style="font-size:12px;color:#83848a;">68 last 30 days</div><div><span class="tag tag-live">receiving</span></div></div><div class="row conn"><div style="display:flex;align-items:center;gap:12px;"><svg viewBox="0 0 24 24" width="19" height="19" fill="#00A1E0"><path d="M10.006 5.415a4.195 4.195 0 013.045-1.306c1.56 0 2.954.9 3.69 2.205.63-.3 1.35-.45 2.1-.45 2.85 0 5.159 2.34 5.159 5.22s-2.31 5.22-5.176 5.22c-.345 0-.69-.044-1.02-.104a3.75 3.75 0 01-3.3 1.95c-.6 0-1.155-.15-1.65-.375A4.314 4.314 0 018.88 20.4a4.302 4.302 0 01-4.05-2.82c-.27.062-.54.076-.825.076-2.204 0-4.005-1.8-4.005-4.05 0-1.5.811-2.805 2.01-3.51-.255-.57-.39-1.2-.39-1.846 0-2.58 2.1-4.65 4.65-4.65 1.53 0 2.85.705 3.72 1.8"/></svg><span style="font-size:14px;">salesforce</span></div><div class="m" style="font-size:12px;color:#55565c;">opportunity → won</div><div class="m" style="font-size:12px;color:#83848a;">waiting for the first event</div><div><span class="tag tag-idle">no events yet</span></div></div>
+        <div style="padding-top:14px;">
+          <button class="pill pill-ghost">Connect another app</button>
+        </div></div>
+
+        <div class="panel">
+          <div class="row head key"><span class="k">Provider key</span><span class="k">Label</span>
+            <span class="k">Key</span><span class="k">Added</span><span class="k"></span></div>
+          <div class="row key"><span style="font-size:14px;">openai</span><span class="m" style="font-size:12px;color:#55565c;">prod</span><span class="m" style="font-size:12px;color:#83848a;">sk-…7f2a</span><span class="m" style="font-size:12px;color:#83848a;">12 Aug</span><span class="k" style="text-align:right;color:#16161a;">Replace</span></div><div class="row key"><span style="font-size:14px;">anthropic</span><span class="m" style="font-size:12px;color:#55565c;">prod</span><span class="m" style="font-size:12px;color:#83848a;">sk-ant-…9c14</span><span class="m" style="font-size:12px;color:#83848a;">12 Aug</span><span class="k" style="text-align:right;color:#16161a;">Replace</span></div><div class="row key"><span style="font-size:14px;">google</span><span class="m" style="font-size:12px;color:#55565c;">staging</span><span class="m" style="font-size:12px;color:#83848a;">AIza…b8</span><span class="m" style="font-size:12px;color:#83848a;">27 Aug</span><span class="k" style="text-align:right;color:#16161a;">Replace</span></div>
+          <div style="padding-top:14px;">
+            <button class="pill pill-ghost">Add a key</button>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="panel">
+        <div class="k" style="margin-bottom:10px;">Point your calls at us</div>
+        <pre class="code">client = OpenAI(
+  base_url=<span class="swap">"https://gw.valuemaxx.com/openai/v1"</span>,
+  api_key=VMX_KEY,
+  default_headers={"x-vmx-run-id": ticket_id},
+)</pre>
+
+        <div class="k" style="margin:24px 0 10px;">Tell us when it worked</div>
+        <pre class="code">POST /v1/outcome
+{ "name": "ticket_resolved",
+  "run_id": ticket_id, "value": 129.00 }</pre>
+
+        <div style="margin-top:24px;padding-top:18px;border-top:1px solid rgba(22,22,26,0.13);">
+          <div class="k" style="margin-bottom:6px;">Your key</div>
+          <div class="m" style="font-size:12.5px;">vmx_live_8f31…c04a</div>
+          <div style="font-size:12.5px;color:#55565c;line-height:1.5;margin-top:10px;">
+            Your provider keys never leave your request. We forward on them and
+            keep the cost, not the content.</div>
+        </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+</x-dc>
+<script data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {}
+</script>
+</body></html>
