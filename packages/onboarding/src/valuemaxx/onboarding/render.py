@@ -11,6 +11,8 @@ artifacts the SDK reads:
   the proposal has no Tier-2/3 inputs (M6 — an omitted file, never a fabricated zero).
 * :func:`render_agents_md_snippet` — a short ``AGENTS.md`` note pointing the user's
   coding agent at the generated config.
+* :func:`render_eval_workflow` — the ``.github/workflows/valuemaxx-eval.yml`` stub that
+  makes a customer's eval suite dispatchable.
 
 Every rendered string is passed through :func:`~valuemaxx.onboarding.redact.redact`
 so no secret can reach the YAML, even if one slipped through an upstream field.
@@ -103,3 +105,58 @@ __all__ = [
     "render_outcomes_yaml",
     "render_shared_costs_yaml",
 ]
+
+
+# The reusable workflow that holds everything real. Their repo gets a stub that calls
+# it, so the job protocol, gateway routing and result schema can all be revised without
+# a second PR into every customer repository. Without this indirection, every protocol
+# change is a fleet-wide migration.
+_RUNNER_WORKFLOW = "valuemaxx/eval-runner/.github/workflows/run.yml"
+
+
+def render_eval_workflow(*, runner_ref: str) -> str:
+    """Render the workflow stub that makes a customer's eval suite dispatchable.
+
+    ``workflow_dispatch`` fires only a file that ALREADY exists on the default branch
+    and declares that trigger. There is no GitHub API that runs an arbitrary command in
+    a runner, which is why setup needs this file merged once and why it is worth keeping
+    to a few lines that never change.
+
+    Args:
+        runner_ref: the tag of our reusable workflow to pin to.
+
+    Returns:
+        The YAML body of ``.github/workflows/valuemaxx-eval.yml``.
+
+    Raises:
+        ValueError: ``runner_ref`` is a branch rather than a pinned tag. A floating ref
+            means our next push silently changes what runs inside their CI, on their
+            runner, spending their money.
+    """
+    if not runner_ref.startswith("v") or runner_ref in {"main", "master"}:
+        raise ValueError(f"runner_ref must be a pinned tag (e.g. 'v1'), got {runner_ref!r}")
+    workflow = {
+        "name": "valuemaxx eval",
+        # Quoted so YAML 1.1's boolean `on` does not parse as True.
+        "on": {
+            "workflow_dispatch": {
+                "inputs": {
+                    "experiment_id": {"required": True, "type": "string"},
+                    "job_token": {"required": True, "type": "string"},
+                }
+            }
+        },
+        "jobs": {
+            "eval": {
+                "uses": f"{_RUNNER_WORKFLOW}@{runner_ref}",
+                "with": {
+                    "experiment_id": "${{ inputs.experiment_id }}",
+                    "job_token": "${{ inputs.job_token }}",
+                },
+                # Their provider keys stay theirs: inherited by the job, used by their
+                # own code, never sent to us.
+                "secrets": "inherit",
+            }
+        },
+    }
+    return redact(_dump(workflow))

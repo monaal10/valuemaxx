@@ -16,7 +16,12 @@ from valuemaxx.core.eval import (
     EvalRunnerSpec,
 )
 from valuemaxx.core.ids import TenantId
-from valuemaxx.eval.runner import LaunchResult, arm_base_url, run_eval_job
+from valuemaxx.eval.runner import (
+    LaunchResult,
+    arm_base_url,
+    run_eval_job,
+    verify_arms_served,
+)
 
 _TENANT = TenantId(uuid4())
 _GATEWAY = "https://gw.valuemaxx.dev"
@@ -205,3 +210,44 @@ def test_the_harness_cache_is_switched_off_for_every_arm() -> None:
     launcher = _Recorder.of(_ok(_promptfoo(True)), _ok(_promptfoo(True)))
     run_eval_job(_job(), spec=_spec(), job_token=_TOKEN, launch=launcher)
     assert [call[1]["PROMPTFOO_CACHE_ENABLED"] for call in launcher.calls] == ["false", "false"]
+
+
+def test_an_arm_that_served_no_requests_did_not_run() -> None:
+    """The general guard against a false parity, for harnesses we cannot know about.
+
+    We switch off promptfoo's cache because we know its name. A bespoke harness with
+    its own cache, or one that ignored the base-url variable entirely, would return two
+    perfect-looking arms that never called the candidate. The gateway settles it: it
+    counts what each arm actually served, and zero means the arm never ran.
+    """
+    launcher = _Recorder.of(_ok(_promptfoo(True, True)), _ok(_promptfoo(True, True)))
+    result = run_eval_job(_job(), spec=_spec(), job_token=_TOKEN, launch=launcher)
+
+    checked = verify_arms_served(result, served_counts={"incumbent": 8, "candidate": 0})
+    assert checked.decided is False
+    assert checked.not_evaluated is EvalNotEvaluatedReason.ARM_UNSERVED
+    assert checked.arms == ()
+
+
+def test_arms_that_all_served_requests_pass_through_untouched() -> None:
+    launcher = _Recorder.of(_ok(_promptfoo(True, True)), _ok(_promptfoo(True, True)))
+    result = run_eval_job(_job(), spec=_spec(), job_token=_TOKEN, launch=launcher)
+    assert verify_arms_served(result, served_counts={"incumbent": 8, "candidate": 8}) == result
+
+
+def test_an_already_unevaluated_run_keeps_its_original_reason() -> None:
+    """The first reason is the true one; ARM_UNSERVED must not overwrite a timeout."""
+    launcher = _Recorder.of(
+        _ok(_promptfoo(True)), LaunchResult(exit_code=124, output=None, timed_out=True)
+    )
+    result = run_eval_job(_job(), spec=_spec(), job_token=_TOKEN, launch=launcher)
+    checked = verify_arms_served(result, served_counts={})
+    assert checked.not_evaluated is EvalNotEvaluatedReason.TIMED_OUT
+
+
+def test_a_missing_count_is_treated_as_zero_not_as_permission() -> None:
+    """Absent evidence that an arm ran is not evidence that it ran."""
+    launcher = _Recorder.of(_ok(_promptfoo(True, True)), _ok(_promptfoo(True, True)))
+    result = run_eval_job(_job(), spec=_spec(), job_token=_TOKEN, launch=launcher)
+    checked = verify_arms_served(result, served_counts={"incumbent": 8})
+    assert checked.not_evaluated is EvalNotEvaluatedReason.ARM_UNSERVED

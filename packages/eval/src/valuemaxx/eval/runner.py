@@ -149,6 +149,42 @@ def run_eval_job(
     return _paired(job, arms)
 
 
+def verify_arms_served(
+    result: CustomerEvalRunResult, *, served_counts: Mapping[str, int]
+) -> CustomerEvalRunResult:
+    """Reject a run whose arms did not actually reach the gateway.
+
+    This is the general guard against a false parity. We can switch off promptfoo's
+    response cache because we know its name; a bespoke harness with its own cache — or
+    one that ignored the base-url variable entirely — would hand back two
+    perfect-looking arms while the candidate model was never called. Only the gateway
+    can settle that, because only the gateway sees what was actually served.
+
+    A missing count is treated as zero. Absent evidence that an arm ran is not evidence
+    that it ran, and the expensive mistake here is believing a comparison that did not
+    happen.
+
+    Args:
+        result: the run to check.
+        served_counts: requests the gateway served, per variant.
+
+    Returns:
+        ``result`` unchanged, or a ``not_evaluated`` run naming ``arm_unserved``. A run
+        that already failed keeps its original reason — the first reason is the true
+        one, and a timeout must not be relabelled as an unserved arm.
+    """
+    if not result.decided:
+        return result
+    if all(served_counts.get(arm.variant, 0) > 0 for arm in result.arms):
+        return result
+    return CustomerEvalRunResult(
+        tenant_id=result.tenant_id,
+        job_id=result.job_id,
+        arms=(),
+        not_evaluated=EvalNotEvaluatedReason.ARM_UNSERVED,
+    )
+
+
 def _paired(job: CustomerEvalJob, arms: Sequence[EvalArmResult]) -> CustomerEvalRunResult:
     paired = _shared_case_ids(arms)
     if not paired:

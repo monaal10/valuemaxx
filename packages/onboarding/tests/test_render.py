@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 import yaml
 from valuemaxx.core import BindingTier, SignalClass
 from valuemaxx.onboarding.capabilities import (
@@ -11,6 +12,7 @@ from valuemaxx.onboarding.capabilities import (
 )
 from valuemaxx.onboarding.render import (
     render_agents_md_snippet,
+    render_eval_workflow,
     render_outcomes_yaml,
     render_shared_costs_yaml,
 )
@@ -102,3 +104,42 @@ def test_render_agents_md_snippet_mentions_outcomes() -> None:
     snippet = render_agents_md_snippet(_proposal(_rule()))
     assert "outcomes.yaml" in snippet
     assert "ticket_resolved" in snippet
+
+
+def test_the_eval_workflow_stub_is_small_and_pinned() -> None:
+    """Their repo holds a stub that never changes; everything real is ours.
+
+    Without a reusable workflow, every protocol change is a PR into every customer
+    repository - a fleet-wide migration for a schema tweak.
+    """
+    rendered = render_eval_workflow(runner_ref="v1")
+    parsed = yaml.safe_load(rendered)
+
+    assert parsed["on"] == {
+        "workflow_dispatch": {
+            "inputs": {
+                "experiment_id": {"required": True, "type": "string"},
+                "job_token": {"required": True, "type": "string"},
+            }
+        }
+    }
+    job = parsed["jobs"]["eval"]
+    assert job["uses"] == "valuemaxx/eval-runner/.github/workflows/run.yml@v1"
+    assert job["secrets"] == "inherit"
+    # No steps of our own in their repo: nothing to review beyond the call itself.
+    assert "steps" not in job
+
+
+def test_the_stub_declares_workflow_dispatch_or_there_is_no_button() -> None:
+    """workflow_dispatch only fires a file already on the default branch declaring it.
+
+    This is a GitHub constraint, not a preference, and it is the entire reason setup
+    needs a one-time merged PR.
+    """
+    assert "workflow_dispatch" in yaml.safe_load(render_eval_workflow(runner_ref="v1"))["on"]
+
+
+def test_the_runner_ref_is_pinned_not_floating() -> None:
+    """A floating ref means our next push silently changes what runs in their CI."""
+    with pytest.raises(ValueError, match="pinned"):
+        render_eval_workflow(runner_ref="main")
