@@ -44,6 +44,7 @@ from valuemaxx.core.eval import (
     EvalRunPayload,
 )
 from valuemaxx.core.ids import TenantId
+from valuemaxx.eval.errors import EvalSuiteNotInstalledError
 from valuemaxx.eval.grade import grade_for_label_source
 from valuemaxx.eval.optimization import evaluate_switch
 from valuemaxx.eval.promptfoo import (
@@ -467,16 +468,16 @@ class ConfirmEvalSuiteInput(BaseModel):
     at confirm time. A guessed eval command that silently runs the wrong thing spends
     the customer's money on something nobody meant, so the confirmation is the gate.
 
-    ``repository_id`` is the numeric GitHub id, not the name. A name can be renamed,
-    freed and re-registered by somebody else; the OIDC check compares the id, so the id
-    is what must be stored.
+    It deliberately does NOT take the repository's numeric id or its default branch.
+    An operator knows ``acme/app``; they do not know ``12345``, and guessing either is
+    how a binding ends up unable to dispatch. Both are resolved from what the GitHub App
+    installation reported, so a repository the App was never installed on cannot be
+    confirmed — which is right: that binding could never be dispatched to.
     """
 
     tenant_id: str
     call_site_id: str = Field(min_length=1)
     repository: str = Field(min_length=1, pattern=r"^[^/]+/[^/]+$")
-    repository_id: str = Field(min_length=1)
-    default_branch: str = "main"
     command: tuple[str, ...]
     output_path: str = Field(min_length=1)
     output_format: EvalOutputFormat
@@ -587,7 +588,6 @@ _CONFIRM_SUITE_EXAMPLE = ConfirmEvalSuiteInput(
     tenant_id="00000000-0000-0000-0000-000000000000",
     call_site_id="build-alt.filter-content",
     repository="acme/app",
-    repository_id="12345",
     command=("bun", "run", "eval"),
     output_path="out.json",
     output_format=EvalOutputFormat.PROMPTFOO,
@@ -900,19 +900,34 @@ def register(registry: Registry) -> None:
     )
 
     def confirm_eval_suite_handler(request: ConfirmEvalSuiteInput) -> ConfirmEvalSuiteOutput:
-        bindings = holder.require().repo_binding_repo
+        service = holder.require()
+        bindings = service.repo_binding_repo
         if bindings is None:
             raise EvalNotWiredError(
                 "no eval-binding store is wired; a confirmation would be accepted and "
                 "silently dropped, which is worse than refusing it"
             )
         tenant = TenantId(UUID(request.tenant_id))
+        installs = service.github_installs
+        if installs is None:
+            raise EvalNotWiredError(
+                "no GitHub installation store is wired; the repository's numeric id and "
+                "default branch cannot be resolved, and guessing either produces a "
+                "binding that can never be dispatched"
+            )
+        installed = installs.get_by_name(tenant, request.repository)
+        if installed is None:
+            raise EvalSuiteNotInstalledError(
+                f"the valuemaxx GitHub App is not installed on {request.repository!r}; "
+                "install it there before confirming a suite, or the binding could never "
+                "be dispatched to"
+            )
         binding = EvalRepoBinding(
             tenant_id=tenant,
             call_site_id=request.call_site_id,
             repository=request.repository,
-            repository_id=request.repository_id,
-            default_branch=request.default_branch,
+            repository_id=installed.repository_id,
+            default_branch=installed.default_branch,
             spec=EvalRunnerSpec(
                 command=request.command,
                 output_path=request.output_path,
@@ -939,8 +954,9 @@ def register(registry: Registry) -> None:
                 "Confirm which repository and command a call site's evals run from, "
                 "after `valuemaxx find-evals` proposed it. Nothing can be dispatched "
                 "until this exists: it is what a GitHub OIDC token is checked against, "
-                "and it stores the numeric repository id rather than the name because a "
-                "name can be renamed and re-registered by somebody else."
+                "It does not ask for the repository's numeric id or default branch: "
+                "both come from what the GitHub App installation reported, so a "
+                "repository the App was never installed on cannot be confirmed."
             ),
             surfaces=_RR_SURFACES,
             mode=Mode.REQUEST_RESPONSE,

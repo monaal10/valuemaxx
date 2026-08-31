@@ -164,6 +164,26 @@ class EvalRepoBinding(TenantScopedModel):
     confirmed_at: datetime
 
 
+class GithubInstalledRepo(TenantScopedModel):
+    """One repository a tenant's GitHub App installation covers.
+
+    This exists to supply the two facts a human confirming an eval suite cannot know.
+    They know ``acme/app``; they do not know its numeric id, and the numeric id is what
+    the OIDC check compares — a repository NAME can be renamed, freed and re-registered
+    by somebody else, and the id cannot. The default branch is here for the same reason:
+    dispatch and the OIDC ref check are both pinned to it.
+
+    Without a row here a suite cannot be confirmed at all, and rightly: a binding for a
+    repository the App was never installed on could never be dispatched to.
+    """
+
+    repository: str = Field(min_length=1, pattern=r"^[^/]+/[^/]+$")
+    repository_id: str = Field(min_length=1)
+    default_branch: str = Field(min_length=1)
+    installation_id: str = Field(min_length=1)
+    installed_at: datetime
+
+
 class EvalJobStatus(StrEnum):
     """Where a dispatched job is in its one-way life."""
 

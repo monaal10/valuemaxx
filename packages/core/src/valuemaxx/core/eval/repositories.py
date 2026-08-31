@@ -8,7 +8,11 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from valuemaxx.core.eval.customer_eval import EvalJobRecord, EvalRepoBinding
+    from valuemaxx.core.eval.customer_eval import (
+        EvalJobRecord,
+        EvalRepoBinding,
+        GithubInstalledRepo,
+    )
     from valuemaxx.core.eval.models import EvalDataset, EvalRecommendation
     from valuemaxx.core.ids import TenantId
 
@@ -59,6 +63,18 @@ class EvalRepoBindingRepository(ABC):
     @abstractmethod
     def get_for_call_site(self, tenant_id: TenantId, call_site_id: str) -> EvalRepoBinding | None:
         """Fetch the binding for one call site, or None when evals were never wired."""
+
+
+class GithubInstallRepository(ABC):
+    """Which repositories a tenant's GitHub App installation covers."""
+
+    @abstractmethod
+    def upsert(self, tenant_id: TenantId, repo: GithubInstalledRepo) -> None:
+        """Record one installed repository. Re-recording the same one is a no-op."""
+
+    @abstractmethod
+    def get_by_name(self, tenant_id: TenantId, repository: str) -> GithubInstalledRepo | None:
+        """Resolve ``owner/name`` to what the installation reported, or None."""
 
 
 class EvalJobRepository(ABC):

@@ -18,7 +18,7 @@ Two placeholders appear throughout. Both come from the console.
 
 | Placeholder | Where it comes from |
 |---|---|
-| `<GATEWAY>` | `https://gw.valuemaxx.com`, or whatever your workspace was issued |
+| `<GATEWAY>` | `https://valuemaxx-gw.fly.dev`, or whatever your workspace was issued |
 | `<KEY>` | your ingest key, shown once when it is issued |
 
 ---
