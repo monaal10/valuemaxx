@@ -970,9 +970,15 @@ fieldset.field {
  * try", and interleaving them made the page one long scroll of both. */
 .detail {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
   gap: 24px;
   align-items: start;
+}
+
+/* The rail is the narrower of the two when both fit, and the whole width when
+   only one does — no breakpoint decides which. */
+@media (min-width: 1180px) {
+  .detail { grid-template-columns: minmax(0, 1fr) 340px; }
 }
 
 .detail-main,
@@ -1043,18 +1049,18 @@ fieldset.field {
   gap: 10px;
 }
 
-@media (max-width: 1180px) {
-  .detail {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
+
 
 /* ---- setup: two columns ------------------------------------------------- */
 .setup {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 380px;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
   gap: 24px;
   align-items: start;
+}
+
+@media (min-width: 1180px) {
+  .setup { grid-template-columns: minmax(0, 1fr) 380px; }
 }
 
 .setup-main,
@@ -1078,11 +1084,7 @@ fieldset.field {
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 1180px) {
-  .setup {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
+
 
 /* A task reads as a name first: serif for the thing a person recognises, mono
    underneath for the identifier the machine uses. */
@@ -1106,4 +1108,68 @@ fieldset.field {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* ---- small screens -----------------------------------------------------
+ * One structural change: the rail cannot be a column when there is only room
+ * for one. It becomes a row above the content, and the tables scroll inside
+ * their own panels rather than widening the page. */
+@media (max-width: 760px) {
+  .console {
+    flex-direction: column;
+  }
+
+  .sidebar {
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    padding: 14px 16px 10px;
+    overflow-x: auto;
+  }
+
+  .sidebar-brand {
+    padding: 0 10px 0 0;
+  }
+
+  .sidebar-nav {
+    flex-direction: row;
+    gap: 4px;
+  }
+
+  .sidebar > div:last-child,
+  .sidebar-out {
+    margin-top: 0;
+    margin-left: auto;
+  }
+
+  .main {
+    padding: 0;
+  }
+
+  .topbar {
+    padding: 18px 18px 14px;
+  }
+
+  .main-body {
+    padding: 0 14px 28px;
+  }
+
+  /* A table has a minimum width below which its columns stop meaning anything;
+     scrolling one inside its panel beats reflowing it into unreadable stacks. */
+  .table {
+    overflow-x: auto;
+  }
+
+  .tr {
+    min-width: 560px;
+    padding: 12px 18px;
+  }
+
+  .panel-head,
+  .panel-body,
+  .panel-note {
+    padding-left: 18px;
+    padding-right: 18px;
+  }
 }

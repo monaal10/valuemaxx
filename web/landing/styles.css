@@ -10,6 +10,7 @@
 *, *::before, *::after { box-sizing: border-box; }
 
 body {
+  --vmx-gutter: clamp(20px, 4.2vw, 60px);
   margin: 0;
   background: var(--vmx-ground);
   color: var(--vmx-ink);
@@ -134,12 +135,12 @@ body {
   overflow: hidden;
 }
 .hero-figure { display: flex; align-items: baseline; gap: 18px; margin-top: 6px; }
-#fall { font-size: 104px; line-height: 0.9; font-variant-numeric: tabular-nums; transition: opacity 0.34s ease; }
+#fall { font-size: var(--vmx-size-figure); line-height: 0.9; font-variant-numeric: tabular-nums; transition: opacity 0.34s ease; }
 #fall.rewind { opacity: 0; }
 .hero-delta { display: flex; flex-direction: column; gap: 1px; padding-bottom: 15px; opacity: 0; transition: opacity 0.5s ease; }
 .hero-delta.on { opacity: 1; }
-.hero-delta-pct { font-size: 29px; line-height: 1; color: var(--vmx-pass); }
-.hero-text h1 { margin: 20px 0 0; font-size: 35px; line-height: 1.05; }
+.hero-delta-pct { font-size: clamp(19px, 1.4vw + 14px, 29px); line-height: 1; color: var(--vmx-pass); }
+.hero-text h1 { margin: 20px 0 0; font-size: var(--vmx-size-h2); line-height: 1.05; }
 
 /* ---- the search animation --------------------------------------------- */
 .viz { position: relative; }
@@ -157,7 +158,7 @@ body {
 .stp.on { opacity: 1; color: var(--vmx-ink); }
 .stp.on .dot { background: var(--vmx-pass); transform: scale(1.5); }
 
-.caps { position: relative; height: 56px; margin-bottom: 10px; }
+.caps { position: relative; min-height: 56px; margin-bottom: 10px; }
 .cap {
   position: absolute; inset: 0;
   font-family: var(--vmx-font-display); font-size: 23px; line-height: 1.25;
@@ -211,18 +212,18 @@ body {
 .viz[data-phase="5"] .floor { opacity: 0.28; }
 
 /* ---- bands ------------------------------------------------------------- */
-.band { border-top: 1px solid var(--vmx-rule); padding: 64px 60px; }
+.band { border-top: 1px solid var(--vmx-rule); padding: clamp(44px, 5vw, 64px) var(--vmx-gutter); }
 .band-grid { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 44px; }
 .band-label { padding-top: 4px; }
 .band-title { margin: 0; font-size: var(--vmx-size-h2); line-height: 1.12; max-width: 24ch; }
 .band-title-wide { max-width: 26ch; }
 
-.band-dark { background: var(--vmx-dark); color: var(--vmx-on-dark); border-top: 0; padding: 78px 60px 74px; }
+.band-dark { background: var(--vmx-dark); color: var(--vmx-on-dark); border-top: 0; padding: clamp(48px, 6vw, 78px) var(--vmx-gutter); }
 .band-dark .k { color: var(--vmx-on-dark-dim); }
 .band-dark .band-label { color: var(--vmx-pass-on-dark); }
 
 /* ---- the problem ------------------------------------------------------- */
-.prob-caps { position: relative; height: 62px; margin-top: 20px; }
+.prob-caps { position: relative; min-height: 62px; margin-top: 20px; }
 .pcap {
   position: absolute; inset: 0;
   font-family: var(--vmx-font-display); font-size: 21px; line-height: 1.35;
@@ -237,7 +238,9 @@ body {
 /* The bill as one block, then as the calls it was made of. Gap is the whole
    trick: at zero the grid reads as a single object. */
 .prob-grid {
-  display: grid; grid-template-columns: repeat(40, 1fr); gap: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16px, 1fr));
+  gap: 0;
   margin-top: 26px; max-width: 900px;
   transition: gap 0.9s var(--vmx-ease);
 }
@@ -262,7 +265,8 @@ body {
 
 /* ---- how it works ------------------------------------------------------ */
 .phases {
-  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
   gap: 26px; margin: 30px 0 0; padding: 0; list-style: none;
 }
 .ph h4 { margin: 7px 0 6px; font-size: 21px; line-height: 1.2; font-family: var(--vmx-font-display); font-weight: 400; letter-spacing: var(--vmx-track-tight); }
@@ -300,7 +304,11 @@ body {
 .flow.go .fl-late { animation: blip 9s linear infinite 5s; }
 @keyframes blip { 0% { opacity: 0; } 4% { opacity: 1; } 26% { opacity: 1; } 32% { opacity: 0; } 100% { opacity: 0; } }
 
-.code-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 34px; }
+.code-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  gap: 24px; margin-top: 34px;
+}
 .code {
   margin: 8px 0 0; padding: 16px 18px;
   background: rgba(255, 255, 255, 0.05);
@@ -314,7 +322,7 @@ body {
 .connect { margin-top: 34px; padding-top: 24px; border-top: 1px solid rgba(255, 255, 255, 0.14); }
 .connect-label { color: var(--vmx-pass-on-dark) !important; }
 .connect-line { font-family: var(--vmx-font-display); font-size: 21px; line-height: 1.4; color: var(--vmx-on-dark); margin: 9px 0 20px; max-width: 60ch; }
-.conns { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; }
+.conns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(104px, 45%), 1fr)); gap: 10px; }
 .conn {
   display: flex; flex-direction: column; align-items: center; gap: 9px;
   padding: 16px 8px 12px; border-radius: 12px;
@@ -325,9 +333,9 @@ body {
 .conn-name { font-family: var(--vmx-font-mono); font-size: 10px; letter-spacing: 0.04em; }
 
 /* ---- close ------------------------------------------------------------- */
-.band-close { padding: 78px 60px 64px; }
+.band-close { padding: clamp(48px, 6vw, 78px) var(--vmx-gutter) clamp(44px, 5vw, 64px); }
 .close-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 50px; flex-wrap: wrap; }
-.close-title { margin: 0; font-size: 54px; line-height: 1.04; max-width: 15ch; font-family: var(--vmx-font-display); font-weight: 400; letter-spacing: var(--vmx-track-tighter); }
+.close-title { margin: 0; font-size: var(--vmx-size-hero); line-height: 1.04; max-width: 15ch; font-family: var(--vmx-font-display); font-weight: 400; letter-spacing: var(--vmx-track-tighter); }
 .close-lead { font-size: 16px; color: var(--vmx-muted); margin: 16px 0 0; max-width: 46ch; }
 .close-steps { font-size: 12.5px; line-height: 2; color: var(--vmx-fainter); margin: 0; }
 .close-assurances { display: flex; gap: 52px; margin-top: 44px; padding-top: 22px; border-top: 1px solid var(--vmx-rule); flex-wrap: wrap; }
@@ -335,24 +343,15 @@ body {
 .close-assurances p:last-child { font-size: 14.5px; color: var(--vmx-muted); margin: 5px 0 0; }
 
 .footer {
-  border-top: 1px solid var(--vmx-rule); padding: 26px 60px 34px;
+  border-top: 1px solid var(--vmx-rule); padding: 26px var(--vmx-gutter) 34px;
   display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;
 }
 .footer, .footer a { font-size: 12px; color: var(--vmx-fainter); text-decoration: none; }
 .footer-links { display: flex; gap: 18px; }
 
-@media (max-width: 900px) {
-  .band-grid { grid-template-columns: 1fr; gap: 20px; }
-  .hero { grid-template-columns: 1fr; gap: 32px; }
-  .stage { height: auto; }
-  .stick { position: static; height: auto; min-height: 0; padding: 108px 22px 40px; }
-  .band, .band-dark, .band-close, .footer { padding-left: 22px; padding-right: 22px; }
-  .phases, .code-pair { grid-template-columns: 1fr; }
-  .conns { grid-template-columns: repeat(4, 1fr); }
-  .prob-grid { grid-template-columns: repeat(20, 1fr); }
-}
 
-@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+
 
 /* ---- the console screen, inside How it works ---------------------------- */
 .fr-chrome {
@@ -380,6 +379,11 @@ body {
   border-bottom: 1px solid var(--vmx-rule-hairline); opacity: 0;
 }
 .fr-row .m { font-size: 11.5px; }
+.fr-row > .m:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .fr-cfg { font-size: 9.5px !important; color: var(--vmx-fainter); }
 .fr-price { text-align: right; }
 .fr-price.beat { text-decoration: line-through; color: var(--vmx-fainter); }
@@ -399,3 +403,51 @@ body {
 .frame.run .fr-rb { animation: grow 0.62s both; }
 @keyframes grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 @keyframes to-green { from { background: var(--vmx-ink); } to { background: var(--vmx-pass); } }
+
+/* What is left needs a breakpoint because it is a STRUCTURAL change, not a
+   size: a two-column hero becomes one, a sticky stage stops being sticky, and
+   the section links leave the nav. Everything else above sizes itself. */
+@media (max-width: 900px) {
+  .band-grid { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .hero { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  /* The growth trades the text column for the graph; with one column there is
+     nothing to trade, so the copy must not fade. */
+  .hero-text { opacity: 1; transform: none; }
+  .stage { height: auto; }
+  .stick { position: static; height: auto; min-height: 0; }
+
+  .topnav { padding: 0 14px; gap: 10px; }
+  .topnav .navpill:first-of-type { display: none; }
+  .brand { padding: 8px 14px; }
+
+  .cap, .pcap { position: static; display: none; }
+  .cap.on, .pcap.on { display: block; }
+  .caps, .prob-caps { min-height: 0; }
+  .rail { flex-wrap: wrap; gap: 4px 0; }
+
+  /* The console screen is a picture of a desktop app: it drops the columns that
+     cannot fit rather than being redrawn. */
+  .fr-row { grid-template-columns: minmax(0, 1fr) 62px 78px; gap: 8px; }
+  .fr-cfg { display: none; }
+  .fr-body { padding: 16px 16px 18px; }
+  .fr-fig { font-size: clamp(34px, 9vw, 60px); }
+  .code { font-size: 10.5px; }
+  .fr-top { flex-wrap: wrap; gap: 12px; }
+  .fr-rollout { margin-left: 0; text-align: left; }
+
+  /* The svg is 880 user units wide in a narrow column, so an 11px label lands at
+     four. The counter-scale runs the other way here. */
+  .gl { font-size: 23px; }
+  .axl { font-size: 26px; }
+  .cand { r: 10; }
+  .base circle { r: 14; }
+
+  .close-top { flex-direction: column; align-items: flex-start; gap: 26px; }
+  .footer { flex-direction: column; align-items: flex-start; gap: 12px; }
+}
+
+@media (max-width: 420px) {
+  .conns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

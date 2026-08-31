@@ -308,12 +308,14 @@ function main() {
   /* The graph takes the screen over across the first 620px of scroll, then the
      stage releases and the page carries on underneath it. */
   const GROW = 620;
+  const wide = window.matchMedia("(min-width: 901px)");
   if (brand && hero && stage) {
     const onScroll = () => {
       const y = window.scrollY;
       brand.classList.toggle("tight", y > 90);
-      hero.style.setProperty("--p", String(Math.min(Math.max(y / GROW, 0), 1)));
+      hero.style.setProperty("--p", wide.matches ? String(Math.min(Math.max(y / GROW, 0), 1)) : "0");
     };
+    wide.addEventListener("change", onScroll);
     window.addEventListener("scroll", onScroll, { passive: true });
     onScroll();
   }
