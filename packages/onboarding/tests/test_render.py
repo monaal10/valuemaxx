@@ -124,7 +124,7 @@ def test_the_eval_workflow_stub_is_small_and_pinned() -> None:
         }
     }
     job = parsed["jobs"]["eval"]
-    assert job["uses"] == "valuemaxx/eval-runner/.github/workflows/run.yml@v1"
+    assert job["uses"] == "monaal10/valuemaxx/.github/workflows/eval-runner.yml@v1"
     assert job["secrets"] == "inherit"
     # No steps of our own in their repo: nothing to review beyond the call itself.
     assert "steps" not in job

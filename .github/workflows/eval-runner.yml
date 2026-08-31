@@ -61,7 +61,7 @@ jobs:
 
       - name: Run the customer's eval suite, once per arm
         run: |
-          uvx --from valuemaxx-eval-runner valuemaxx-eval-runner \
+          uvx --from valuemaxx valuemaxx-eval-runner \
             --job job.json --out result.json --log runner.log
 
       # Only case ids and verdicts leave this runner. The adapter normalises here, on

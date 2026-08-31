@@ -1,6 +1,9 @@
 [project]
 name = "valuemaxx-eval-runner"
 version = "0.0.0"
+# Never published on its own: it ships inside the single `valuemaxx` wheel, like every
+# other workspace package. `uvx --from valuemaxx valuemaxx-eval-runner` is the entry.
+classifiers = ["Private :: Do Not Upload"]
 description = "Runs a customer's own eval suite once per experiment arm, inside their CI."
 requires-python = ">=3.11"
 license = "LicenseRef-Proprietary"

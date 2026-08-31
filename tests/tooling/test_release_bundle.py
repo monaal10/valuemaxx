@@ -27,11 +27,6 @@ EXCLUDED: dict[str, str] = {
     # the backend — putting it in the backend wheel would couple exactly the two
     # things that need to stay independent.
     "gateway": "ships as its own image; must be deployable without the backend",
-    # Installed on the CUSTOMER's CI runner via `uvx`, not on our backend. Bundling it
-    # into the server wheel would ship a tool nothing there runs, and would tie its
-    # release to the backend's - while the whole point is that a customer's repo pins
-    # one version of it and we can move independently.
-    "eval_runner": "installs on the customer's CI runner via uvx; not part of the backend image",
 }
 
 

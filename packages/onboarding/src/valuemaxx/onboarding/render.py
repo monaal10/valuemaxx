@@ -111,7 +111,7 @@ __all__ = [
 # it, so the job protocol, gateway routing and result schema can all be revised without
 # a second PR into every customer repository. Without this indirection, every protocol
 # change is a fleet-wide migration.
-_RUNNER_WORKFLOW = "valuemaxx/eval-runner/.github/workflows/run.yml"
+_RUNNER_WORKFLOW = "monaal10/valuemaxx/.github/workflows/eval-runner.yml"
 
 
 def render_eval_workflow(*, runner_ref: str) -> str:

@@ -72,6 +72,9 @@ server = [
 # Present once `[cli]` is installed (the command imports valuemaxx.cli, which needs the
 # cli extra's deps). The module is always in the wheel; the deps gate whether it runs.
 valuemaxx = "valuemaxx.cli._entry:main"
+# Runs on a CUSTOMER's CI runner via `uvx --from valuemaxx`. It needs no extra: the
+# runner depends only on the typed contract and the adapters, both already in the wheel.
+valuemaxx-eval-runner = "valuemaxx.eval_runner.__main__:main"
 
 [build-system]
 requires = ["hatchling"]
