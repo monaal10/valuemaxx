@@ -103,3 +103,25 @@ def test_diff_raises_if_a_hunk_would_carry_a_secret() -> None:
     scan = ScanResult(run_boundaries=(bad_boundary,), outcome_sites=(), entity_ids=(), warnings=())
     with pytest.raises(SecretEncounteredError):
         build_reviewable_diff(_proposal(), scan, redact_first=False)
+
+
+def test_the_eval_workflow_rides_in_the_same_pr_when_a_suite_was_confirmed() -> None:
+    """One PR, one review. A second consent moment for a ten-line stub is friction.
+
+    The hunk appears only when a suite was actually confirmed - proposing a workflow
+    to a repo with no eval suite would install a button that starts nothing.
+    """
+    scan = _scan_with_boundary()
+    with_suite = build_reviewable_diff(_proposal(), scan, eval_workflow=True)
+    files = [hunk.file for hunk in with_suite.hunks]
+    assert ".github/workflows/valuemaxx-eval.yml" in files
+
+    without = build_reviewable_diff(_proposal(), scan)
+    assert all(not hunk.file.startswith(".github/") for hunk in without.hunks)
+
+
+def test_the_eval_workflow_hunk_is_additive_like_every_other_hunk() -> None:
+    diff = build_reviewable_diff(_proposal(), _scan_with_boundary(), eval_workflow=True)
+    hunk = next(h for h in diff.hunks if h.file.endswith("valuemaxx-eval.yml"))
+    assert all(line.startswith("+") for line in hunk.lines)
+    assert "workflow_dispatch" in "\n".join(hunk.lines)

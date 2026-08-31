@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import TYPE_CHECKING
@@ -42,6 +43,9 @@ if TYPE_CHECKING:
     from valuemaxx.optimization.search import HalvingResult, SearchCandidate, StageEvaluator
 
 
+_LOG = logging.getLogger(__name__)
+
+
 @dataclass(slots=True)
 class OptimizationService:
     """Coordinates pure algorithms through tenant-scoped repository ports."""
@@ -55,6 +59,14 @@ class OptimizationService:
         Callable[[TenantId, OptimizationControlPolicy, datetime], OptimizationObservation] | None
     ) = None
     run_automatic: Callable[[OptimizationControlPolicy], EvalRecommendation | None] | None = None
+    dispatch_eval: Callable[[OptimizationControlPolicy, str], None] | None = None
+    """Start the customer's own eval suite in THEIR CI for this cycle.
+
+    Injected, and allowed to be absent. The suite runs where their code and secrets
+    are, so it cannot be awaited here — its verdict arrives later through
+    `record_eval_run`, and until it does the cycle carries only the prod-replay result.
+    """
+
     count_call_site_events: Callable[[TenantId, str], int] | None = None
     """Cumulative event count for one call site, the ramp's traffic gate.
 
@@ -431,6 +443,23 @@ class OptimizationService:
             observation=observation,
         )
         self.cycles.upsert(tenant_id, running)
+
+        # The customer's own eval suite runs in THEIR CI, so it cannot be awaited here;
+        # its verdict arrives later through `record_eval_run`. Dispatch is deliberately
+        # best-effort: the eval gate is an ADDITION, and a CI outage that failed the
+        # whole cycle would mean turning evals on could only ever lose a team the
+        # savings the prod-replay gate had already earned.
+        if policy.customer_evals_enabled and self.dispatch_eval is not None:
+            try:
+                self.dispatch_eval(policy, current_cycle_id)
+            except Exception:
+                _LOG.warning(
+                    "eval dispatch failed for call site %s; the gate will report "
+                    "not_evaluated rather than failing the candidate",
+                    call_site_id,
+                    exc_info=True,
+                )
+
         if self.run_automatic is None:
             failed = running.model_copy(
                 update={
