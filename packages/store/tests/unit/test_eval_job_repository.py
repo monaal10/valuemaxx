@@ -154,3 +154,50 @@ async def test_only_an_open_job_is_returned_for_an_experiment(
     assert (await repo.get_for_experiment(_TENANT, "exp_1")) is not None
     await repo.mark_reported(_TENANT, "job_1")
     assert (await repo.get_for_experiment(_TENANT, "exp_1")) is None
+
+
+@pytest.mark.asyncio
+async def test_an_installation_resolves_to_the_tenant_that_linked_it(
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    """How an inbound GitHub webhook acquires a tenant: it arrives with none."""
+    from valuemaxx.core.eval import GithubInstalledRepo
+    from valuemaxx.store.repositories import PgGithubInstallRepository
+
+    repo = PgGithubInstallRepository(sessionmaker)
+    await repo.upsert(
+        _TENANT,
+        GithubInstalledRepo(
+            tenant_id=_TENANT,
+            repository="acme/app",
+            repository_id="12345",
+            installation_id="77",
+            installed_at=_NOW,
+        ),
+    )
+    assert await repo.resolve_tenant("77") == _TENANT
+    # An installation nobody linked resolves to nobody, and is dropped with a reason.
+    assert await repo.resolve_tenant("99") is None
+
+
+@pytest.mark.asyncio
+async def test_a_repository_name_lookup_stays_tenant_scoped(
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    """A name is not a credential; a global lookup would leak another tenant's repos."""
+    from valuemaxx.core.eval import GithubInstalledRepo
+    from valuemaxx.store.repositories import PgGithubInstallRepository
+
+    repo = PgGithubInstallRepository(sessionmaker)
+    await repo.upsert(
+        _TENANT,
+        GithubInstalledRepo(
+            tenant_id=_TENANT,
+            repository="acme/app",
+            repository_id="12345",
+            installation_id="77",
+            installed_at=_NOW,
+        ),
+    )
+    assert await repo.get_by_name(_TENANT, "acme/app") is not None
+    assert await repo.get_by_name(_OTHER, "acme/app") is None

@@ -2,10 +2,14 @@
 
 Fulfils :class:`~valuemaxx.core.eval.GithubInstallRepository` as a virtual subclass.
 
-Every method is tenant-scoped. Unlike the eval-job and binding lookups there is no
-cross-tenant resolve here, and there should not be: a repository name is not a
-credential and resolving one globally would let any tenant learn which repositories
-another has installed.
+One method is deliberately NOT tenant-scoped: :meth:`resolve_tenant` maps an
+installation id to the tenant that linked it. A GitHub webhook arrives with no tenant —
+GitHub does not know about them — so that is the lookup which establishes one. It is not
+declared on the core port, because every method there takes ``tenant_id`` first and a
+lookup whose purpose is to FIND the tenant cannot.
+
+Resolving by repository NAME stays scoped: a name is not a credential, and a global
+lookup would let one tenant learn which repositories another has installed.
 
 No installation token is stored. The installation id is a public identifier; a token is
 minted from it per use and never persisted.
@@ -13,7 +17,7 @@ minted from it per use and never persisted.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from sqlalchemy import select
 from valuemaxx.core.eval.customer_eval import GithubInstalledRepo
@@ -61,6 +65,20 @@ class PgGithubInstallRepository(BaseRepository):
         async with self._sessions() as session:
             row = (await session.execute(stmt)).mappings().one_or_none()
         return None if row is None else _load(row)
+
+    async def resolve_tenant(self, installation_id: str) -> TenantId | None:
+        """Find the tenant that linked ``installation_id``, or None.
+
+        DELIBERATELY NOT tenant-scoped: an inbound GitHub webhook has no tenant, so this
+        is how it acquires one. An installation nobody linked resolves to nobody, and
+        the delivery is dropped with a reason rather than guessed at.
+        """
+        stmt = select(install_table.c.tenant_id).where(
+            install_table.c.installation_id == installation_id
+        )
+        async with self._sessions() as session:
+            row = (await session.execute(stmt)).first()
+        return None if row is None else cast("TenantId", row[0])
 
 
 GithubInstallRepository.register(PgGithubInstallRepository)

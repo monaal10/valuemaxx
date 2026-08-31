@@ -9,10 +9,10 @@ from the live MetaData, so the table already exists there.
 
 Purely additive. Nothing reads it until a tenant installs the App.
 
-It exists to supply the two facts a human confirming an eval suite cannot know: the
+It exists to supply the fact a human confirming an eval suite cannot know: the
 repository's NUMERIC id, which the OIDC check compares because a name can be renamed and
-re-registered by somebody else, and the default branch, which both dispatch and the OIDC
-ref check are pinned to.
+re-registered by somebody else. The default branch is nullable — GitHub's installation
+payload does not carry it, and unlike a numeric id an operator knows their own.
 
 No installation token is stored. The installation ID is a public identifier; a token is
 minted from it per use and never persisted.
@@ -49,11 +49,16 @@ def upgrade() -> None:
         # PART OF THE PRIMARY KEY, like every other tenant-scoped table (§3.2).
         sa.Column("tenant_id", sa.Uuid(), nullable=False, primary_key=True),
         sa.Column("repository_id", sa.String(), nullable=False),
-        sa.Column("default_branch", sa.String(), nullable=False),
+        # Nullable: GitHub's installation payload does not carry it, and a plausible
+        # "main" recorded here would be indistinguishable from a real answer later.
+        sa.Column("default_branch", sa.String(), nullable=True),
         sa.Column("installation_id", sa.String(), nullable=False),
         sa.Column("installed_at", sa.DateTime(timezone=True), nullable=False),
     )
     op.create_index(f"ix_{_TABLE}_tenant", _TABLE, ["tenant_id"])
+    # An inbound webhook arrives with no tenant; this is the index it acquires one
+    # through, so it is on the hot path of every installation delivery.
+    op.create_index(f"ix_{_TABLE}_installation", _TABLE, ["installation_id"])
 
 
 def downgrade() -> None:

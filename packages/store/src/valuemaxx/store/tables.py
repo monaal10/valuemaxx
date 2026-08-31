@@ -581,10 +581,15 @@ github_installed_repo = Table(
     Column("repository", String(), primary_key=True),
     _tenant_id_column(),
     Column("repository_id", String(), nullable=False),
-    Column("default_branch", String(), nullable=False),
+    # NULLABLE: GitHub's installation payload carries id and full_name and nothing
+    # else useful, so the default branch is genuinely unknown until someone says.
+    # Storing a plausible "main" here would be indistinguishable from a real answer.
+    Column("default_branch", String(), nullable=True),
     Column("installation_id", String(), nullable=False),
     Column("installed_at", DateTime(timezone=True), nullable=False),
     Index("ix_valuemaxx_github_installed_repo_tenant", "tenant_id"),
+    # An inbound webhook has no tenant; this is the index it acquires one through.
+    Index("ix_valuemaxx_github_installed_repo_installation", "installation_id"),
 )
 
 

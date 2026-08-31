@@ -44,8 +44,13 @@ def test_a_repository_must_be_owner_slash_name() -> None:
         _repo(repository="app")
 
 
-def test_the_default_branch_is_recorded_because_dispatch_is_limited_to_it() -> None:
-    """Both the workflow dispatch and the OIDC ref check are pinned to this branch."""
+def test_the_default_branch_may_be_absent_because_github_does_not_send_it() -> None:
+    """The installation payload carries id and full_name; it does not carry this.
+
+    Unlike a numeric id, an operator knows their own default branch, so the confirm asks
+    for it rather than this pretending to know.
+    """
+    assert _repo(default_branch=None).default_branch is None
     assert _repo(default_branch="trunk").default_branch == "trunk"
 
 

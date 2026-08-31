@@ -45,6 +45,10 @@ from valuemaxx.core.eval import (
 )
 from valuemaxx.core.ids import TenantId
 from valuemaxx.eval.errors import EvalSuiteNotInstalledError
+from valuemaxx.eval.github_install import (
+    GithubInstallEventError,
+    repos_from_installation_event,
+)
 from valuemaxx.eval.grade import grade_for_label_source
 from valuemaxx.eval.optimization import evaluate_switch
 from valuemaxx.eval.promptfoo import (
@@ -461,6 +465,26 @@ class StartEvalRunInput(BaseModel):
     experiment_id: str
 
 
+class LinkGithubInstallationInput(BaseModel):
+    """The install callback, reporting which repositories an installation covers.
+
+    This is the ONLY place the tenant link is established. A GitHub webhook arrives with
+    no tenant — it cannot, GitHub does not know about them — so the authenticated
+    callback is what says "installation 77 belongs to this workspace". Every later
+    webhook is matched against that.
+    """
+
+    tenant_id: str
+    event: str
+
+
+class LinkGithubInstallationOutput(BaseModel):
+    """Which repositories were recorded, so a caller can see what it just granted."""
+
+    installation_id: str
+    repositories: tuple[str, ...]
+
+
 class ConfirmEvalSuiteInput(BaseModel):
     """A human confirming which repository and command a call site's evals run from.
 
@@ -468,16 +492,21 @@ class ConfirmEvalSuiteInput(BaseModel):
     at confirm time. A guessed eval command that silently runs the wrong thing spends
     the customer's money on something nobody meant, so the confirmation is the gate.
 
-    It deliberately does NOT take the repository's numeric id or its default branch.
-    An operator knows ``acme/app``; they do not know ``12345``, and guessing either is
-    how a binding ends up unable to dispatch. Both are resolved from what the GitHub App
-    installation reported, so a repository the App was never installed on cannot be
-    confirmed — which is right: that binding could never be dispatched to.
+    It deliberately does NOT take the repository's numeric id. An operator knows
+    ``acme/app``; they do not know ``12345``, and the OIDC check compares the id. It is
+    resolved from what the GitHub App installation reported, so a repository the App was
+    never installed on cannot be confirmed — which is right: that binding could never be
+    dispatched to.
+
+    ``default_branch`` IS asked for, because GitHub's installation webhook does not
+    carry it and an operator does know their own. What the installation reported wins
+    when it has one, so a later event correcting it is not overridden by a stale form.
     """
 
     tenant_id: str
     call_site_id: str = Field(min_length=1)
     repository: str = Field(min_length=1, pattern=r"^[^/]+/[^/]+$")
+    default_branch: str = Field(default="main", min_length=1)
     command: tuple[str, ...]
     output_path: str = Field(min_length=1)
     output_format: EvalOutputFormat
@@ -584,6 +613,11 @@ def record_eval_run_handler(request: RecordEvalRunInput) -> RecordEvalRunOutput:
     )
 
 
+_LINK_INSTALL_EXAMPLE = LinkGithubInstallationInput(
+    tenant_id="00000000-0000-0000-0000-000000000000",
+    event='{"action":"created","installation":{"id":77},'
+    '"repositories":[{"id":12345,"full_name":"acme/app"}]}',
+)
 _CONFIRM_SUITE_EXAMPLE = ConfirmEvalSuiteInput(
     tenant_id="00000000-0000-0000-0000-000000000000",
     call_site_id="build-alt.filter-content",
@@ -899,6 +933,51 @@ def register(registry: Registry) -> None:
         )
     )
 
+    def link_github_installation_handler(
+        request: LinkGithubInstallationInput,
+    ) -> LinkGithubInstallationOutput:
+        installs = holder.require().github_installs
+        if installs is None:
+            raise EvalNotWiredError(
+                "no GitHub installation store is wired; the link would be accepted and "
+                "silently dropped, and every later confirm would then fail"
+            )
+        tenant = TenantId(UUID(request.tenant_id))
+        repos = repos_from_installation_event(
+            request.event, tenant_id=tenant, now=datetime.now(UTC)
+        )
+        if not repos:
+            raise GithubInstallEventError(
+                "the installation names no repository we can record; without a numeric "
+                "repository id nothing can be confirmed against it"
+            )
+        for repo in repos:
+            installs.upsert(tenant, repo)
+        return LinkGithubInstallationOutput(
+            installation_id=repos[0].installation_id,
+            repositories=tuple(repo.repository for repo in repos),
+        )
+
+    registry.register(
+        capability(
+            name="link_github_installation",
+            input_model=LinkGithubInstallationInput,
+            output_model=LinkGithubInstallationOutput,
+            handler=link_github_installation_handler,
+            description=(
+                "Record which repositories a GitHub App installation covers, from the "
+                "install callback. This is the only place the tenant link is made: a "
+                "GitHub webhook arrives with no tenant and cannot have one, so every "
+                "later webhook is matched against what this recorded. It stores each "
+                "repository's numeric id, which the OIDC check compares because a name "
+                "can be renamed and re-registered by somebody else."
+            ),
+            surfaces=_RR_SURFACES,
+            mode=Mode.REQUEST_RESPONSE,
+            examples=(_LINK_INSTALL_EXAMPLE,),
+        )
+    )
+
     def confirm_eval_suite_handler(request: ConfirmEvalSuiteInput) -> ConfirmEvalSuiteOutput:
         service = holder.require()
         bindings = service.repo_binding_repo
@@ -927,7 +1006,9 @@ def register(registry: Registry) -> None:
             call_site_id=request.call_site_id,
             repository=request.repository,
             repository_id=installed.repository_id,
-            default_branch=installed.default_branch,
+            # What the installation reported wins; the operator's answer is the fallback
+            # for the common case where GitHub never told us.
+            default_branch=installed.default_branch or request.default_branch,
             spec=EvalRunnerSpec(
                 command=request.command,
                 output_path=request.output_path,

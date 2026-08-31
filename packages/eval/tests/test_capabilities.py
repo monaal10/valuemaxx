@@ -48,6 +48,7 @@ _EXPECTED = {
     "get_recommendation",
     "approve_gate",
     "confirm_eval_suite",
+    "link_github_installation",
 }
 
 
@@ -542,3 +543,41 @@ def test_a_repository_the_app_is_not_installed_on_cannot_be_confirmed() -> None:
     """That binding could never be dispatched to, so storing it would be a lie."""
     with pytest.raises(EvalSuiteNotInstalledError):
         _confirm(_Bindings(), installed=False)
+
+
+def test_linking_an_installation_records_every_repository_it_covers() -> None:
+    """The only place the tenant link is made; a webhook cannot make it."""
+    from valuemaxx.eval.capabilities import LinkGithubInstallationInput
+
+    class _Store:
+        def __init__(self) -> None:
+            self.written: list[GithubInstalledRepo] = []
+
+        def upsert(self, tenant_id: TenantId, repo: GithubInstalledRepo) -> None:
+            del tenant_id
+            self.written.append(repo)
+
+        def get_by_name(self, tenant_id: TenantId, repository: str) -> None:
+            del tenant_id, repository
+            return None
+
+    from unittest.mock import Mock
+
+    store = _Store()
+    registry = _registry()
+    bind_runtime(registry, cast("EvalService", Mock(github_installs=store)))
+    cap = next(c for c in registry.all() if c.name == "link_github_installation")
+    out = cap.handler(
+        LinkGithubInstallationInput(
+            tenant_id=str(uuid4()),
+            event=json.dumps(
+                {
+                    "action": "created",
+                    "installation": {"id": 77},
+                    "repositories": [{"id": 12345, "full_name": "acme/app"}],
+                }
+            ),
+        )
+    )
+    assert [r.repository_id for r in store.written] == ["12345"]
+    assert out.repositories == ("acme/app",)  # type: ignore[attr-defined]

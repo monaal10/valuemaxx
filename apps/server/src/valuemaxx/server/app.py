@@ -73,7 +73,11 @@ from valuemaxx.outcomes.webhook import bind_and_emit, verified_by
 from valuemaxx.server.auth_bridge import make_session_fetcher, neon_auth_engine, utc_now
 from valuemaxx.server.auth_sender import httpx_auth_sender
 from valuemaxx.server.credentials import CredentialRuntime, register_credential_capabilities
-from valuemaxx.server.eval_runs import OidcEvalRunStarter, TokenEvalResultReporter
+from valuemaxx.server.eval_runs import (
+    GithubInstallLinker,
+    OidcEvalRunStarter,
+    TokenEvalResultReporter,
+)
 from valuemaxx.server.provider_keys import StoredKeyResolver
 from valuemaxx.server.settings import DEV_TENANT_ID, ServerSettings
 from valuemaxx.server.store_bridge import StoreBridge, SyncConnectionStore
@@ -410,6 +414,7 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
         def served_counts(tenant_id: TenantId, experiment_id: str) -> Mapping[str, int]:
             return cost_events.count_by_variant(tenant_id, experiment_id)
 
+        app.state.github_install_linker = GithubInstallLinker(installs=bridge.github_installs)
         app.state.eval_result_reporter = (
             TokenEvalResultReporter(jobs=bridge.eval_jobs, served_counts=served_counts)
             if resolved.eval_job_token_secret
@@ -477,6 +482,7 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
         # With a console on this origin, the console IS the dashboard. Serving both
         # means `/` resolves to the self-hosted one and the console is unreachable.
         dashboard=not resolved.console_dist,
+        github_webhook_secret=resolved.github_webhook_secret_bytes(),
     )
 
     # The inbound webhook door for third-party connections. A fixed transport route,
