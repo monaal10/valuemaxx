@@ -1,44 +1,11 @@
 {
   "pages": [
     {
-      "id": "page-1",
-      "name": "Landing"
-    },
-    {
       "id": "page-2",
       "name": "Console"
     }
   ],
   "artboards": [
-    {
-      "file": "LandMain.dc.html",
-      "title": "Landing \u2014 full page, scroll it",
-      "x": 0,
-      "y": 0,
-      "w": 1440,
-      "h": 900,
-      "page": "page-1",
-      "is_interactive": true
-    },
-    {
-      "file": "LandSearch.dc.html",
-      "title": "Alternate hero \u2014 figure first",
-      "x": 1560,
-      "y": 0,
-      "w": 1440,
-      "h": 900,
-      "page": "page-1",
-      "is_interactive": true
-    },
-    {
-      "file": "LandLoop.dc.html",
-      "x": 0,
-      "y": 1040,
-      "w": 1440,
-      "h": 900,
-      "title": "Landing \u2014 hero, looping graph",
-      "page": "page-1"
-    },
     {
       "file": "AppTasks.dc.html",
       "title": "Tasks",
@@ -86,38 +53,6 @@
     }
   ],
   "annotations": [
-    {
-      "id": "page",
-      "x": 0,
-      "y": -400,
-      "w": 650,
-      "page": "page-1",
-      "text": "THE FULL PAGE \u2014 scroll inside the artboard.\n\nHero \u00b7 The problem \u00b7 How it works \u00b7 Turning it on \u00b7 Close.\n\nHERO keeps the search loop and the scroll growth. It is the hook, not the explainer: I measured it, and a normal scroll spends about a SECOND with the graph full width against a nineteen-second cycle. Holding one full pass would need roughly 13,000px of stage.\n\nHOW IT WORKS therefore carries the explanation in a form you can read at your own pace \u2014 the five steps as text, then the console screen they land on. That is only a repetition if the hero actually delivered those five steps, and the measurement says it cannot.\n\nTURNING IT ON now shows BOTH ways an outcome reaches us: from your own code, one line where it happens, and from an app you already use, connected once. Two dashed arcs into valuemaxx, each carrying its own packet.\n\nFixed: the dashboard's rollout bars were 32px tall in a 22px box, so the tallest grew up through its own label."
-    },
-    {
-      "id": "conn",
-      "x": 1120,
-      "y": -400,
-      "w": 440,
-      "page": "page-1",
-      "text": "CONNECT \u2014 real marks from the Simple Icons collection, inlined as SVG paths because the artboard's CSP blocks every external image; a CDN URL would render as a broken tile.\n\nIn brand colour and static. They were lighting one at a time as if an outcome were arriving from each \u2014 but this is a list of what we already speak, not an event feed, and the motion implied traffic that is not what this part of the page is about.\n\nZendesk is the exception: its primary is #03363D, near-black, which disappears on this ground, so it uses its green."
-    },
-    {
-      "id": "loop",
-      "x": 0,
-      "y": 1990,
-      "w": 640,
-      "page": "page-1",
-      "text": "THE SEARCH LOOP, on its own \u2014 the same animation as the hero, without the scroll growth, so it is easier to watch.\n\nFive steps: what you run today \u00b7 it tries other setups on your traffic \u00b7 your limits take out anything worse than your floor or slower than your users will wait \u00b7 the cheapest survivor takes over \u00b7 your traffic moves to it in stages.\n\nQuality and latency are ONE step, because that is one screening pass. The two cheapest survivors are the slow ones, so the latency limit actually changes the answer rather than confirming it.\n\nThe big number falls the whole way through the cycle rather than stepping at one phase, on its own clock, and fades out at the wrap so the jump back to $2.10 is not visible. The winner's dot still says 'if all your traffic ran on it', so the projection is labelled as one."
-    },
-    {
-      "id": "prob",
-      "x": 640,
-      "y": -400,
-      "w": 450,
-      "page": "page-1",
-      "text": "THE PROBLEM \u2014 four beats on a loop.\n\n$82,400 as one solid block, because that is what a bill is \u00b7 the block breaks into the 2,412 calls it was actually made of \u00b7 the 38% that bought nothing turns rust \u00b7 the colour drains back out and they all look identical again.\n\nEnding on not-knowing is the point. The first version coloured both halves green and rust, which turned 840 cells into a quilt with nowhere for the eye to land; only the wasted share changes now, and there are 400 larger cells instead of 840 small ones."
-    },
     {
       "id": "console",
       "x": 0,

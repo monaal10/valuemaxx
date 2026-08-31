@@ -7,10 +7,9 @@ CONN = [("stripe", "invoice_paid · charge_succeeded", "1,204 last 30 days", "li
         ("hubspot", "deal → closedwon", "68 last 30 days", "live"),
         ("salesforce", "opportunity → won", "waiting for the first event", "idle")]
 
-import re
-land = open("_sections.py").read()
-paths = dict(zip(re.findall(r'<span class="conn-name">(\w+)</span>', land),
-                 re.findall(r'<path d="([^"]+)"/></svg>', land)))
+# The marks come from their own files rather than being scraped back out of a
+# generated page — that coupling broke the moment the page's generator went.
+paths = {n: open(f"_icon_{n}.txt").read().strip() for n in BRAND}
 
 conn_rows = "".join(
     f'<div class="row conn">'

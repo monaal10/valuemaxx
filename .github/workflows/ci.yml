@@ -103,3 +103,28 @@ jobs:
         run: if [ -f package.json ]; then npm run lint; fi
       - name: Test
         run: if [ -f package.json ]; then npm test; fi
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      # The landing page has no build step, so nothing else would ever have read
+      # these files. The scatter makes four claims in words and every one of them
+      # has been false on a deployed page; graph.test.js is what keeps them true.
+      - name: Landing — type-check the JS through JSDoc
+        working-directory: web/landing
+        run: npm install --no-audit --no-fund && npm run typecheck
+      - name: Landing — the hero scatter still makes its claims
+        working-directory: web/landing
+        run: npm test
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Console — typecheck and build
+        working-directory: web/console
+        run: bun install --frozen-lockfile && bun run build

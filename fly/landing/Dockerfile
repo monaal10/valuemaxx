@@ -10,7 +10,14 @@ FROM caddy:2-alpine
 # URL, so the page's own `./styles.css` and `./field.js` resolved against / and
 # 404'd. The page shipped unstyled, in Times, with no canvas. Serving it at the
 # root removes the class of bug rather than patching the paths.
-COPY web/landing /srv
+# Named files, not the directory. The directory also holds the type-check config
+# and the geometry's test, and a static server hands out whatever is under its
+# root — a test file on the marketing site is a small leak of how the thing
+# works and an invitation to poke at it.
+COPY web/landing/index.html web/landing/privacy.html web/landing/security.html \
+     web/landing/terms.html /srv/
+COPY web/landing/styles.css web/landing/_page.css /srv/
+COPY web/landing/landing.js web/landing/graph.js /srv/
 # Alongside, not inside: styles.css imports ../shared/tokens.css, which from
 # /styles.css resolves to /shared/tokens.css. The same three files the console
 # uses, so the two surfaces cannot drift apart.

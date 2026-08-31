@@ -1,3 +1,4 @@
+// @ts-check
 /* The landing page's four moving parts.
  *
  * The scatter, the problem grid and the connector tiles are BUILT here rather
@@ -7,13 +8,19 @@
  * a data point is made here.
  */
 
+import { buildScatter, BASE, FLOOR, XL, XR, YT, YB } from "./graph.js";
+
 const PASS = "#1f7a52";
 const RUST = "#b3502c";
 const FAINT = "#83848a";
 const INK = "#16161a";
 
-/* A seeded generator, because a scatter that reshuffles on every reload is a
- * different claim every time and cannot be checked against the copy. */
+
+/** A seeded generator, because a grid that reshuffles on every reload is a
+ * different claim every time and cannot be checked against the copy.
+ * @param {number} seed
+ * @returns {() => number}
+ */
 function rng(seed) {
   let s = seed;
   return () => {
@@ -32,106 +39,40 @@ const STEPS = [
   ["Rollout", "Your traffic moves to it in stages — then it starts looking again."],
 ];
 
-const W = 880, H = 400, XL = 46, XR = 812, YT = 24, YB = 344, FLOOR = 246;
+const W = 880, H = 400;
 
-const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
-/* Below 900px the labels are drawn ~1.9x larger in user units so they survive
-   the svg's own downscale, so every exclusion box is sized for THAT case. Using
-   the desktop size and switching on a media query would leave the geometry
-   wrong for anyone who resizes across the breakpoint. */
-const LABEL_SCALE = 1.9;
-const box = (cx, cy, w, h) => ({
-  x0: cx - (w * LABEL_SCALE) / 2,
-  x1: cx + (w * LABEL_SCALE) / 2,
-  y0: cy - (h * LABEL_SCALE) / 2,
-  y1: cy + (h * LABEL_SCALE) / 2,
-});
-/* A dot is r=5.5; the pad keeps a clear gap rather than a touching edge. */
-const hits = (p, boxes) =>
-  boxes.some((b) => p[0] > b.x0 - 9 && p[0] < b.x1 + 9 && p[1] > b.y0 - 9 && p[1] < b.y1 + 9);
-const BASE = [712, 108];
+/* Colours the svg needs as literals; everything else about the plot's shape
+   comes from graph.js, which is the only place the geometry is decided. */
 const RX = XL + 8, RY = 62;
 
 function buildPlot() {
-  const rand = rng(31);
-  const raw = [];
-  for (let i = 0; i < 26; i++) {
-    const t = (i + 0.12 + rand() * 0.76) / 26;
-    const x = XL + 34 + t * (XR - XL - 74);
-    const y = Math.min(Math.max(92 + Math.pow(1 - t, 1.45) * 244 + (rand() - 0.5) * 68, 56), YB - 16);
-    if (Math.abs(x - BASE[0]) > 46) raw.push([x, y]);
-  }
-  /* One definition of "survivor". This filtered at FLOOR - 26 while cls() below
-     classed anything above FLOOR as a survivor, so points in the gap were drawn
-     green and cheaper than the winner — which makes "the cheapest one still
-     standing" visibly false. */
-  const above = raw.filter((p) => p[1] < FLOOR).sort((a, b) => a[0] - b[0]);
-  /* The two cheapest survivors are the slow ones, so the latency limit has to
-     change the answer rather than confirm it. */
-  const slow = new Set(above.slice(0, 2));
-  /* The winner is the cheapest survivor, full stop — picking a different one to
-     make room would put cheaper survivors to its left and make the caption
-     false. When it crowds the slow pair, the SLOW ones move cheaper instead,
-     which is a direction they can go without changing what they mean. */
-  const win = above[2];
-  /* Clearance from the floor is a drawing concern, so it is fixed by moving the
-     winner up rather than by excluding it from selection. */
-  if (FLOOR - win[1] < 34) win[1] = FLOOR - 34;
-  const slowPair = [...slow];
-  for (const p of slowPair) {
-    if (win[0] - p[0] < 82) p[0] = Math.max(win[0] - 82 - Math.random() * 34, XL + 34);
-  }
+  const { points, win, labels, slowLabel } = buildScatter(31);
 
-  /* The labels are drawn at fixed offsets from the points they name, so a
-     randomly placed candidate lands on top of one often enough to matter. Each
-     label claims a box and any OTHER point inside it is pushed vertically until
-     it is clear — never across the quality floor, which would silently change
-     what the point means. */
-  const slowSeed = [...slow];
-  const labelBoxes = [
-    box(BASE[0], BASE[1] - 32, 96, 22),
-    box(BASE[0], BASE[1], 30, 30),
-    box(mean(slowSeed.map((p) => p[0])), Math.max(...slowSeed.map((p) => p[1])) + 36, 66, 20),
-    box(win[0], win[1] - 32, 46, 22),
-    box(win[0], win[1], 34, 34),
-    box(XR - 62, FLOOR - 11, 130, 20),
-  ];
-  const fixed = new Set([win, ...slow]);
-  for (const p of raw) {
-    if (fixed.has(p)) continue;
-    const ceiling = p[1] > FLOOR ? FLOOR + 8 : 56;
-    const floor = p[1] > FLOOR ? YB - 16 : FLOOR - 8;
-    for (let attempt = 0; attempt < 24 && hits(p, labelBoxes); attempt++) {
-      const step = 8 * (attempt % 2 === 0 ? 1 : -1) * Math.ceil((attempt + 1) / 2);
-      const moved = Math.min(Math.max(p[1] + step, ceiling), floor);
-      /* Clamped against its own side of the floor and still colliding: slide it
-         sideways instead of leaving it under the text. */
-      if (moved === p[1]) p[0] = Math.min(Math.max(p[0] + 14, XL + 30), XR - 40);
-      p[1] = moved;
-    }
-  }
-
+  /** @param {import("./graph.js").Point} p */
   const cls = (p) => {
-    if (p[1] > FLOOR) return "cand qfail";
-    if (slow.has(p)) return "cand lfail";
+    if (p.kind === "qfail") return "cand qfail";
+    if (p.kind === "slow") return "cand lfail";
     return "cand ok" + (p === win ? " isw" : "");
   };
 
-  const dots = raw
-    .map((p, i) => `<circle class="${cls(p)}" cx="${p[0].toFixed(0)}" cy="${p[1].toFixed(0)}" r="5.5" style="transition-delay:${i * 46}ms"/>`)
+  const dots = points
+    .map((p, i) => `<circle class="${cls(p)}" cx="${p.x.toFixed(0)}" cy="${p.y.toFixed(0)}" r="5.5" style="transition-delay:${i * 46}ms"/>`)
     .join("");
 
-  const slowPts = [...slow];
-  const slowX = slowPts.reduce((a, p) => a + p[0], 0) / slowPts.length;
-  const slowY = Math.max(...slowPts.map((p) => p[1])) + 38;
-  const strikes = slowPts
-    .map((p) => `<g><line x1="${p[0] - 6}" y1="${p[1] - 6}" x2="${p[0] + 6}" y2="${p[1] + 6}" stroke="${RUST}" stroke-width="1.4"/><line x1="${p[0] + 6}" y1="${p[1] - 6}" x2="${p[0] - 6}" y2="${p[1] + 6}" stroke="${RUST}" stroke-width="1.4"/></g>`)
+  const strikes = points
+    .filter((p) => p.kind === "slow")
+    .map((p) => `<g><line x1="${(p.x - 6).toFixed(0)}" y1="${(p.y - 6).toFixed(0)}" x2="${(p.x + 6).toFixed(0)}" y2="${(p.y + 6).toFixed(0)}" stroke="${RUST}" stroke-width="1.4"/><line x1="${(p.x + 6).toFixed(0)}" y1="${(p.y - 6).toFixed(0)}" x2="${(p.x - 6).toFixed(0)}" y2="${(p.y + 6).toFixed(0)}" stroke="${RUST}" stroke-width="1.4"/></g>`)
     .join("");
 
-  const ramp = [["1%", 9], ["5%", 22], ["25%", 48], ["100%", 88]]
+  /** @type {ReadonlyArray<readonly [string, number]>} */
+  const stages = [["1%", 9], ["5%", 22], ["25%", 48], ["100%", 88]];
+  const ramp = stages
     .map(([lab, h], i) =>
       `<g class="rmp" style="transition-delay:${i * 260}ms"><rect x="${RX + i * 44}" y="${RY + 92 - h}" width="30" height="${h}" fill="${PASS}" rx="1.5"/><text x="${RX + 15 + i * 44}" y="${RY + 108}" text-anchor="middle" class="gl" fill="${FAINT}">${lab}</text></g>`)
     .join("");
+
+  const winLabel = labels.find((l) => l.name === "$1.62");
+  const todayLabel = labels.find((l) => l.name === "TODAY · $2.10");
 
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="A scatter of candidate setups, priced against quality, with the cheapest one that holds your limits marked.">
     <line class="ax" x1="${XL}" y1="${YB}" x2="${XR}" y2="${YB}" stroke="${INK}" stroke-opacity="0.26" stroke-dasharray="1 4"/>
@@ -143,15 +84,15 @@ function buildPlot() {
       <text x="${XR}" y="${FLOOR - 9}" text-anchor="end" class="gl" fill="${RUST}">YOUR QUALITY FLOOR</text>
     </g>
     ${dots}
-    <g class="strikes">${strikes}<text x="${slowX.toFixed(0)}" y="${slowY.toFixed(0)}" text-anchor="middle" class="gl" fill="${RUST}">TOO SLOW</text></g>
+    <g class="strikes">${strikes}<text x="${slowLabel.x.toFixed(0)}" y="${slowLabel.y.toFixed(0)}" text-anchor="middle" class="gl" fill="${RUST}">TOO SLOW</text></g>
     <g class="base">
-      <circle cx="${BASE[0]}" cy="${BASE[1]}" r="8" fill="${INK}"/>
-      <text x="${BASE[0]}" y="${BASE[1] - 30}" text-anchor="middle" class="gl" fill="${INK}">TODAY · $2.10</text>
+      <circle cx="${BASE.x}" cy="${BASE.y}" r="8" fill="${INK}"/>
+      <text x="${BASE.x}" y="${(todayLabel ? BASE.y - 30 : BASE.y - 30)}" text-anchor="middle" class="gl" fill="${INK}">TODAY · $2.10</text>
     </g>
     <g class="win">
-      <circle class="ring" cx="${win[0].toFixed(0)}" cy="${win[1].toFixed(0)}" r="9" fill="none" stroke="${PASS}" stroke-width="1.5"/>
-      <circle cx="${win[0].toFixed(0)}" cy="${win[1].toFixed(0)}" r="8" fill="${PASS}"/>
-      <text x="${win[0].toFixed(0)}" y="${(win[1] - 30).toFixed(0)}" text-anchor="middle" class="gl" fill="${PASS}">$1.62</text>
+      <circle class="ring" cx="${win.x.toFixed(0)}" cy="${win.y.toFixed(0)}" r="9" fill="none" stroke="${PASS}" stroke-width="1.5"/>
+      <circle cx="${win.x.toFixed(0)}" cy="${win.y.toFixed(0)}" r="8" fill="${PASS}"/>
+      <text x="${win.x.toFixed(0)}" y="${(win.y - 30).toFixed(0)}" text-anchor="middle" class="gl" fill="${PASS}">$1.62</text>
     </g>
     <g class="ramp">
       <rect x="${RX - 16}" y="${RY - 26}" width="200" height="150" fill="var(--vmx-ground)" stroke="${INK}" stroke-opacity="0.12" rx="8"/>
@@ -186,10 +127,13 @@ function startSearch() {
     fall.textContent = "$" + (TOP - (TOP - LOW) * (1 - Math.pow(1 - t, 1.25))).toFixed(2);
   }, 140);
 
+  /** @type {ReadonlyArray<readonly [number, number]>} */
   const beats = [[1, 2700], [2, 3300], [3, 4400], [4, 3400], [5, 4200], [0, 900]];
   let i = 0;
   const tick = () => {
-    const [p, hold] = beats[i];
+    const beat = beats[i] ?? beats[0];
+    if (beat === undefined) return;
+    const [p, hold] = beat;
     viz.dataset.phase = String(p);
     stps.forEach((el, k) => el.classList.toggle("on", k === p - 1));
     capEls.forEach((el, k) => el.classList.toggle("on", k === p - 1));
@@ -226,10 +170,13 @@ function startProblem() {
   caps.innerHTML = PROB_CAPS.map((c) => `<p class="pcap">${c}</p>`).join("");
   const capEls = [...caps.children];
 
+  /** @type {ReadonlyArray<readonly [number, number]>} */
   const beats = [[1, 2600], [2, 3200], [3, 3600], [4, 3800]];
   let i = 0;
   const tick = () => {
-    const [p, hold] = beats[i];
+    const beat = beats[i] ?? beats[0];
+    if (beat === undefined) return;
+    const [p, hold] = beat;
     grid.dataset.p = String(p);
     capEls.forEach((el, k) => el.classList.toggle("on", k === p - 1));
     leg.classList.toggle("on", p === 3);

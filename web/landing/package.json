@@ -1,0 +1,13 @@
+{
+  "name": "@valuemaxx/landing",
+  "private": true,
+  "type": "module",
+  "//": "No bundler and no build step — the page ships as the files in this directory. TypeScript is here only to type-check the JS through JSDoc; it never emits.",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --test graph.test.js"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "//": "The landing page ships as plain JS with no build step — see fly/landing/Dockerfile. This config never emits; it only type-checks the JS through JSDoc, so a typo'd class name or a wrong argument fails a gate instead of failing silently in a browser.",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "types": []
+  },
+  "include": ["landing.js", "graph.js"]
+}

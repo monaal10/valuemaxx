@@ -52,3 +52,7 @@ scratch/
 # payload and the local previews are build output.
 .design/valuemaxx-console.html
 .design/_pv-*.html
+
+# Wrangler's local state — miniflare caches and sqlite WAL files, written by
+# `wrangler dev`, machine-local and never part of a build.
+**/.wrangler/
