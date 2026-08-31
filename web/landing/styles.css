@@ -437,8 +437,8 @@ body {
 
   /* The svg is 880 user units wide in a narrow column, so an 11px label lands at
      four. The counter-scale runs the other way here. */
-  .gl { font-size: 23px; }
-  .axl { font-size: 26px; }
+  .gl { font-size: 19px; }
+  .axl { font-size: 23px; }
   .cand { r: 10; }
   .base circle { r: 14; }
 

@@ -33,6 +33,22 @@ const STEPS = [
 ];
 
 const W = 880, H = 400, XL = 46, XR = 812, YT = 24, YB = 344, FLOOR = 246;
+
+const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
+/* Below 900px the labels are drawn ~1.9x larger in user units so they survive
+   the svg's own downscale, so every exclusion box is sized for THAT case. Using
+   the desktop size and switching on a media query would leave the geometry
+   wrong for anyone who resizes across the breakpoint. */
+const LABEL_SCALE = 1.9;
+const box = (cx, cy, w, h) => ({
+  x0: cx - (w * LABEL_SCALE) / 2,
+  x1: cx + (w * LABEL_SCALE) / 2,
+  y0: cy - (h * LABEL_SCALE) / 2,
+  y1: cy + (h * LABEL_SCALE) / 2,
+});
+/* A dot is r=5.5; the pad keeps a clear gap rather than a touching edge. */
+const hits = (p, boxes) =>
+  boxes.some((b) => p[0] > b.x0 - 9 && p[0] < b.x1 + 9 && p[1] > b.y0 - 9 && p[1] < b.y1 + 9);
 const BASE = [712, 108];
 const RX = XL + 8, RY = 62;
 
@@ -45,11 +61,55 @@ function buildPlot() {
     const y = Math.min(Math.max(92 + Math.pow(1 - t, 1.45) * 244 + (rand() - 0.5) * 68, 56), YB - 16);
     if (Math.abs(x - BASE[0]) > 46) raw.push([x, y]);
   }
-  const above = raw.filter((p) => p[1] < FLOOR - 26).sort((a, b) => a[0] - b[0]);
+  /* One definition of "survivor". This filtered at FLOOR - 26 while cls() below
+     classed anything above FLOOR as a survivor, so points in the gap were drawn
+     green and cheaper than the winner — which makes "the cheapest one still
+     standing" visibly false. */
+  const above = raw.filter((p) => p[1] < FLOOR).sort((a, b) => a[0] - b[0]);
   /* The two cheapest survivors are the slow ones, so the latency limit has to
      change the answer rather than confirm it. */
   const slow = new Set(above.slice(0, 2));
+  /* The winner is the cheapest survivor, full stop — picking a different one to
+     make room would put cheaper survivors to its left and make the caption
+     false. When it crowds the slow pair, the SLOW ones move cheaper instead,
+     which is a direction they can go without changing what they mean. */
   const win = above[2];
+  /* Clearance from the floor is a drawing concern, so it is fixed by moving the
+     winner up rather than by excluding it from selection. */
+  if (FLOOR - win[1] < 34) win[1] = FLOOR - 34;
+  const slowPair = [...slow];
+  for (const p of slowPair) {
+    if (win[0] - p[0] < 82) p[0] = Math.max(win[0] - 82 - Math.random() * 34, XL + 34);
+  }
+
+  /* The labels are drawn at fixed offsets from the points they name, so a
+     randomly placed candidate lands on top of one often enough to matter. Each
+     label claims a box and any OTHER point inside it is pushed vertically until
+     it is clear — never across the quality floor, which would silently change
+     what the point means. */
+  const slowSeed = [...slow];
+  const labelBoxes = [
+    box(BASE[0], BASE[1] - 32, 96, 22),
+    box(BASE[0], BASE[1], 30, 30),
+    box(mean(slowSeed.map((p) => p[0])), Math.max(...slowSeed.map((p) => p[1])) + 36, 66, 20),
+    box(win[0], win[1] - 32, 46, 22),
+    box(win[0], win[1], 34, 34),
+    box(XR - 62, FLOOR - 11, 130, 20),
+  ];
+  const fixed = new Set([win, ...slow]);
+  for (const p of raw) {
+    if (fixed.has(p)) continue;
+    const ceiling = p[1] > FLOOR ? FLOOR + 8 : 56;
+    const floor = p[1] > FLOOR ? YB - 16 : FLOOR - 8;
+    for (let attempt = 0; attempt < 24 && hits(p, labelBoxes); attempt++) {
+      const step = 8 * (attempt % 2 === 0 ? 1 : -1) * Math.ceil((attempt + 1) / 2);
+      const moved = Math.min(Math.max(p[1] + step, ceiling), floor);
+      /* Clamped against its own side of the floor and still colliding: slide it
+         sideways instead of leaving it under the text. */
+      if (moved === p[1]) p[0] = Math.min(Math.max(p[0] + 14, XL + 30), XR - 40);
+      p[1] = moved;
+    }
+  }
 
   const cls = (p) => {
     if (p[1] > FLOOR) return "cand qfail";
@@ -63,7 +123,7 @@ function buildPlot() {
 
   const slowPts = [...slow];
   const slowX = slowPts.reduce((a, p) => a + p[0], 0) / slowPts.length;
-  const slowY = Math.min(...slowPts.map((p) => p[1])) + 26;
+  const slowY = Math.max(...slowPts.map((p) => p[1])) + 38;
   const strikes = slowPts
     .map((p) => `<g><line x1="${p[0] - 6}" y1="${p[1] - 6}" x2="${p[0] + 6}" y2="${p[1] + 6}" stroke="${RUST}" stroke-width="1.4"/><line x1="${p[0] + 6}" y1="${p[1] - 6}" x2="${p[0] - 6}" y2="${p[1] + 6}" stroke="${RUST}" stroke-width="1.4"/></g>`)
     .join("");
@@ -86,12 +146,12 @@ function buildPlot() {
     <g class="strikes">${strikes}<text x="${slowX.toFixed(0)}" y="${slowY.toFixed(0)}" text-anchor="middle" class="gl" fill="${RUST}">TOO SLOW</text></g>
     <g class="base">
       <circle cx="${BASE[0]}" cy="${BASE[1]}" r="8" fill="${INK}"/>
-      <text x="${BASE[0]}" y="${BASE[1] - 19}" text-anchor="middle" class="gl" fill="${INK}">TODAY · $2.10</text>
+      <text x="${BASE[0]}" y="${BASE[1] - 30}" text-anchor="middle" class="gl" fill="${INK}">TODAY · $2.10</text>
     </g>
     <g class="win">
       <circle class="ring" cx="${win[0].toFixed(0)}" cy="${win[1].toFixed(0)}" r="9" fill="none" stroke="${PASS}" stroke-width="1.5"/>
       <circle cx="${win[0].toFixed(0)}" cy="${win[1].toFixed(0)}" r="8" fill="${PASS}"/>
-      <text x="${win[0].toFixed(0)}" y="${(win[1] - 19).toFixed(0)}" text-anchor="middle" class="gl" fill="${PASS}">$1.62</text>
+      <text x="${win[0].toFixed(0)}" y="${(win[1] - 30).toFixed(0)}" text-anchor="middle" class="gl" fill="${PASS}">$1.62</text>
     </g>
     <g class="ramp">
       <rect x="${RX - 16}" y="${RY - 26}" width="200" height="150" fill="var(--vmx-ground)" stroke="${INK}" stroke-opacity="0.12" rx="8"/>
