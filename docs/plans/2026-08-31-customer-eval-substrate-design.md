@@ -76,18 +76,43 @@ we would have to run in every customer repo, and it would differ per framework.
 
 We do not have to. The gateway already sees the full request body and already rewrites
 it: `config.ts` has `BoundedConfigPatch` (model, reasoning effort, max tokens) and
-`prepareRequestBody`. And `headers.ts` already defines `x-vmx-experiment`,
-`x-vmx-variant` and `x-vmx-variants` — captured today, with its own comment noting *no
-engine reads them yet*.
+`prepareRequestBody`. An arm selects the patch, where today only a `DeploymentPolicy`
+rollout does.
 
-So the override is: the eval job points its provider base URL at our gateway and
-stamps `x-vmx-experiment` + `x-vmx-variant` per arm; the gateway resolves the arm to a
-patch and applies it. **Their eval file is never modified.** The same mechanism works
-for promptfoo, pytest, Braintrust, or a bash script, because it operates below all of
-them.
+### The arm rides in the URL, not in a header
 
-The work here is wiring a dormant header to existing body-rewrite code — an experiment
-arm selects the patch, where today only a `DeploymentPolicy` rollout does.
+The runner's only lever over a customer's eval is the ENVIRONMENT it launches the
+command in. It runs `bun run eval` (or `pytest`, or a script) as a subprocess; it
+cannot reach inside their code and add a header to whatever HTTP client the harness
+constructs.
+
+Base URL is settable that way in every SDK — `OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL`,
+`GOOGLE_GEMINI_BASE_URL`. Custom headers are not: no SDK defines an env var for
+"attach this header to every request". promptfoo can set headers, but only inside
+`promptfooconfig.yaml` — the file this design promises not to rewrite.
+
+So the arm is encoded in the base URL the runner hands the subprocess:
+
+```
+https://<gateway>/x/<job_token>/<variant>/openai/v1
+```
+
+One env var per arm, identical command, no file touched:
+
+```bash
+OPENAI_BASE_URL=https://gw/x/jt_a1b2/incumbent/openai/v1  bun run eval
+OPENAI_BASE_URL=https://gw/x/jt_a1b2/candidate/openai/v1  bun run eval
+```
+
+`index.ts` matches provider routes by pathname prefix today. It gains one step ahead of
+that: strip a leading `/x/<token>/<variant>`, resolve the token to tenant, experiment
+and call site, then run the existing match on the remainder. The token is short-lived
+and scoped to one experiment, so the address is also the authorization.
+
+`x-vmx-experiment` / `x-vmx-variant` remain, and remain the right mechanism for a host
+running its own experiment inside their application, where they DO control the client.
+They are simply not how our runner talks to us, because the runner is the one caller
+that cannot set them.
 
 `ConfigIdentity` (`systemHash` / `toolsHash` / `paramsHash` / `configId`), also already
 in `config.ts`, is the identity the baseline fingerprint below is built on.
@@ -333,7 +358,7 @@ easy ones:
 
 ## Sequencing
 
-1. Gateway: make `x-vmx-experiment` / `x-vmx-variant` select a config patch.
+1. Gateway: make an arm select a config patch, addressed by `/x/<token>/<variant>`.
 2. Core types: the job contract, the canonical result, the `customer_eval` rung.
 3. The reusable workflow and its adapters (promptfoo first — it covers vibechk).
 4. Result ingest, OIDC token exchange, `not_evaluated` handling.

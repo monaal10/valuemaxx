@@ -36,6 +36,13 @@ export interface ExperimentArm {
 
 export interface ExperimentPolicy {
   readonly experimentId: string;
+  /**
+   * When present, ONLY a request bearing this token may be served an arm. An
+   * experiment id is not a secret — it appears in reports — so a token-scoped policy
+   * must not also unlock on the id, or anyone who read one could serve themselves a
+   * candidate configuration.
+   */
+  readonly jobToken?: string;
   readonly provider: Provider;
   readonly callSiteId: string;
   readonly arms: readonly ExperimentArm[];
@@ -76,6 +83,7 @@ export async function prepareRequestBody(args: {
   policyRaw: string | undefined;
   experiment?: string | undefined;
   variant?: string | undefined;
+  jobToken?: string | undefined;
   experimentPolicyRaw?: string | undefined;
 }): Promise<PreparedRequest> {
   const originalIdentity = await configIdentity(args.provider, args.originalBody);
@@ -85,9 +93,7 @@ export async function prepareRequestBody(args: {
     deploymentId: undefined,
     arm: undefined,
   };
-  if (args.bypass || !args.originalBody || !args.callSiteId || !originalIdentity) {
-    return unchanged;
-  }
+  if (args.bypass || !args.originalBody || !originalIdentity) return unchanged;
 
   // An arm is checked BEFORE a rollout and takes the request out of it. A rollout
   // patch stacked onto a measured arm would mean the arm we served is not the arm we
@@ -97,7 +103,9 @@ export async function prepareRequestBody(args: {
     return served(args, arm, originalIdentity, unchanged);
   }
 
-  if (!args.enforcementEnabled) return unchanged;
+  // A rollout rewrites traffic that never opted in per request, so it needs the call
+  // site it was measured on. An arm does not: the caller addressed the arm itself.
+  if (!args.callSiteId || !args.enforcementEnabled) return unchanged;
   const policy = parseDeploymentPolicy(args.policyRaw);
   if (
     !policy ||
@@ -130,17 +138,22 @@ function matchingArm(args: {
   callSiteId: string | undefined;
   experiment?: string | undefined;
   variant?: string | undefined;
+  jobToken?: string | undefined;
   experimentPolicyRaw?: string | undefined;
 }): ExperimentArm | undefined {
-  if (!args.experiment || !args.variant) return undefined;
+  if (!args.variant) return undefined;
   const policy = parseExperimentPolicy(args.experimentPolicyRaw);
-  if (
-    !policy ||
-    policy.experimentId !== args.experiment ||
-    policy.provider !== args.provider ||
-    policy.callSiteId !== args.callSiteId
-  ) {
-    return undefined;
+  if (!policy || policy.provider !== args.provider) return undefined;
+
+  if (policy.jobToken !== undefined) {
+    // Addressed by URL, which is how the eval runner reaches us. The token carries the
+    // scope, so no call-site header is required — an eval runs the customer's own code
+    // untouched and will never set one.
+    if (args.jobToken !== policy.jobToken) return undefined;
+  } else {
+    // Addressed by header, which is how a host runs its own in-app experiment.
+    if (!args.experiment || policy.experimentId !== args.experiment) return undefined;
+    if (policy.callSiteId !== args.callSiteId) return undefined;
   }
   return policy.arms.find((candidate) => candidate.variant === args.variant);
 }
@@ -179,9 +192,14 @@ async function served(
 export function parseExperimentPolicy(raw: string | undefined): ExperimentPolicy | undefined {
   const value = parseObject(raw);
   if (!value) return undefined;
-  if (!hasOnlyKeys(value, ["experimentId", "provider", "callSiteId", "arms"])) return undefined;
-  const { experimentId, provider, callSiteId, arms } = value;
+  if (!hasOnlyKeys(value, ["experimentId", "jobToken", "provider", "callSiteId", "arms"])) {
+    return undefined;
+  }
+  const { experimentId, jobToken, provider, callSiteId, arms } = value;
   if (typeof experimentId !== "string" || experimentId.trim() === "") return undefined;
+  if (jobToken !== undefined && (typeof jobToken !== "string" || jobToken.trim() === "")) {
+    return undefined;
+  }
   if (!isProvider(provider)) return undefined;
   if (typeof callSiteId !== "string" || callSiteId.trim() === "") return undefined;
   if (!Array.isArray(arms) || arms.length === 0) return undefined;
@@ -200,7 +218,13 @@ export function parseExperimentPolicy(raw: string | undefined): ExperimentPolicy
     seen.add(variant);
     parsed.push({ variant, patch });
   }
-  return { experimentId, provider, callSiteId, arms: parsed };
+  return {
+    experimentId,
+    provider,
+    callSiteId,
+    arms: parsed,
+    ...(jobToken === undefined ? {} : { jobToken }),
+  };
 }
 
 type JsonObject = Record<string, unknown>;
