@@ -22,6 +22,7 @@ from valuemaxx.api.projection import (
     mount_capabilities,
     mount_eval_result_route,
     mount_eval_run_route,
+    mount_github_install_route,
 )
 
 if TYPE_CHECKING:
@@ -60,6 +61,7 @@ def build_app(
     dashboard: bool = True,
     eval_run_starter: EvalRunStarter | None = None,
     eval_result_reporter: EvalResultReporter | None = None,
+    github_webhook_secret: bytes | None = None,
 ) -> FastAPI:
     """Build the API app: project every ``Surface.API`` capability onto a route.
 
@@ -85,6 +87,9 @@ def build_app(
             Absent, ``POST /start_eval_run`` 404s — honest about a feature that is off.
         eval_result_reporter: accepts a run reported by a customer's CI, authenticated
             by its job token. Same lifecycle as ``eval_run_starter``.
+        github_webhook_secret: the GitHub App's webhook secret. ``None`` leaves the
+            installation webhook unmounted — verifying nothing would make it an
+            unauthenticated write of which repositories a tenant has.
         lifespan: an optional ASGI lifespan context manager run on startup/shutdown
             (the assembly app uses it to open its store + wire persistence runtimes,
             and dispose the engine on shutdown). When ``None`` there is no
@@ -119,6 +124,7 @@ def build_app(
     app.state.eval_result_reporter = eval_result_reporter
     mount_eval_run_route(app)
     mount_eval_result_route(app)
+    mount_github_install_route(app, github_webhook_secret)
     mount_mcp_route(app, registry, auth)
     # The local dashboard at GET / — `valuemaxx view`'s destination. Mounted last so a
     # capability named `/` could never be shadowed by it, and skipped entirely when a

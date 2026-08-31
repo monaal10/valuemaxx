@@ -26,6 +26,7 @@ import logging
 import time
 import urllib.request
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Final, cast
 
 from valuemaxx.auth.github_oidc import verify_github_oidc
@@ -36,6 +37,10 @@ from valuemaxx.eval.capabilities import (
     record_eval_run_handler,
 )
 from valuemaxx.eval.dispatch_auth import GITHUB_OIDC_ISSUER, EvalDispatchDeniedError
+from valuemaxx.eval.github_install import (
+    GithubInstallEventError,
+    repos_from_installation_event,
+)
 from valuemaxx.eval.job_token import job_token_hash
 from valuemaxx.eval.start_run import build_eval_run_payload
 
@@ -47,6 +52,7 @@ if TYPE_CHECKING:
     from valuemaxx.server.store_bridge import (
         SyncEvalJobRepository,
         SyncEvalRepoBindingRepository,
+        SyncGithubInstallRepository,
     )
 
 _LOG = logging.getLogger(__name__)
@@ -176,3 +182,57 @@ class TokenEvalResultReporter:
         # open to be reported again, not consumed by an attempt that produced nothing.
         self.jobs.mark_reported(job.tenant_id, job.job_id)
         return recorded
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+@dataclass
+class GithubInstallLinker:
+    """Records what a signed GitHub installation delivery reports.
+
+    The delivery has no tenant and cannot have one — GitHub does not know about them —
+    so it acquires one by installation id, which the authenticated install callback
+    recorded first. An installation nobody linked is dropped with a reason rather than
+    guessed at: writing rows for it would let anyone who can forge a signature decide
+    which repositories a tenant has.
+    """
+
+    installs: SyncGithubInstallRepository
+    now: Callable[[], datetime] = _utc_now
+
+    def record(self, event: str) -> dict[str, object]:
+        """Upsert the repositories the event names, under the tenant that linked it."""
+        try:
+            installation_id = _installation_id(event)
+        except GithubInstallEventError as exc:
+            return {"accepted": False, "reason": "unreadable_event", "detail": str(exc)}
+
+        tenant = self.installs.resolve_tenant(installation_id)
+        if tenant is None:
+            # Recorded, tenant-less, with a reason - never a 500, and never a guess.
+            _LOG.info(
+                "github installation %s is not linked to any workspace; dropping",
+                installation_id,
+            )
+            return {"accepted": False, "reason": "installation_not_linked"}
+
+        repos = repos_from_installation_event(event, tenant_id=tenant, now=self.now())
+        for repo in repos:
+            self.installs.upsert(tenant, repo)
+        return {"accepted": True, "repositories": [repo.repository for repo in repos]}
+
+
+def _installation_id(event: str) -> str:
+    """Read just the installation id, before a tenant exists to validate anything else."""
+    payload: object = json.loads(event) if event.strip() else None
+    if not isinstance(payload, dict):
+        raise GithubInstallEventError("installation event must be a JSON object")
+    installation = cast("dict[str, object]", payload).get("installation")
+    if not isinstance(installation, dict):
+        raise GithubInstallEventError("event carries no installation object")
+    identifier = cast("dict[str, object]", installation).get("id")
+    if identifier is None or isinstance(identifier, bool):
+        raise GithubInstallEventError("event carries no installation id")
+    return str(identifier)

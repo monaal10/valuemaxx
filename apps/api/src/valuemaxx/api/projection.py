@@ -52,6 +52,7 @@ if TYPE_CHECKING:
     from valuemaxx.api.jobs import JobStore
     from valuemaxx.capabilities import AnyCapability, Registry
     from valuemaxx.eval.capabilities import EvalResultReporter, EvalRunStarter
+    from valuemaxx.server.eval_runs import GithubInstallLinker
 
     NowFn = Callable[[], datetime]
 
@@ -394,6 +395,54 @@ def mount_eval_result_route(app: FastAPI) -> None:
         return result.model_dump(mode="json")
 
     app.post("/record_eval_run", name="record_eval_run")(handler)
+
+
+def mount_github_install_route(app: FastAPI, secret: bytes | None) -> None:
+    """`POST /v1/github/installation` — GitHub telling us what an installation covers.
+
+    A fixed transport route, like the OTLP collector: GitHub has no valuemaxx API key
+    and never will. What authenticates the delivery is the App's webhook signature over
+    the RAW bytes, verified before anything is parsed — a reserialized body would not
+    match, so a tampered one is rejected and nothing downstream sees it.
+
+    The delivery carries no tenant, and cannot: GitHub does not know about them. It
+    acquires one by installation id, which the authenticated install callback recorded
+    (`link_github_installation`). An installation nobody linked is a recorded drop with
+    a reason, not a guess and not a 500 — the same shape the connection layer uses for
+    an unattributable third-party event.
+
+    Absent a secret the route is unmounted: verifying nothing would make this an
+    unauthenticated write of which repositories a tenant has.
+    """
+    if secret is None:
+        return
+
+    async def handler(
+        request: Request,
+        x_hub_signature_256: str | None = Header(default=None),
+        x_github_event: str | None = Header(default=None),
+    ) -> dict[str, object]:
+        raw_body = await request.body()
+        # GitHub sends `sha256=<hex>`; the digest is over these exact bytes.
+        signature = (x_hub_signature_256 or "").removeprefix("sha256=")
+        try:
+            verify_signature(secret, raw_body, signature)
+        except WebhookSignatureError as exc:
+            raise HTTPException(status_code=401, detail=str(exc)) from exc
+
+        linker: GithubInstallLinker | None = getattr(
+            request.app.state, "github_install_linker", None
+        )
+        if linker is None:
+            raise HTTPException(status_code=404, detail="github installs are not configured")
+        # Events other than the two that report repositories are acknowledged and
+        # ignored: GitHub retries anything it does not get a 2xx for, and a 4xx on a
+        # `ping` would look like a broken integration in their UI.
+        if x_github_event not in {"installation", "installation_repositories"}:
+            return {"accepted": False, "reason": "event_ignored"}
+        return linker.record(raw_body.decode("utf-8", errors="replace"))
+
+    app.post("/v1/github/installation", name="github_installation")(handler)
 
 
 def mount_outcome_alias_route(app: FastAPI, registry: Registry, auth: PrincipalResolver) -> None:

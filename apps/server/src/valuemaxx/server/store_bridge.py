@@ -548,6 +548,11 @@ class SyncGithubInstallRepository(GithubInstallRepository):
     def get_by_name(self, tenant_id: TenantId, repository: str) -> GithubInstalledRepo | None:
         return self._portal.call(self._repo.get_by_name, tenant_id, repository)
 
+    def resolve_tenant(self, installation_id: str) -> TenantId | None:
+        """Find the tenant that linked an installation. Not on the core port: it
+        establishes the tenant, so it cannot take one."""
+        return self._portal.call(self._repo.resolve_tenant, installation_id)
+
 
 class SyncEvalRecommendationRepository(EvalRecommendationRepository):
     """Sync facade over the async eval-recommendation repo, via the portal."""

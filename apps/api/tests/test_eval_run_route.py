@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import json
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -173,3 +176,119 @@ def test_an_unknown_or_already_reported_job_gets_the_same_refusal() -> None:
     )
     assert response.status_code == 403
     assert response.json()["detail"] == "not authorized for this run"
+
+
+# ---- the GitHub installation webhook -----------------------------------------------
+
+_GH_SECRET = b"gh-webhook-secret"
+
+
+class _Linker:
+    def __init__(self) -> None:
+        self.seen: list[str] = []
+
+    def record(self, event: str) -> dict[str, object]:
+        self.seen.append(event)
+        return {"accepted": True, "repositories": ["acme/app"]}
+
+
+def _gh_client(linker: _Linker | None, *, secret: bytes | None = _GH_SECRET) -> TestClient:
+    app = build_app(
+        Registry(),
+        api_keys={},
+        webhook_secret=b"secret",
+        dashboard=False,
+        github_webhook_secret=secret,
+    )
+    app.state.github_install_linker = linker
+    return TestClient(app)
+
+
+def _signed(body: bytes, secret: bytes = _GH_SECRET) -> str:
+    return "sha256=" + hmac.new(secret, body, hashlib.sha256).hexdigest()
+
+
+def test_a_correctly_signed_installation_delivery_is_recorded() -> None:
+    """GitHub has no API key and never will; the signature is the authentication."""
+    linker = _Linker()
+    body = json.dumps({"installation": {"id": 77}}).encode()
+    response = post(
+        _gh_client(linker),
+        "/v1/github/installation",
+        content=body,
+        headers={
+            "content-type": "application/json",
+            "x-hub-signature-256": _signed(body),
+            "x-github-event": "installation",
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["accepted"] is True
+    assert linker.seen == [body.decode()]
+
+
+def test_a_forged_signature_is_rejected_before_the_body_is_read() -> None:
+    linker = _Linker()
+    body = json.dumps({"installation": {"id": 77}}).encode()
+    response = post(
+        _gh_client(linker),
+        "/v1/github/installation",
+        content=body,
+        headers={
+            "content-type": "application/json",
+            "x-hub-signature-256": _signed(body, b"wrong-secret"),
+            "x-github-event": "installation",
+        },
+    )
+    assert response.status_code == 401
+    assert linker.seen == []
+
+
+def test_a_tampered_body_no_longer_matches_its_signature() -> None:
+    """Verifying the RAW bytes is what makes this true; a reparse would not."""
+    linker = _Linker()
+    original = json.dumps({"installation": {"id": 77}}).encode()
+    tampered = json.dumps({"installation": {"id": 99}}).encode()
+    response = post(
+        _gh_client(linker),
+        "/v1/github/installation",
+        content=tampered,
+        headers={
+            "content-type": "application/json",
+            "x-hub-signature-256": _signed(original),
+            "x-github-event": "installation",
+        },
+    )
+    assert response.status_code == 401
+    assert linker.seen == []
+
+
+def test_an_unrelated_event_is_acknowledged_rather_than_refused() -> None:
+    """GitHub retries anything without a 2xx, and a 4xx on `ping` reads as broken."""
+    linker = _Linker()
+    body = b"{}"
+    response = post(
+        _gh_client(linker),
+        "/v1/github/installation",
+        content=body,
+        headers={
+            "content-type": "application/json",
+            "x-hub-signature-256": _signed(body),
+            "x-github-event": "ping",
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["reason"] == "event_ignored"
+    assert linker.seen == []
+
+
+def test_without_a_secret_the_webhook_is_not_mounted_at_all() -> None:
+    """An empty secret would verify every forged signature equally well."""
+    body = b"{}"
+    response = post(
+        _gh_client(_Linker(), secret=None),
+        "/v1/github/installation",
+        content=body,
+        headers={"content-type": "application/json", "x-hub-signature-256": _signed(body)},
+    )
+    assert response.status_code == 404
