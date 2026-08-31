@@ -14,9 +14,9 @@ hero = f"""<div style="position:absolute;inset:0;padding:126px 56px 50px;box-siz
       <h1 class="fig" style="margin:20px 0 0;font-size:35px;line-height:1.05;">Your AI got cheaper<br>while you read this.</h1>
       <p style="font-family:'Instrument Serif',Georgia,serif;font-size:18px;line-height:1.45;
         color:{DIM};margin:14px 0 0;max-width:42ch;">
-        It runs on its own, and it never stops looking. Every call is priced by the result it
-        earned &mdash; then a cheaper setup is found, held to the quality and the speed you set,
-        and rolled out a fraction at a time.</p>
+        We match each call to what it actually got you &mdash; a ticket resolved, a deal won,
+        an invoice paid, even days later. Then it finds a cheaper way to get the same
+        thing.</p>
       <div style="display:flex;gap:10px;margin-top:24px;">
         <button class="pill pill-solid">Start free</button>
         <button class="pill pill-ghost">See the integration</button>

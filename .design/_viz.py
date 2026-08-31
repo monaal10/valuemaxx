@@ -23,6 +23,54 @@ above = sorted([p for p in raw if p[1] < FLOOR], key=lambda p: p[0])
 # answer rather than confirm it. If it never moved the winner it would be decoration.
 slow = {id(p) for p in above[:2]}
 win = above[2]
+# Clearance from the floor is a drawing concern, so it is fixed by moving the winner
+# rather than by narrowing what counts as passing — which would put survivors cheaper
+# than the winner on screen and make the caption false.
+if FLOOR - win[1] < 34:
+    win[1] = FLOOR - 34
+
+# The winner is the cheapest survivor, full stop. When it crowds the slow pair, the
+# SLOW ones move cheaper, a direction they can go without changing what they mean.
+for p in (q for q in raw if id(q) in slow):
+    if win[0] - p[0] < 82:
+        p[0] = max(win[0] - 82 - random.uniform(0, 34), XL + 34)
+
+
+def _box(cx, cy, w, h):
+    return (cx - w / 2, cx + w / 2, cy - h / 2, cy + h / 2)
+
+
+def _hits(p, boxes):
+    """A dot is r=5.5; the pad keeps a clear gap rather than a touching edge."""
+    return any(x0 - 9 < p[0] < x1 + 9 and y0 - 9 < p[1] < y1 + 9 for x0, x1, y0, y1 in boxes)
+
+
+# Labels are drawn at fixed offsets from the points they name, so a randomly placed
+# candidate lands on one often enough to matter. Each claims a box and any OTHER point
+# inside it is pushed clear — never across the floor, which would change its meaning.
+_slow_pts = [q for q in raw if id(q) in slow]
+_boxes = [
+    _box(BASE[0], BASE[1] - 32, 96, 22),
+    _box(BASE[0], BASE[1], 30, 30),
+    _box(sum(q[0] for q in _slow_pts) / len(_slow_pts),
+         max(q[1] for q in _slow_pts) + 36, 66, 20),
+    _box(win[0], win[1] - 32, 46, 22),
+    _box(win[0], win[1], 34, 34),
+    _box(XR - 62, FLOOR - 11, 130, 20),
+]
+for p in raw:
+    if p is win or id(p) in slow:
+        continue
+    ceiling = FLOOR + 8 if p[1] > FLOOR else 56
+    bottom = YB - 16 if p[1] > FLOOR else FLOOR - 8
+    for attempt in range(24):
+        if not _hits(p, _boxes):
+            break
+        step = 8 * (1 if attempt % 2 == 0 else -1) * ((attempt + 2) // 2)
+        moved = min(max(p[1] + step, ceiling), bottom)
+        if moved == p[1]:
+            p[0] = min(max(p[0] + 14, XL + 30), XR - 40)
+        p[1] = moved
 
 def cls(p):
     if p[1] > FLOOR:
@@ -37,7 +85,7 @@ dots = "".join(
 
 slow_pts = [p for p in raw if id(p) in slow]
 slow_lx = sum(p[0] for p in slow_pts) / len(slow_pts)
-slow_ly = min(p[1] for p in slow_pts) - 20
+slow_ly = max(p[1] for p in slow_pts) + 38
 
 strikes = "".join(
     f'<g class="strike"><line x1="{p[0]-6:.0f}" y1="{p[1]-6:.0f}" x2="{p[0]+6:.0f}" '
@@ -56,7 +104,7 @@ ramp = "".join(
     for i, (lab, h) in enumerate([("1%", 9), ("5%", 22), ("25%", 48), ("100%", 88)]))
 
 STEPS = [
-    ("Today", "What you run now, priced by the result it earned."),
+    ("Today", "What you run now, priced by the outcome it earned."),
     ("Search", "It tries other setups on your own traffic — model, prompt, parameters."),
     ("Your limits", "Out goes anything that answers worse than your floor, or slower "
                     "than your users will wait."),
@@ -88,13 +136,13 @@ viz = f"""<div class="viz" id="viz" data-phase="0">
 
       {dots}
       <g class="strikes">{strikes}
-        <text x="{slow_lx:.0f}" y="{slow_ly + 46:.0f}" text-anchor="middle" class="gl"
+        <text x="{slow_lx:.0f}" y="{slow_ly:.0f}" text-anchor="middle" class="gl"
           fill="{RUST}">TOO SLOW</text>
       </g>
 
       <g class="base">
         <circle cx="{BASE[0]}" cy="{BASE[1]}" r="8" fill="{INK}"/>
-        <text x="{BASE[0]}" y="{BASE[1] - 19}" text-anchor="middle" class="gl"
+        <text x="{BASE[0]}" y="{BASE[1] - 30}" text-anchor="middle" class="gl"
           fill="{INK}">TODAY &#183; $2.10</text>
       </g>
 
@@ -102,7 +150,7 @@ viz = f"""<div class="viz" id="viz" data-phase="0">
         <circle class="ring" cx="{win[0]:.0f}" cy="{win[1]:.0f}" r="9" fill="none"
           stroke="{PASS}" stroke-width="1.5"/>
         <circle cx="{win[0]:.0f}" cy="{win[1]:.0f}" r="8" fill="{PASS}"/>
-        <text x="{win[0]:.0f}" y="{win[1] - 19:.0f}" text-anchor="middle" class="gl"
+        <text x="{win[0]:.0f}" y="{win[1] - 30:.0f}" text-anchor="middle" class="gl"
           fill="{PASS}">$1.62</text>
       </g>
 
