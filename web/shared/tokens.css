@@ -16,45 +16,53 @@
  */
 
 :root {
-  /* ---- surfaces: warm paper, never pure white -------------------------- */
-  --vmx-paper: #f7f4ee;
-  --vmx-paper-sunk: #f2eee5;
-  --vmx-surface: #fdfbf7;
-  --vmx-well: #ece7db;
+  /* ---- surfaces --------------------------------------------------------
+   * Ground is the page. Panels sit ON the ground and are lighter, which is
+   * what makes them read as raised without a border doing the work. */
+  --vmx-ground: #d7d7d0;
+  --vmx-paper: #f3f0e9;
+  --vmx-paper-sunk: #ece9e1;
+  --vmx-surface: #f8f6f1;
+  --vmx-well: #e4e2da;
+  --vmx-dark: #15161a;
 
   /* ---- ink: brand, chrome, controls, text ------------------------------ */
-  --vmx-ink: #17150f;
-  --vmx-ink-2: #3b352d;
-  --vmx-muted: #59524a;
-  --vmx-faint: #78706a;
-  --vmx-fainter: #a49b91;
+  --vmx-ink: #16161a;
+  --vmx-ink-2: #33343a;
+  --vmx-muted: #55565c;
+  --vmx-faint: #83848a;
+  --vmx-fainter: #a3a4a9;
+  --vmx-on-dark: #e9e6df;
+  --vmx-on-dark-dim: #8f9299;
 
   /* ---- rules ----------------------------------------------------------- */
-  --vmx-rule-strong: #17150f;
-  --vmx-rule: #d8d0c3;
-  --vmx-rule-soft: #e4ddd0;
-  --vmx-rule-hairline: #f0e9dd;
+  --vmx-rule-strong: #16161a;
+  --vmx-rule: rgba(22, 22, 26, 0.13);
+  --vmx-rule-soft: rgba(22, 22, 26, 0.09);
+  --vmx-rule-hairline: rgba(22, 22, 26, 0.06);
 
   /* ---- status: DATA ONLY. Never a button, never a link. ---------------- */
-  --vmx-pass: #2f6f4f;
+  --vmx-pass: #1f7a52;
   --vmx-advisory: #8a6d1f;
-  --vmx-fail: #8a3324;
-  --vmx-pass-wash: #dfeae1;
-  --vmx-fail-wash: #f4e3de;
-  --vmx-advisory-wash: #f6ecd8;
+  --vmx-fail: #b3502c;
+  --vmx-pass-wash: rgba(31, 122, 82, 0.11);
+  --vmx-fail-wash: rgba(179, 80, 44, 0.11);
+  --vmx-advisory-wash: rgba(138, 109, 31, 0.12);
+  --vmx-neutral-wash: rgba(22, 22, 26, 0.06);
 
   /* Inverted status, for use on the ink ground. */
-  --vmx-pass-on-dark: #7fc9a0;
+  --vmx-pass-on-dark: #7fe0b0;
   --vmx-advisory-on-dark: #d9b45e;
   --vmx-fail-on-dark: #e08a76;
 
   /* ---- type ------------------------------------------------------------ */
-  --vmx-font-display: Newsreader, Georgia, "Times New Roman", serif;
-  --vmx-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --vmx-font-display: "Instrument Serif", Georgia, "Times New Roman", serif;
+  --vmx-font-ui: Geist, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --vmx-font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* Display sizes are the marketing scale; the console uses the lower half. */
-  --vmx-size-hero: 66px;
-  --vmx-size-h2: 46px;
+  --vmx-size-hero: 56px;
+  --vmx-size-h2: 38px;
   --vmx-size-h3: 22px;
   --vmx-size-lead: 18px;
   --vmx-size-body: 17px;
@@ -63,9 +71,9 @@
   --vmx-size-small: 11.5px;
   --vmx-size-label: 11px;
 
-  --vmx-track-label: 0.14em;
+  --vmx-track-label: 0.095em;
   --vmx-track-tight: -0.02em;
-  --vmx-track-tighter: -0.025em;
+  --vmx-track-tighter: -0.037em;
 
   /* ---- spacing: a 4px base, named by use not by number ----------------- */
   --vmx-gap-hair: 4px;
@@ -77,13 +85,19 @@
   --vmx-pad-page: 56px;
 
   /* ---- geometry -------------------------------------------------------- */
-  /* Square. The instrument look depends on it — no rounded cards anywhere,
-     except a genuine circle (a dot, a status marker). */
-  --vmx-radius: 0;
+  /* Panels are generously rounded and lifted; controls are fully round. The
+     square instrument look was replaced deliberately — see the landing page. */
+  --vmx-radius: 18px;
+  --vmx-radius-small: 10px;
+  --vmx-radius-pill: 999px;
   --vmx-border: 1px;
+  --vmx-lift: 0 1px 2px rgba(22, 22, 26, 0.05),
+              0 26px 48px -30px rgba(22, 22, 26, 0.4);
+  --vmx-lift-high: 0 2px 4px rgba(22, 22, 26, 0.06),
+                   0 40px 80px -30px rgba(22, 22, 26, 0.44);
 
   /* ---- motion ---------------------------------------------------------- */
-  --vmx-ease: cubic-bezier(0.2, 0.85, 0.2, 1);
+  --vmx-ease: cubic-bezier(0.2, 0.8, 0.25, 1);
   --vmx-dur-fast: 0.22s;
   --vmx-dur: 0.38s;
   --vmx-dur-slow: 0.95s;

@@ -186,8 +186,8 @@ export function Workloads(props: {
 
   return (
     <Shell
-      title="Workloads"
-      caption="one call site at a time"
+      title="Tasks"
+      caption="what your product does with a model"
       current="/workloads"
       navigate={navigate}
       onSignOut={onSignOut}
@@ -201,9 +201,9 @@ export function Workloads(props: {
       {!failed && sites !== null && rows.length === 0 && (
         <section className="panel">
           <div className="panel-body">
-            <h2 className="empty-title">No call sites yet</h2>
+            <h2 className="empty-title">No tasks yet</h2>
             <p className="empty-body">
-              A call site is one stable agent-and-prompt workload. Send{" "}
+              A task is one place in your code that calls a model. Send{" "}
               <code className="m">x-vmx-call-site</code> on the calls you want optimized,
               and they show up here with what they cost per outcome.
             </p>
@@ -214,12 +214,12 @@ export function Workloads(props: {
       {rows.length > 0 && (
         <section className="panel">
           <div className="panel-head">
-            <span className="panel-title">Call sites</span>
+            <span className="panel-title">Tasks</span>
             <span className="lab">by spend</span>
           </div>
           <div className="table table-sites">
             <div className="tr th">
-              <span>Call site</span>
+              <span>Task</span>
               <span className="right">Cost each</span>
               <span className="right">Spend</span>
               <span className="right">n</span>
@@ -291,7 +291,7 @@ export function Workloads(props: {
               * an incident and the page said nothing at all. */}
             {(stopped || deployment?.kill_switch_active === true) && (
               <div className="banner banner-ok">
-                Stopped. Every request on this call site is served by the incumbent
+                Stopped. Every request on this task is served by the baseline
                 again.
               </div>
             )}

@@ -151,11 +151,11 @@ export function Outcome(props: {
         <section className="panel">
           <div className="panel-head">
             <span className="panel-title">Where the money goes</span>
-            <span className="lab">by call site</span>
+            <span className="lab">by task</span>
           </div>
           <div className="table table-sites">
             <div className="tr th">
-              <span>Call site</span>
+              <span>Task</span>
               <span className="right">Cost each</span>
               <span className="right">Spend</span>
               <span className="right">n</span>
@@ -176,8 +176,8 @@ export function Outcome(props: {
               ))}
           </div>
           <p className="panel-note">
-            One outcome is usually several calls across several call sites. The
-            costliest call site is where a cheaper configuration would pay for itself
+            One outcome is usually several calls across several tasks. The
+            costliest task is where a cheaper setup would pay for itself
             fastest.
           </p>
         </section>

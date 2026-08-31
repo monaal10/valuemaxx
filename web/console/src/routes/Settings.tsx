@@ -102,8 +102,8 @@ export function Settings(props: {
 
   return (
     <Shell
-      title="Settings"
-      caption="provider keys"
+      title="Setup"
+      caption="keys, connections, and the two calls"
       current="/settings"
       navigate={navigate}
       onSignOut={onSignOut}

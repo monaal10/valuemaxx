@@ -36,13 +36,12 @@
   justify-content: center;
   gap: 11px;
   border: var(--vmx-border) solid var(--vmx-ink);
-  border-radius: var(--vmx-radius);
+  border-radius: var(--vmx-radius-pill);
   background: transparent;
-  font-family: var(--vmx-font-mono);
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-family: var(--vmx-font-ui);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
   transition: color 0.28s ease;
   cursor: pointer;
 }
@@ -67,12 +66,12 @@
 }
 
 .btn:hover {
-  color: var(--vmx-paper);
+  color: var(--vmx-ground);
 }
 
 .btn-solid {
   background: var(--vmx-ink);
-  color: var(--vmx-paper);
+  color: var(--vmx-ground);
 }
 
 .btn-solid::after {
@@ -88,9 +87,9 @@
   background: var(--vmx-fail);
 }
 
-.btn-lg { height: 48px; padding: 0 24px; }
-.btn-md { height: 40px; padding: 0 18px; }
-.btn-sm { height: 34px; padding: 0 16px; }
+.btn-lg { height: 46px; padding: 0 26px; }
+.btn-md { height: 38px; padding: 0 20px; }
+.btn-sm { height: 32px; padding: 0 17px; }
 
 .btn:disabled {
   opacity: 0.45;
@@ -105,31 +104,39 @@
  * The one place colour is allowed to carry meaning — and it never carries it
  * alone: the word is always present, so the tag reads without colour vision. */
 
+/* A tag is a wash, not an outline. Seven outlined tags in a table turned every
+ * row into a row of boxes; a wash lets the colour do the work alone. */
 .tag {
   display: inline-block;
   font-family: var(--vmx-font-mono);
-  padding: 3px 10px;
-  border: var(--vmx-border) solid currentColor;
-  font-size: var(--vmx-size-small);
+  padding: 3px 9px;
+  border: 0;
+  border-radius: var(--vmx-radius-pill);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   white-space: nowrap;
 }
 
-.tag-pass { color: var(--vmx-pass); }
-.tag-advisory { color: var(--vmx-advisory); }
-.tag-fail { color: var(--vmx-fail); }
-.tag-muted { color: var(--vmx-faint); border-color: var(--vmx-rule); }
+.tag-pass { color: var(--vmx-pass); background: var(--vmx-pass-wash); }
+.tag-advisory { color: var(--vmx-advisory); background: var(--vmx-advisory-wash); }
+.tag-fail { color: var(--vmx-fail); background: var(--vmx-fail-wash); }
+.tag-muted { color: var(--vmx-faint); background: var(--vmx-neutral-wash); }
 
 /* ---- panels --------------------------------------------------------------
- * A panel is a rule and a surface. No shadow, no radius — the instrument look
- * lives or dies on that. */
+ * A panel lifts off the ground: a warm near-white, a large radius, and one long
+ * soft shadow rather than a border. The ground is the page; panels are the
+ * things ON it, which is what makes them read as raised. */
 
 .panel {
-  border: var(--vmx-border) solid var(--vmx-rule);
-  background: var(--vmx-surface);
+  border: var(--vmx-border) solid rgba(255, 255, 255, 0.55);
+  border-radius: var(--vmx-radius);
+  background: var(--vmx-paper);
+  box-shadow: var(--vmx-lift);
 }
 
 .panel-strong {
-  border-color: var(--vmx-rule-strong);
+  box-shadow: var(--vmx-lift-high);
 }
 
 .panel-head {
@@ -137,8 +144,8 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 16px;
-  padding: 14px var(--vmx-pad-panel) 12px;
-  border-bottom: var(--vmx-border) solid var(--vmx-rule-strong);
+  padding: 16px var(--vmx-pad-panel) 12px;
+  border-bottom: var(--vmx-border) solid var(--vmx-rule-soft);
 }
 
 /* Prose, forms, anything that is not a full-bleed table. Tables and their header
@@ -152,10 +159,11 @@
 
 .panel-title {
   font-family: var(--vmx-font-mono);
-  font-size: var(--vmx-size-label);
-  font-weight: 700;
+  font-size: 9.5px;
+  font-weight: 400;
   letter-spacing: var(--vmx-track-label);
   text-transform: uppercase;
+  color: var(--vmx-faint);
 }
 
 .panel-body {

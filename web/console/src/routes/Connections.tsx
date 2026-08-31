@@ -94,7 +94,7 @@ export function Connections({ navigate, onSignOut }: Props) {
   return (
     <Shell
       title="Connections"
-      caption="Apps that tell us when an outcome happened"
+      caption="apps that tell us when an outcome happened"
       current="/connections"
       navigate={navigate}
       onSignOut={onSignOut}

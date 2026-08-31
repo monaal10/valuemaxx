@@ -47,3 +47,8 @@ sdks/typescript/dist/
 *.db-wal
 /tmp/
 scratch/
+
+# Design canvas: the generators and artboards are source; the seeded editor
+# payload and the local previews are build output.
+.design/valuemaxx-console.html
+.design/_pv-*.html
