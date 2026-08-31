@@ -11,6 +11,8 @@ from valuemaxx.core.eval.customer_eval import (
     EvalCaseResult,
     EvalJobArm,
     EvalNotEvaluatedReason,
+    EvalOutputFormat,
+    EvalRunnerSpec,
 )
 from valuemaxx.core.eval.models import (
     CostEstimate,
@@ -44,8 +46,10 @@ __all__ = [
     "EvalDatasetRepository",
     "EvalJobArm",
     "EvalNotEvaluatedReason",
+    "EvalOutputFormat",
     "EvalRecommendation",
     "EvalRecommendationRepository",
+    "EvalRunnerSpec",
     "ModelCandidate",
     "ProviderKeyRef",
 ]

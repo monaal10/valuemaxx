@@ -294,12 +294,16 @@ candidate's error as agreement; the symmetric rule applies. A dispatch that erro
 times out or never reports is `not_evaluated` with a reason. Otherwise a flaky CI
 runner quietly blocks every saving a team could make.
 
-**The incumbent arm is also a suite health check**, and this is the case that will
-actually bite in practice. If their suite fails on their current production config it
-cannot judge a candidate, and plenty of real suites are red and have been for months.
-We learn this for free because we run the incumbent arm. The response is to disable the
-gate and say why: *"14 of 84 cases fail on your current model; the eval gate is off
-until that is resolved."*
+**A partly-red suite is still a valid control.** Plenty of real suites have had failing
+cases for months, and an earlier draft of this design disabled the gate on any of them.
+That was wrong. Both arms run the same commit against the same fixtures, so a case
+broken for reasons unrelated to the model is broken identically on both sides and
+cancels in the pairing — which is the whole reason the incumbent arm is re-run rather
+than trusted from a stored score.
+
+What genuinely cannot judge a candidate is a suite that passes NOTHING on the
+incumbent: that is a suite which does not run against their current configuration at
+all, and it reports `incumbent_suite_red` rather than a verdict.
 
 **Flakiness is measured, not assumed.** Two incumbent runs disagreeing on a case mark
 it non-deterministic; it is excluded and reported, rather than being allowed to reject

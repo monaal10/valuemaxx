@@ -43,6 +43,43 @@ class EvalAssertionKind(StrEnum):
     RUBRIC = "rubric"
 
 
+class EvalOutputFormat(StrEnum):
+    """The harness output shapes an adapter can read.
+
+    A closed vocabulary, so a job naming a format we cannot parse is rejected when the
+    job is built rather than after the customer's CI has already spent the money.
+    """
+
+    PROMPTFOO = "promptfoo"
+    VALUEMAXX = "valuemaxx"
+
+
+class EvalRunnerSpec(StrictModel):
+    """How to run one customer's suite: their command, and where it writes its verdict.
+
+    ``command`` is argv, never a shell string. It comes from a repo scan a human
+    confirmed, and running it through a shell would make that confirmation a code
+    execution surface for anything that later edited the stored command.
+    """
+
+    command: tuple[str, ...]
+    output_path: str = Field(min_length=1)
+    output_format: EvalOutputFormat
+    base_url_envs: tuple[str, ...]
+    timeout_seconds: int = Field(gt=0)
+
+    @model_validator(mode="after")
+    def _runnable(self) -> EvalRunnerSpec:
+        if not self.command:
+            raise ValueError("a runner spec needs a command to run")
+        if not self.base_url_envs:
+            raise ValueError(
+                "a runner spec needs at least one base-url env var; with none set, the "
+                "suite would call the provider directly and both arms would be the incumbent"
+            )
+        return self
+
+
 class EvalNotEvaluatedReason(StrEnum):
     """Why a dispatched run produced no comparison.
 
