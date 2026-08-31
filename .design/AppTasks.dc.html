@@ -1,0 +1,124 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><script src="./support.js"></script></head><body><x-dc>
+<helmet>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500&family=Geist+Mono:wght@400;500&display=swap">
+  <style>
+    body { margin:0; }
+    .k { font-family:'Geist Mono',ui-monospace,monospace; font-size:9.5px; letter-spacing:0.1em;
+         text-transform:uppercase; color:#83848a; }
+    .m { font-family:'Geist Mono',ui-monospace,monospace; font-variant-numeric:tabular-nums; }
+    .fig { font-family:'Instrument Serif',Georgia,serif; font-weight:400; letter-spacing:-0.035em; }
+    .pill { border-radius:999px; border:0; font:inherit; font-size:12.5px; padding:8px 17px;
+            cursor:pointer; font-family:'Geist',system-ui,sans-serif; }
+    .pill-solid { background:#16161a; color:#d7d7d0; }
+    .pill-ghost { background:transparent; color:#16161a; position:relative; padding:8px 19px; }
+    .pill-ghost::before, .pill-ghost::after {
+      content:""; position:absolute; width:8px; height:8px; border:1px solid #16161a; opacity:0.42; }
+    .pill-ghost::before { left:0; top:0; border-right:0; border-bottom:0; }
+    .pill-ghost::after { right:0; bottom:0; border-left:0; border-top:0; }
+
+    /* No cards. Rows are separated by a hairline and nothing else — the same move
+       the landing page makes, and it is what keeps a dense table from reading as a
+       stack of boxes. */
+    .row { display:grid; align-items:center; gap:18px; padding:12px 0;
+           border-bottom:1px solid rgba(22,22,26,0.09); }
+    .row:last-child { border-bottom:0; }
+    .head { padding-bottom:9px; border-bottom:1px solid rgba(22,22,26,0.13); }
+    .name { font-family:'Instrument Serif',Georgia,serif; font-size:19px; letter-spacing:-0.02em;
+            line-height:1.15; }
+    .path { font-family:'Geist Mono',ui-monospace,monospace; font-size:10.5px; color:#83848a;
+            margin-top:3px; }
+    .num { font-family:'Geist Mono',ui-monospace,monospace; font-size:13px;
+           font-variant-numeric:tabular-nums; }
+    .tag { font-family:'Geist Mono',ui-monospace,monospace; font-size:9.5px; letter-spacing:0.08em;
+           text-transform:uppercase; padding:3px 8px; border-radius:999px; white-space:nowrap; }
+    .tag-live { color:#1f7a52; background:rgba(31,122,82,0.11); }
+    .tag-ramp { color:#16161a; background:rgba(22,22,26,0.07); }
+    .tag-idle { color:#83848a; background:rgba(22,22,26,0.05); }
+    .tag-warn { color:#b3502c; background:rgba(179,80,44,0.11); }
+    .navlink { font-family:'Geist',system-ui,sans-serif; font-size:13.5px; color:#55565c;
+               text-decoration:none; display:block; padding:7px 12px; border-radius:8px; }
+    .navlink.on { color:#16161a; background:rgba(22,22,26,0.06); }
+    .mark i { position:absolute; width:3px; height:3px; border-radius:50%; background:#16161a; }
+
+    /* Panels lift off the ground the way the landing page's dashboard does: a warm
+       near-white, a large radius, and one long soft shadow rather than a border. */
+    .panel { background:#f3f0e9; border-radius:18px; padding:22px 26px;
+             box-shadow:0 1px 2px rgba(22,22,26,0.05), 0 26px 48px -30px rgba(22,22,26,0.40);
+             border:1px solid rgba(255,255,255,0.55); box-sizing:border-box; }
+    .panel + .panel { margin-top:20px; }
+    .panel-title { display:flex; align-items:baseline; justify-content:space-between;
+                   gap:20px; padding-bottom:12px; border-bottom:1px solid rgba(22,22,26,0.09); }
+
+    .task { grid-template-columns: minmax(0,1fr) 92px 92px 96px 168px; }
+    .task .num { text-align:right; }
+    .task > div:last-child { text-align:right; }
+    .task > div:nth-child(4) { text-align:right; line-height:0; }
+    .task:hover { background:rgba(22,22,26,0.028); }
+
+  </style>
+</helmet>
+<div style="width:1440px;height:900px;display:flex;background:#d7d7d0;color:#16161a;
+  font-family:'Geist',system-ui,sans-serif;overflow:hidden;">
+
+  <aside style="width:196px;flex:none;padding:24px 14px;display:flex;flex-direction:column;
+    box-sizing:border-box;">
+    <div style="display:flex;align-items:center;gap:9px;padding:0 12px 26px;">
+      <span class="mark" style="position:relative;display:block;width:16px;height:16px;flex:none;">
+        <i style="left:0;top:6px"></i><i style="left:6px;top:0"></i><i style="left:6px;top:6px"></i>
+        <i style="left:6px;top:12px"></i><i style="left:12px;top:3px"></i><i style="left:12px;top:9px"></i>
+      </span>
+      <span class="m" style="font-size:13px;">valuemaxx</span>
+    </div>
+    <a class="navlink on" href="#">Tasks</a><a class="navlink" href="#">Outcomes</a><a class="navlink" href="#">Setup</a>
+    <div style="margin-top:auto;padding:0 12px;">
+      <div class="k" style="margin-bottom:6px;">Workspace</div>
+      <div style="font-size:13px;">Northwind</div>
+      <div class="k" style="margin-top:16px;">Sign out</div>
+    </div>
+  </aside>
+
+  <main style="flex:1;min-width:0;padding:26px 34px 0;box-sizing:border-box;overflow:hidden;">
+    <header style="display:flex;align-items:flex-end;justify-content:space-between;gap:24px;
+      padding-bottom:20px;">
+      <div>
+        <div class="k" style="margin-bottom:7px;">What your product does with a model</div>
+        <h1 class="fig" style="margin:0;font-size:40px;line-height:1;">Tasks</h1>
+      </div>
+      <div style="display:flex;gap:9px;"><button class="pill pill-ghost">Add a task</button><button class="pill pill-solid">Connect an app</button></div>
+    </header>
+    
+    <div class="panel" style="display:flex;align-items:flex-end;gap:54px;">
+      <div>
+        <div class="k" style="margin-bottom:4px;">Spend, last 30 days</div>
+        <div class="fig" style="font-size:46px;line-height:1;">$9,522</div>
+      </div>
+      <div>
+        <div class="k" style="margin-bottom:4px;">Saved since you turned it on</div>
+        <div class="fig" style="font-size:46px;line-height:1;color:#1f7a52;">$3,140</div>
+      </div>
+      <div style="margin-left:auto;text-align:right;">
+        <div class="k" style="margin-bottom:6px;">4 of 6 optimising</div>
+        <div style="font-size:13px;color:#55565c;max-width:34ch;line-height:1.5;">
+          Two are still collecting outcomes. Nothing changes until they clear your floor.</div>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:20px;">
+    <div class="row head task">
+      <span class="k">Task</span>
+      <span class="k" style="text-align:right;">Cost each</span>
+      <span class="k" style="text-align:right;">Spend</span>
+      <span class="k" style="text-align:right;">30 days</span>
+      <span class="k" style="text-align:right;">State</span>
+    </div>
+    <div class="row task"><div><div class="name">Support reply</div><div class="path">apps/api/support/reply.py:42</div></div><div class="num">$1.62</div><div class="num" style="color:#55565c;">$3,910</div><div><svg viewBox="0 0 92 28" width="92" height="28" style="overflow:visible;"><polyline points="0.0,5.3 4.4,4.2 8.8,5.5 13.1,4.8 17.5,5.1 21.9,8.2 26.3,8.9 30.7,5.3 35.0,8.5 39.4,9.1 43.8,5.8 48.2,8.8 52.6,7.4 57.0,9.6 61.3,9.2 65.7,12.0 70.1,10.1 74.5,9.4 78.9,11.4 83.2,10.8 87.6,11.6 92.0,14.9" fill="none" stroke="#1f7a52" stroke-width="1.4" stroke-linejoin="round"/></svg></div><div><span class="tag tag-live">live · 100%</span></div></div><div class="row task"><div><div class="name">Invoice classifier</div><div class="path">workers/billing/classify.py:88</div></div><div class="num">$0.41</div><div class="num" style="color:#55565c;">$1,244</div><div><svg viewBox="0 0 92 28" width="92" height="28" style="overflow:visible;"><polyline points="0.0,4.9 4.4,6.1 8.8,4.1 13.1,7.3 17.5,5.5 21.9,6.8 26.3,8.7 30.7,6.9 35.0,9.6 39.4,8.1 43.8,10.3 48.2,10.6 52.6,9.4 57.0,7.9 61.3,11.7 65.7,11.6 70.1,10.1 74.5,9.0 78.9,11.2 83.2,12.5 87.6,10.1 92.0,15.0" fill="none" stroke="#1f7a52" stroke-width="1.4" stroke-linejoin="round"/></svg></div><div><span class="tag tag-ramp">rolling out · 25%</span></div></div><div class="row task"><div><div class="name">Lead enrichment</div><div class="path">services/crm/enrich.ts:120</div></div><div class="num">$4.08</div><div class="num" style="color:#55565c;">$2,760</div><div><svg viewBox="0 0 92 28" width="92" height="28" style="overflow:visible;"><polyline points="0.0,4.2 4.4,4.0 8.8,4.0 13.1,4.3 17.5,4.1 21.9,4.0 26.3,5.8 30.7,4.2 35.0,4.0 39.4,4.0 43.8,6.4 48.2,5.4 52.6,6.5 57.0,4.0 61.3,4.0 65.7,6.8 70.1,4.0 74.5,4.0 78.9,4.0 83.2,4.2 87.6,6.5 92.0,7.2" fill="none" stroke="#83848a" stroke-width="1.4" stroke-linejoin="round"/></svg></div><div><span class="tag tag-idle">searching</span></div></div><div class="row task"><div><div class="name">Doc summariser</div><div class="path">apps/api/docs/summarise.py:31</div></div><div class="num">$0.94</div><div class="num" style="color:#55565c;">$806</div><div><svg viewBox="0 0 92 28" width="92" height="28" style="overflow:visible;"><polyline points="0.0,4.0 4.4,4.0 8.8,4.0 13.1,4.0 17.5,4.5 21.9,4.1 26.3,8.8 30.7,7.1 35.0,5.2 39.4,7.1 43.8,6.3 48.2,10.5 52.6,9.2 57.0,10.7 61.3,9.7 65.7,9.9 70.1,13.1 74.5,12.5 78.9,12.6 83.2,10.0 87.6,11.1 92.0,14.5" fill="none" stroke="#1f7a52" stroke-width="1.4" stroke-linejoin="round"/></svg></div><div><span class="tag tag-live">live · 100%</span></div></div><div class="row task"><div><div class="name">Onboarding email</div><div class="path">workers/lifecycle/welcome.py:19</div></div><div class="num">—</div><div class="num" style="color:#55565c;">$412</div><div><svg viewBox="0 0 92 28" width="92" height="28" style="overflow:visible;"><polyline points="0.0,4.0 4.4,4.0 8.8,6.2 13.1,6.1 17.5,4.0 21.9,4.0 26.3,4.0 30.7,5.2 35.0,4.0 39.4,4.0 43.8,4.0 48.2,6.1 52.6,4.8 57.0,5.0 61.3,4.0 65.7,4.0 70.1,4.0 74.5,4.5 78.9,5.0 83.2,5.9 87.6,7.0 92.0,7.1" fill="none" stroke="#83848a" stroke-width="1.4" stroke-linejoin="round"/></svg></div><div><span class="tag tag-warn">not enough outcomes</span></div></div><div class="row task"><div><div class="name">Ticket triage</div><div class="path">apps/api/support/triage.py:77</div></div><div class="num">$0.28</div><div class="num" style="color:#55565c;">$390</div><div><svg viewBox="0 0 92 28" width="92" height="28" style="overflow:visible;"><polyline points="0.0,4.2 4.4,5.0 8.8,6.6 13.1,4.0 17.5,8.1 21.9,6.1 26.3,4.6 30.7,9.0 35.0,7.1 39.4,7.2 43.8,10.4 48.2,9.2 52.6,8.1 57.0,9.7 61.3,8.8 65.7,12.0 70.1,12.0 74.5,13.0 78.9,11.5 83.2,9.9 87.6,12.0 92.0,11.5" fill="none" stroke="#1f7a52" stroke-width="1.4" stroke-linejoin="round"/></svg></div><div><span class="tag tag-live">live · 100%</span></div></div>
+    </div>
+
+  </main>
+</div>
+</x-dc>
+<script data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {}
+</script>
+</body></html>

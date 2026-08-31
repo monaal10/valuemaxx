@@ -1,0 +1,135 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><script src="./support.js"></script></head><body><x-dc>
+<helmet>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500&family=Geist+Mono:wght@400;500&display=swap">
+  <style>
+    body { margin:0; }
+    .k { font-family:'Geist Mono',ui-monospace,monospace; font-size:9.5px; letter-spacing:0.1em;
+         text-transform:uppercase; color:#83848a; }
+    .m { font-family:'Geist Mono',ui-monospace,monospace; font-variant-numeric:tabular-nums; }
+    .fig { font-family:'Instrument Serif',Georgia,serif; font-weight:400; letter-spacing:-0.035em; }
+    .pill { border-radius:999px; border:0; font:inherit; font-size:12.5px; padding:8px 17px;
+            cursor:pointer; font-family:'Geist',system-ui,sans-serif; }
+    .pill-solid { background:#16161a; color:#d7d7d0; }
+    .pill-ghost { background:transparent; color:#16161a; position:relative; padding:8px 19px; }
+    .pill-ghost::before, .pill-ghost::after {
+      content:""; position:absolute; width:8px; height:8px; border:1px solid #16161a; opacity:0.42; }
+    .pill-ghost::before { left:0; top:0; border-right:0; border-bottom:0; }
+    .pill-ghost::after { right:0; bottom:0; border-left:0; border-top:0; }
+
+    /* No cards. Rows are separated by a hairline and nothing else — the same move
+       the landing page makes, and it is what keeps a dense table from reading as a
+       stack of boxes. */
+    .row { display:grid; align-items:center; gap:18px; padding:12px 0;
+           border-bottom:1px solid rgba(22,22,26,0.09); }
+    .row:last-child { border-bottom:0; }
+    .head { padding-bottom:9px; border-bottom:1px solid rgba(22,22,26,0.13); }
+    .name { font-family:'Instrument Serif',Georgia,serif; font-size:19px; letter-spacing:-0.02em;
+            line-height:1.15; }
+    .path { font-family:'Geist Mono',ui-monospace,monospace; font-size:10.5px; color:#83848a;
+            margin-top:3px; }
+    .num { font-family:'Geist Mono',ui-monospace,monospace; font-size:13px;
+           font-variant-numeric:tabular-nums; }
+    .tag { font-family:'Geist Mono',ui-monospace,monospace; font-size:9.5px; letter-spacing:0.08em;
+           text-transform:uppercase; padding:3px 8px; border-radius:999px; white-space:nowrap; }
+    .tag-live { color:#1f7a52; background:rgba(31,122,82,0.11); }
+    .tag-ramp { color:#16161a; background:rgba(22,22,26,0.07); }
+    .tag-idle { color:#83848a; background:rgba(22,22,26,0.05); }
+    .tag-warn { color:#b3502c; background:rgba(179,80,44,0.11); }
+    .navlink { font-family:'Geist',system-ui,sans-serif; font-size:13.5px; color:#55565c;
+               text-decoration:none; display:block; padding:7px 12px; border-radius:8px; }
+    .navlink.on { color:#16161a; background:rgba(22,22,26,0.06); }
+    .mark i { position:absolute; width:3px; height:3px; border-radius:50%; background:#16161a; }
+
+    /* Panels lift off the ground the way the landing page's dashboard does: a warm
+       near-white, a large radius, and one long soft shadow rather than a border. */
+    .panel { background:#f3f0e9; border-radius:18px; padding:22px 26px;
+             box-shadow:0 1px 2px rgba(22,22,26,0.05), 0 26px 48px -30px rgba(22,22,26,0.40);
+             border:1px solid rgba(255,255,255,0.55); box-sizing:border-box; }
+    .panel + .panel { margin-top:20px; }
+    .panel-title { display:flex; align-items:baseline; justify-content:space-between;
+                   gap:20px; padding-bottom:12px; border-bottom:1px solid rgba(22,22,26,0.09); }
+
+    .out { grid-template-columns: minmax(0,1fr) 186px 78px 104px 140px; }
+    .out .num { text-align:right; }
+    .out > div:last-child { text-align:right; }
+
+  </style>
+</helmet>
+<div style="width:1440px;height:900px;display:flex;background:#d7d7d0;color:#16161a;
+  font-family:'Geist',system-ui,sans-serif;overflow:hidden;">
+
+  <aside style="width:196px;flex:none;padding:24px 14px;display:flex;flex-direction:column;
+    box-sizing:border-box;">
+    <div style="display:flex;align-items:center;gap:9px;padding:0 12px 26px;">
+      <span class="mark" style="position:relative;display:block;width:16px;height:16px;flex:none;">
+        <i style="left:0;top:6px"></i><i style="left:6px;top:0"></i><i style="left:6px;top:6px"></i>
+        <i style="left:6px;top:12px"></i><i style="left:12px;top:3px"></i><i style="left:12px;top:9px"></i>
+      </span>
+      <span class="m" style="font-size:13px;">valuemaxx</span>
+    </div>
+    <a class="navlink" href="#">Tasks</a><a class="navlink on" href="#">Outcomes</a><a class="navlink" href="#">Setup</a>
+    <div style="margin-top:auto;padding:0 12px;">
+      <div class="k" style="margin-bottom:6px;">Workspace</div>
+      <div style="font-size:13px;">Northwind</div>
+      <div class="k" style="margin-top:16px;">Sign out</div>
+    </div>
+  </aside>
+
+  <main style="flex:1;min-width:0;padding:26px 34px 0;box-sizing:border-box;overflow:hidden;">
+    <header style="display:flex;align-items:flex-end;justify-content:space-between;gap:24px;
+      padding-bottom:20px;">
+      <div>
+        <div class="k" style="margin-bottom:7px;">Whether the measurement can be trusted</div>
+        <h1 class="fig" style="margin:0;font-size:40px;line-height:1;">Outcomes</h1>
+      </div>
+      <button class="pill pill-ghost">Export</button>
+    </header>
+    
+    <div class="panel" style="display:flex;align-items:flex-end;gap:56px;">
+      <div>
+        <div class="k" style="margin-bottom:4px;">Outcomes counted, last 30 days</div>
+        <div class="fig" style="font-size:46px;line-height:1;">6,534</div>
+      </div>
+      <div>
+        <div class="k" style="margin-bottom:4px;">Of your spend they explain</div>
+        <div class="fig" style="font-size:46px;line-height:1;">96%</div>
+      </div>
+      <div>
+        <div class="k" style="margin-bottom:4px;">Typical delay before one lands</div>
+        <div class="fig" style="font-size:46px;line-height:1;">7 min</div>
+      </div>
+      <div style="margin-left:auto;text-align:right;max-width:38ch;">
+        <div class="k" style="margin-bottom:6px;color:#b3502c;">44 could not be matched</div>
+        <div style="font-size:13px;color:#55565c;line-height:1.5;">
+          They arrived without a run id we recognise, so they count against no task and move
+          no decision.</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">
+        <span class="k">Arriving, by day</span>
+        <span class="k">Green counted &middot; rust unmatched</span>
+      </div>
+      <div style="display:flex;align-items:flex-end;gap:4px;height:96px;margin-top:16px;"><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;"><div style="height:7px;background:#b3502c;opacity:0.30;border-radius:1px;"></div><div style="height:56px;background:#1f7a52;border-radius:1px;"></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;"><div style="height:13px;background:#b3502c;opacity:0.30;border-radius:1px;"></div><div style="height:43px;background:#1f7a52;border-radius:1px;"></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;"><div style="height:9px;background:#b3502c;opacity:0.30;border-radius:1px;"></div><div style="height:38px;background:#1f7a52;border-radius:1px;"></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;"><div style="height:4px;background:#b3502c;opacity:0.30;border-radius:1px;"></div><div style="height:72px;background:#1f7a52;border-radius:1px;"></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;"><div style="height:10px;background:#b3502c;opacity:0.30;border-radius:1px;"></div><div style="height:59px;background:#1f7a52;border-radius:1px;"></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;"><div style="height:8px;background:#b3502c;opacity:0.30;border-radius:1px;"></div><div style="height:40px;background:#1f7a52;border-radius:1px;"></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;"><div style="height:8px;background:#b3502c;opacity:0.30;border-radius:1px;"></div><div style="height:65px;background:#1f7a52;border-radius:1px;"></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;"><div style="height:5px;background:#b3502c;opacity:0.30;border-radius:1px;"></div><div style="height:66px;background:#1f7a52;border-radius:1px;"></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;"><div style="height:4px;background:#b3502c;opacity:0.30;border-radius:1px;"></div><div style="height:47px;background:#1f7a52;border-radius:1px;"></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;"><div style="height:14px;background:#b3502c;opacity:0.30;border-radius:1px;"></div><div style="height:57px;background:#1f7a52;border-radius:1px;"></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;"><div style="height:12px;background:#b3502c;opacity:0.30;border-radius:1px;"></div><div style="height:60px;background:#1f7a52;border-radius:1px;"></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;"><div style="height:12px;background:#b3502c;opacity:0.30;border-radius:1px;"></div><div style="height:53px;background:#1f7a52;border-radius:1px;"></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;"><div style="height:6px;background:#b3502c;opacity:0.30;border-radius:1px;"></div><div style="height:42px;background:#1f7a52;border-radius:1px;"></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;"><div style="height:12px;background:#b3502c;opacity:0.30;border-radius:1px;"></div><div style="height:64px;background:#1f7a52;border-radius:1px;"></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;"><div style="height:4px;background:#b3502c;opacity:0.30;border-radius:1px;"></div><div style="height:54px;background:#1f7a52;border-radius:1px;"></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;"><div style="height:6px;background:#b3502c;opacity:0.30;border-radius:1px;"></div><div style="height:48px;background:#1f7a52;border-radius:1px;"></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;"><div style="height:13px;background:#b3502c;opacity:0.30;border-radius:1px;"></div><div style="height:49px;background:#1f7a52;border-radius:1px;"></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;"><div style="height:14px;background:#b3502c;opacity:0.30;border-radius:1px;"></div><div style="height:46px;background:#1f7a52;border-radius:1px;"></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;"><div style="height:4px;background:#b3502c;opacity:0.30;border-radius:1px;"></div><div style="height:71px;background:#1f7a52;border-radius:1px;"></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;"><div style="height:9px;background:#b3502c;opacity:0.30;border-radius:1px;"></div><div style="height:52px;background:#1f7a52;border-radius:1px;"></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;"><div style="height:8px;background:#b3502c;opacity:0.30;border-radius:1px;"></div><div style="height:39px;background:#1f7a52;border-radius:1px;"></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;"><div style="height:4px;background:#b3502c;opacity:0.30;border-radius:1px;"></div><div style="height:72px;background:#1f7a52;border-radius:1px;"></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;"><div style="height:4px;background:#b3502c;opacity:0.30;border-radius:1px;"></div><div style="height:61px;background:#1f7a52;border-radius:1px;"></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;"><div style="height:14px;background:#b3502c;opacity:0.30;border-radius:1px;"></div><div style="height:60px;background:#1f7a52;border-radius:1px;"></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;"><div style="height:3px;background:#b3502c;opacity:0.30;border-radius:1px;"></div><div style="height:46px;background:#1f7a52;border-radius:1px;"></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;"><div style="height:9px;background:#b3502c;opacity:0.30;border-radius:1px;"></div><div style="height:41px;background:#1f7a52;border-radius:1px;"></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;"><div style="height:4px;background:#b3502c;opacity:0.30;border-radius:1px;"></div><div style="height:39px;background:#1f7a52;border-radius:1px;"></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;"><div style="height:14px;background:#b3502c;opacity:0.30;border-radius:1px;"></div><div style="height:57px;background:#1f7a52;border-radius:1px;"></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;"><div style="height:8px;background:#b3502c;opacity:0.30;border-radius:1px;"></div><div style="height:54px;background:#1f7a52;border-radius:1px;"></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;"><div style="height:4px;background:#b3502c;opacity:0.30;border-radius:1px;"></div><div style="height:62px;background:#1f7a52;border-radius:1px;"></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;"><div style="height:5px;background:#b3502c;opacity:0.30;border-radius:1px;"></div><div style="height:60px;background:#1f7a52;border-radius:1px;"></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;"><div style="height:14px;background:#b3502c;opacity:0.30;border-radius:1px;"></div><div style="height:61px;background:#1f7a52;border-radius:1px;"></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;"><div style="height:10px;background:#b3502c;opacity:0.30;border-radius:1px;"></div><div style="height:40px;background:#1f7a52;border-radius:1px;"></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;"><div style="height:5px;background:#b3502c;opacity:0.30;border-radius:1px;"></div><div style="height:61px;background:#1f7a52;border-radius:1px;"></div></div></div>
+    </div>
+
+    <div class="panel">
+      <div class="row head out">
+        <span class="k">Outcome</span>
+        <span class="k">Task it belongs to</span>
+        <span class="k" style="text-align:right;">Count</span>
+        <span class="k" style="text-align:right;">Typical delay</span>
+        <span class="k" style="text-align:right;">Evidence</span>
+      </div>
+      <div class="row out"><div><div class="m" style="font-size:13.5px;">ticket_resolved</div><div class="path">from stripe</div></div><div style="font-size:13px;color:#55565c;">Support reply</div><div class="num">2,412</div><div class="num" style="color:#55565c;">4 min</div><div><span class="tag tag-live">Exact</span></div></div><div class="row out"><div><div class="m" style="font-size:13.5px;">invoice_paid</div><div class="path">from stripe</div></div><div style="font-size:13px;color:#55565c;">Invoice classifier</div><div class="num">3,041</div><div class="num" style="color:#55565c;">2 min</div><div><span class="tag tag-live">Exact</span></div></div><div class="row out"><div><div class="m" style="font-size:13.5px;">doc_approved</div><div class="path">from your own code</div></div><div style="font-size:13px;color:#55565c;">Doc summariser</div><div class="num">857</div><div class="num" style="color:#55565c;">instant</div><div><span class="tag tag-live">Exact</span></div></div><div class="row out"><div><div class="m" style="font-size:13.5px;">deal_won</div><div class="path">from hubspot</div></div><div style="font-size:13px;color:#55565c;">Lead enrichment</div><div class="num">68</div><div class="num" style="color:#55565c;">2.4 days</div><div><span class="tag tag-live">Exact</span></div></div><div class="row out"><div><div class="m" style="font-size:13.5px;">meeting_kept</div><div class="path">from salesforce</div></div><div style="font-size:13px;color:#55565c;">Lead enrichment</div><div class="num">112</div><div class="num" style="color:#55565c;">18 hrs</div><div><span class="tag tag-ramp">Derived</span></div></div><div class="row out"><div><div class="m" style="font-size:13.5px;">email_replied</div><div class="path">from no run id</div></div><div style="font-size:13px;color:#55565c;">Onboarding email</div><div class="num">44</div><div class="num" style="color:#55565c;">—</div><div><span class="tag tag-warn">Unmatched</span></div></div>
+    </div>
+
+  </main>
+</div>
+</x-dc>
+<script data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {}
+</script>
+</body></html>

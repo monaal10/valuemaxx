@@ -130,7 +130,7 @@ export function Outcomes(props: {
   return (
     <Shell
       title="Outcomes"
-      caption="what you are optimizing for"
+      caption="whether the measurement can be trusted"
       current="/"
       navigate={navigate}
       onSignOut={onSignOut}
@@ -216,7 +216,7 @@ export function Outcomes(props: {
                   </span>
                   <span className="empty-note">
                     Share of captured spend, not of the unit costs below — those divide by
-                    different denominators and do not sum. Open it in Workloads.
+                    different denominators and do not sum. Open it in Tasks.
                   </span>
                 </button>
               )}

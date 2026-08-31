@@ -1,0 +1,234 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><script src="./support.js"></script></head><body><x-dc>
+<helmet>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500&family=Geist+Mono:wght@400;500&display=swap">
+  <style>
+    body { margin:0; }
+    a { color:#16161a; }
+    .k { font-family:'Geist Mono',ui-monospace,monospace; font-size:10.5px; letter-spacing:0.09em;
+         text-transform:uppercase; color:#83848a; }
+    .m { font-family:'Geist Mono',ui-monospace,monospace; }
+    /* Weight 400 with tight negative tracking is what makes a display serif read as
+       confident rather than decorative. */
+    .fig { font-family:'Instrument Serif',Georgia,serif; font-weight:400; letter-spacing:-0.037em; }
+    .pill { border-radius:999px; border:0; font:inherit; font-size:13.5px; padding:11px 22px;
+            cursor:pointer; font-family:'Geist',system-ui,sans-serif; }
+    .pill-solid { background:#16161a; color:#d7d7d0; }
+    /* Corner brackets instead of a border: the secondary action reads as a drafting mark
+       rather than a second button competing with the first. */
+    .pill-ghost { background:transparent; color:#16161a; position:relative; padding:11px 24px; }
+    .pill-ghost::before, .pill-ghost::after {
+      content:""; position:absolute; width:9px; height:9px; border:1px solid #16161a; opacity:0.45; }
+    .pill-ghost::before { left:0; top:0; border-right:0; border-bottom:0; }
+    .pill-ghost::after { right:0; bottom:0; border-left:0; border-top:0; }
+    .navpill { background:rgba(255,255,255,0.42); border-radius:999px; padding:9px 8px;
+               display:flex; align-items:center; gap:4px; }
+    .navlink { font-family:'Geist',system-ui,sans-serif; font-size:13px; color:#55565c;
+               padding:5px 13px; border-radius:999px; text-decoration:none; }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+
+    /* One JS phase counter; everything else is a transition keyed off [data-phase].
+       Transitions rather than keyframes so a step can be held or retimed without
+       rewriting six sets of percentages. */
+    .viz { position:relative; }
+    .viz svg * { transition:opacity 620ms ease, transform 620ms cubic-bezier(.2,.8,.25,1),
+                  fill 700ms ease; }
+    .axl, .gl { font-family:'Geist Mono',ui-monospace,monospace; letter-spacing:0.09em; }
+    .gl { font-size: calc(11px * (1 - var(--p, 0) * 0.34)); }
+    .axl { font-size: calc(14px * (1 - var(--p, 0) * 0.34)); fill:#16161a; fill-opacity:0.62; }
+
+    /* The step rail is the thing that makes the caption legible: it shows what is
+       running, what came before it and what is still to come. A single swapping line
+       at the foot of the graph read as an accident. */
+    .rail { display:flex; align-items:center; gap:0; margin-bottom:15px; }
+    .stp { font-family:'Geist Mono',ui-monospace,monospace; font-size:10px;
+           letter-spacing:0.085em; text-transform:uppercase; color:#83848a; opacity:0.45;
+           display:flex; align-items:center; gap:7px; padding-right:20px;
+           transition:opacity 420ms ease, color 420ms ease; }
+    .stp .dot { width:6px; height:6px; border-radius:50%; background:#83848a;
+                transition:background 420ms ease, transform 420ms cubic-bezier(.2,.8,.25,1); }
+    .viz[data-phase="1"] .stp[data-p="1"], .viz[data-phase="2"] .stp[data-p="2"],
+    .viz[data-phase="3"] .stp[data-p="3"], .viz[data-phase="4"] .stp[data-p="4"],
+    .viz[data-phase="5"] .stp[data-p="5"] { opacity:1; color:#16161a; }
+    .viz[data-phase="1"] .stp[data-p="1"] .dot, .viz[data-phase="2"] .stp[data-p="2"] .dot,
+    .viz[data-phase="3"] .stp[data-p="3"] .dot, .viz[data-phase="4"] .stp[data-p="4"] .dot,
+    .viz[data-phase="5"] .stp[data-p="5"] .dot { background:#1f7a52; transform:scale(1.5); }
+
+    .caps { position:relative; height:56px; margin-bottom:10px; }
+    .cap { position:absolute; inset:0; font-family:'Instrument Serif',Georgia,serif;
+           font-size:23px; line-height:1.25; letter-spacing:-0.02em; color:#16161a;
+           opacity:0; transform:translateY(9px); max-width:54ch;
+           transition:opacity 520ms ease, transform 520ms cubic-bezier(.2,.8,.25,1); }
+    .viz[data-phase="1"] .cap[data-p="1"], .viz[data-phase="2"] .cap[data-p="2"],
+    .viz[data-phase="3"] .cap[data-p="3"], .viz[data-phase="4"] .cap[data-p="4"],
+    .viz[data-phase="5"] .cap[data-p="5"] { opacity:1; transform:none; }
+
+    .ax, .base, .floor, .cand, .win, .ramp, .strikes { opacity:0; }
+    .cand { transform:scale(.3); transform-origin:center; transform-box:fill-box; fill:#83848a; }
+    .base { transform:translateY(10px); }
+    .win  { transform:scale(.4); transform-origin:center; transform-box:fill-box; }
+    .rmp rect { transform:scaleY(0); transform-origin:bottom; transform-box:fill-box;
+                transition:transform 700ms cubic-bezier(.2,.8,.25,1); }
+
+    .viz:not([data-phase="0"]) .ax { opacity:1; }
+    .viz:not([data-phase="0"]) .base { opacity:1; transform:none; }
+    .viz[data-phase="2"] .cand, .viz[data-phase="3"] .cand, .viz[data-phase="4"] .cand,
+    .viz[data-phase="5"] .cand { opacity:1; transform:none; }
+
+    /* Colour arrives at step three, and both guards apply in that one step: the
+       floor sweeps and the too-slow marks land a beat later, close enough to read as
+       one screening pass rather than two rounds. */
+    .viz[data-phase="3"] .floor, .viz[data-phase="4"] .floor,
+    .viz[data-phase="5"] .floor { opacity:1; }
+    .viz[data-phase="3"] .cand.qfail, .viz[data-phase="4"] .cand.qfail,
+    .viz[data-phase="5"] .cand.qfail { fill:#b3502c; opacity:0.2; }
+    .viz[data-phase="3"] .cand.lfail, .viz[data-phase="4"] .cand.lfail,
+    .viz[data-phase="5"] .cand.lfail { fill:#b3502c; opacity:0.2; transition-delay:340ms; }
+    .viz[data-phase="3"] .strikes, .viz[data-phase="4"] .strikes,
+    .viz[data-phase="5"] .strikes { opacity:1; transition-delay:340ms; }
+    .viz[data-phase="3"] .cand.ok, .viz[data-phase="4"] .cand.ok,
+    .viz[data-phase="5"] .cand.ok { fill:#1f7a52; }
+
+    .viz[data-phase="4"] .win, .viz[data-phase="5"] .win { opacity:1; transform:none; }
+    .viz[data-phase="4"] .cand.isw, .viz[data-phase="5"] .cand.isw { opacity:0; }
+    .viz[data-phase="4"] .ring { animation:halo 1.9s ease-out infinite; }
+    @keyframes halo { 0% { r:9; opacity:.9; } 100% { r:30; opacity:0; } }
+
+    .viz[data-phase="5"] .ramp { opacity:1; }
+    .viz[data-phase="5"] .rmp rect { transform:none; }
+    /* The field steps back rather than clearing, so the rollout reads as the
+       consequence of the pick and not a different screen. */
+    .viz[data-phase="5"] .cand:not(.isw), .viz[data-phase="5"] .base { opacity:0.14; }
+    .viz[data-phase="5"] .strikes { opacity:0.14; }
+    .viz[data-phase="5"] .floor { opacity:0.28; }
+
+    #fall { font-variant-numeric:tabular-nums; transition:opacity 340ms ease; }
+    #fall.rewind { opacity:0; }
+    #delta { opacity:0; transition:opacity 500ms ease; }
+    #delta.on { opacity:1; }
+
+  </style>
+</helmet>
+<div style="width:1440px;height:900px;position:relative;overflow:hidden;background:#d7d7d0;
+  color:#16161a;font-family:'Geist',system-ui,sans-serif;">
+
+  <header style="position:absolute;top:22px;left:0;right:0;display:flex;align-items:center;
+    justify-content:space-between;padding:0 34px;z-index:5;">
+    <div class="navpill">
+      <a class="navlink" href="#">The problem</a>
+      <a class="navlink" href="#">How it works</a>
+      <a class="navlink" href="#">Turning it on</a>
+    </div>
+    <div class="navpill" style="padding:7px 7px 7px 16px;gap:10px;">
+      <a class="navlink" href="#" style="padding:0;">Sign in</a>
+      <button class="pill pill-solid" style="font-size:12.5px;padding:8px 16px;">Start free</button>
+    </div>
+  </header>
+
+  <div style="position:absolute;inset:0;padding:126px 56px 50px;box-sizing:border-box;
+    display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:50px;align-items:center;">
+    <div>
+      <div class="k" style="margin-bottom:6px;">Cost per resolved ticket</div>
+      <div style="display:flex;align-items:baseline;gap:18px;">
+        <span id="fall" class="fig" style="font-size:104px;line-height:0.9;">$2.10</span>
+        <div id="delta" style="display:flex;flex-direction:column;gap:1px;padding-bottom:15px;">
+          <span class="fig" style="font-size:29px;line-height:1;color:#1f7a52;">&minus;23%</span>
+          <span class="k" style="font-size:9.5px;letter-spacing:0.05em;">quality &amp; speed held</span></div>
+      </div>
+      <h1 class="fig" style="margin:20px 0 0;font-size:35px;line-height:1.05;">Your AI got cheaper<br>while you read this.</h1>
+      <p style="font-family:'Instrument Serif',Georgia,serif;font-size:18px;line-height:1.45;
+        color:#55565c;margin:14px 0 0;max-width:42ch;">
+        We match each call to what it actually got you &mdash; a ticket resolved, a deal won,
+        an invoice paid, even days later. Then it finds a cheaper way to get the same
+        thing.</p>
+      <div style="display:flex;gap:10px;margin-top:24px;">
+        <button class="pill pill-solid">Start free</button>
+        <button class="pill pill-ghost">See the integration</button>
+      </div>
+      <div class="k" style="margin-top:19px;">No card &middot; five minutes to your first number</div>
+    </div>
+    <div class="viz" id="viz" data-phase="0">
+    <div class="rail"><div class="stp" data-p="1"><span class="dot"></span>Today</div><div class="stp" data-p="2"><span class="dot"></span>Search</div><div class="stp" data-p="3"><span class="dot"></span>Your limits</div><div class="stp" data-p="4"><span class="dot"></span>Winner</div><div class="stp" data-p="5"><span class="dot"></span>Rollout</div></div>
+    <div class="caps"><div class="cap" data-p="1">What you run now, priced by the outcome it earned.</div><div class="cap" data-p="2">It tries other setups on your own traffic — model, prompt, parameters.</div><div class="cap" data-p="3">Out goes anything that answers worse than your floor, or slower than your users will wait.</div><div class="cap" data-p="4">The cheapest one still standing takes over — $1.62 a ticket once all your traffic is on it.</div><div class="cap" data-p="5">Your traffic moves to it in stages — then it starts looking again.</div></div>
+    <svg viewBox="0 0 880 400" style="width:100%;display:block;overflow:visible;">
+      <line class="ax" x1="46" y1="344" x2="812" y2="344" stroke="#16161a"
+        stroke-opacity="0.26" stroke-dasharray="1 4"/>
+      <line class="ax" x1="46" y1="24" x2="46" y2="344" stroke="#16161a"
+        stroke-opacity="0.26" stroke-dasharray="1 4"/>
+      <text class="ax axl" x="812" y="374" text-anchor="end">COST PER OUTCOME  →</text>
+      <text class="ax axl" x="46" y="15">↑  ANSWER QUALITY</text>
+
+      <g class="floor">
+        <line x1="46" y1="246" x2="812" y2="246" stroke="#b3502c" stroke-opacity="0.5"
+          stroke-dasharray="6 5"/>
+        <text x="812" y="237" text-anchor="end" class="gl"
+          fill="#b3502c">YOUR QUALITY FLOOR</text>
+      </g>
+
+      <circle class="cand qfail" cx="83" cy="308" r="5.5" style="transition-delay:0ms"/><circle class="cand qfail" cx="118" cy="328" r="5.5" style="transition-delay:46ms"/><circle class="cand qfail" cx="139" cy="280" r="5.5" style="transition-delay:92ms"/><circle class="cand qfail" cx="168" cy="310" r="5.5" style="transition-delay:138ms"/><circle class="cand qfail" cx="193" cy="297" r="5.5" style="transition-delay:184ms"/><circle class="cand lfail" cx="230" cy="239" r="5.5" style="transition-delay:230ms"/><circle class="cand qfail" cx="254" cy="249" r="5.5" style="transition-delay:276ms"/><circle class="cand qfail" cx="278" cy="275" r="5.5" style="transition-delay:322ms"/><circle class="cand lfail" cx="226" cy="200" r="5.5" style="transition-delay:368ms"/><circle class="cand ok isw" cx="342" cy="208" r="5.5" style="transition-delay:414ms"/><circle class="cand ok" cx="353" cy="238" r="5.5" style="transition-delay:460ms"/><circle class="cand ok" cx="383" cy="229" r="5.5" style="transition-delay:506ms"/><circle class="cand ok" cx="407" cy="169" r="5.5" style="transition-delay:552ms"/><circle class="cand ok" cx="441" cy="179" r="5.5" style="transition-delay:598ms"/><circle class="cand ok" cx="475" cy="187" r="5.5" style="transition-delay:644ms"/><circle class="cand ok" cx="490" cy="138" r="5.5" style="transition-delay:690ms"/><circle class="cand ok" cx="526" cy="180" r="5.5" style="transition-delay:736ms"/><circle class="cand ok" cx="536" cy="159" r="5.5" style="transition-delay:782ms"/><circle class="cand ok" cx="580" cy="140" r="5.5" style="transition-delay:828ms"/><circle class="cand ok" cx="593" cy="146" r="5.5" style="transition-delay:874ms"/><circle class="cand ok" cx="630" cy="96" r="5.5" style="transition-delay:920ms"/><circle class="cand ok" cx="655" cy="99" r="5.5" style="transition-delay:966ms"/><circle class="cand ok" cx="768" cy="125" r="5.5" style="transition-delay:1012ms"/>
+      <g class="strikes"><g class="strike"><line x1="224" y1="233" x2="236" y2="245" stroke="#b3502c" stroke-width="1.4"/><line x1="236" y1="233" x2="224" y2="245" stroke="#b3502c" stroke-width="1.4"/></g><g class="strike"><line x1="220" y1="194" x2="232" y2="206" stroke="#b3502c" stroke-width="1.4"/><line x1="232" y1="194" x2="220" y2="206" stroke="#b3502c" stroke-width="1.4"/></g>
+        <text x="228" y="277" text-anchor="middle" class="gl"
+          fill="#b3502c">TOO SLOW</text>
+      </g>
+
+      <g class="base">
+        <circle cx="712" cy="108" r="8" fill="#16161a"/>
+        <text x="712" y="78" text-anchor="middle" class="gl"
+          fill="#16161a">TODAY &#183; $2.10</text>
+      </g>
+
+      <g class="win">
+        <circle class="ring" cx="342" cy="208" r="9" fill="none"
+          stroke="#1f7a52" stroke-width="1.5"/>
+        <circle cx="342" cy="208" r="8" fill="#1f7a52"/>
+        <text x="342" y="178" text-anchor="middle" class="gl"
+          fill="#1f7a52">$1.62</text>
+      </g>
+
+      <g class="ramp">
+        <rect x="38" y="36" width="200" height="150" fill="#d7d7d0"
+          stroke="#16161a" stroke-opacity="0.12" rx="8"/>
+        <text x="54" y="54" class="gl" fill="#83848a">SHARE OF YOUR TRAFFIC</text>
+        <g class="rmp" style="transition-delay:0ms"><rect x="54" y="145" width="30" height="9" fill="#1f7a52" rx="1.5"/><text x="69" y="170" text-anchor="middle" font-size="9.5" font-family="Geist Mono,ui-monospace,monospace" letter-spacing="0.06em" fill="#83848a">1%</text></g><g class="rmp" style="transition-delay:260ms"><rect x="98" y="132" width="30" height="22" fill="#1f7a52" rx="1.5"/><text x="113" y="170" text-anchor="middle" font-size="9.5" font-family="Geist Mono,ui-monospace,monospace" letter-spacing="0.06em" fill="#83848a">5%</text></g><g class="rmp" style="transition-delay:520ms"><rect x="142" y="106" width="30" height="48" fill="#1f7a52" rx="1.5"/><text x="157" y="170" text-anchor="middle" font-size="9.5" font-family="Geist Mono,ui-monospace,monospace" letter-spacing="0.06em" fill="#83848a">25%</text></g><g class="rmp" style="transition-delay:780ms"><rect x="186" y="66" width="30" height="88" fill="#1f7a52" rx="1.5"/><text x="201" y="170" text-anchor="middle" font-size="9.5" font-family="Geist Mono,ui-monospace,monospace" letter-spacing="0.06em" fill="#83848a">100%</text></g>
+      </g>
+    </svg>
+  </div>
+  </div>
+</div>
+</x-dc>
+<script data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  componentDidMount() {
+    const viz = document.getElementById("viz");
+    const fall = document.getElementById("fall");
+    const delta = document.getElementById("delta");
+    // Step, then how long to hold it. Steps that eliminate get longer than steps that
+    // only add, because the reader has to find what changed.
+    // The number runs off its own clock across the whole cycle rather than stepping
+    // with one phase, so it is always moving while the search is on screen.
+    const SPAN = 17800, TOP = 2.10, LOW = 1.62;
+    let t0 = performance.now();
+    setInterval(() => {
+      const t = Math.min((performance.now() - t0) / SPAN, 1);
+      fall.textContent = "$" + (TOP - (TOP - LOW) * (1 - Math.pow(1 - t, 1.25))).toFixed(2);
+    }, 140);
+
+    const beats = [[1, 2700], [2, 3300], [3, 4400], [4, 3400], [5, 4200], [0, 900]];
+    let i = 0;
+    const tick = () => {
+      const [p, hold] = beats[i];
+      viz.dataset.phase = String(p);
+      if (p === 5) setTimeout(() => delta.classList.add("on"), 2300);
+      // The wrap is the one moment the figure jumps back up, so it goes out with the
+      // graph rather than snapping in place beside it.
+      if (p === 0) { delta.classList.remove("on"); fall.classList.add("rewind"); }
+      else fall.classList.remove("rewind");
+      if (p === 1) t0 = performance.now();
+      i = (i + 1) % beats.length;
+      setTimeout(tick, hold);
+    };
+    tick();
+  }
+}
+</script>
+</body></html>

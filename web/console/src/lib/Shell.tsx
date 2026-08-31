@@ -8,30 +8,19 @@ import type React from "react";
 import { Link } from "./router";
 
 interface NavEntry {
-  readonly group: string;
-  readonly items: readonly { readonly label: string; readonly to?: string }[];
+  readonly label: string;
+  readonly to: string;
 }
 
-/* Items with no `to` are not built yet. They render dim and inert rather than
- * being hidden: showing the shape of the product is useful, and a link that
- * silently does nothing is worse than one that plainly cannot be clicked. */
+/* Three, not six in three groups. Attribution was a review queue for a single
+ * task, so it belongs on that task; capture health was outcome telemetry, so it
+ * belongs under Outcomes; connections and provider keys are both configure-once,
+ * so they are Setup. A nav that needs group headings to be legible is a nav with
+ * too many rows. */
 const NAV: readonly NavEntry[] = [
-  {
-    group: "Measure",
-    items: [
-      { label: "Outcomes", to: "/" },
-      { label: "Attribution", to: "/attribution" },
-      { label: "Connections", to: "/connections" },
-    ],
-  },
-  { group: "Optimize", items: [{ label: "Workloads", to: "/workloads" }] },
-  {
-    group: "Operate",
-    items: [
-      { label: "Capture health", to: "/capture" },
-      { label: "Settings", to: "/settings" },
-    ],
-  },
+  { label: "Tasks", to: "/workloads" },
+  { label: "Outcomes", to: "/" },
+  { label: "Setup", to: "/settings" },
 ];
 
 export function Shell(props: {
@@ -51,27 +40,16 @@ export function Shell(props: {
           <span className="m">valuemaxx</span>
         </div>
         <nav className="sidebar-nav">
-          {NAV.map((entry) => (
-            <div key={entry.group} className="contents">
-              <span className="lab nav-group">{entry.group}</span>
-              {entry.items.map((item) =>
-                item.to === undefined ? (
-                  <span key={item.label} className="nav-item" aria-disabled="true">
-                    {item.label}
-                  </span>
-                ) : (
-                  <Link
-                    key={item.label}
-                    to={item.to}
-                    navigate={navigate}
-                    className={`nav-item nav-link${item.to === current ? " active" : ""}`}
-                    aria-current={item.to === current ? "page" : undefined}
-                  >
-                    {item.label}
-                  </Link>
-                ),
-              )}
-            </div>
+          {NAV.map((item) => (
+            <Link
+              key={item.label}
+              to={item.to}
+              navigate={navigate}
+              className={`nav-item nav-link${item.to === current ? " active" : ""}`}
+              aria-current={item.to === current ? "page" : undefined}
+            >
+              {item.label}
+            </Link>
           ))}
         </nav>
         <button className="linkish sidebar-out" type="button" onClick={onSignOut}>
