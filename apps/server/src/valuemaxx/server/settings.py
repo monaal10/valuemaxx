@@ -54,6 +54,30 @@ class ServerSettings(BaseSettings):
         default="dev-webhook-secret",
         description="HMAC secret used to verify webhook_inbound (OTLP ingest) bodies.",
     )
+    eval_job_token_secret: str = Field(
+        default="",
+        description=(
+            "Secret that eval job tokens are derived from. A job token authorizes the "
+            "gateway to serve a candidate configuration for one arm, so this belongs "
+            "wherever a production database password does. Empty leaves the eval-run "
+            "endpoints unmounted rather than deriving tokens from a guessable value."
+        ),
+    )
+    eval_gateway_url: str = Field(
+        default="",
+        description=(
+            "The gateway a customer's eval runner points its base URLs at. Empty leaves "
+            "the eval-run endpoints unmounted: without it the runner would be told to "
+            "call nowhere, and both arms would run the incumbent."
+        ),
+    )
+    eval_result_url: str = Field(
+        default="",
+        description=(
+            "Where a runner posts what it produced. Defaults to this server's own "
+            "/record_eval_run when the public base URL is known."
+        ),
+    )
     eval_judge_api_key: str = Field(
         default="",
         description=(

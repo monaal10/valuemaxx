@@ -80,11 +80,11 @@ def build_app(
             configured ``api_keys`` map has missed. ``None`` means configured keys
             are the only kind, which is again the self-hosted case.
         eval_run_starter: verifies a customer CI's GitHub OIDC token and returns the
-            job it may run. ``None`` leaves ``POST /start_eval_run`` unmounted, which
-            is what a deployment that has not wired eval running should do — a 404 is
-            honest, a 500 is not.
+            job it may run. Stored on ``app.state`` and read per request, because a
+            server building it from the store bridge only has one after startup.
+            Absent, ``POST /start_eval_run`` 404s — honest about a feature that is off.
         eval_result_reporter: accepts a run reported by a customer's CI, authenticated
-            by its job token. ``None`` leaves ``POST /record_eval_run`` unmounted.
+            by its job token. Same lifecycle as ``eval_run_starter``.
         lifespan: an optional ASGI lifespan context manager run on startup/shutdown
             (the assembly app uses it to open its store + wire persistence runtimes,
             and dispose the engine on shutdown). When ``None`` there is no
@@ -115,8 +115,10 @@ def build_app(
     )
     # The MCP transport: POST /mcp speaks JSON-RPC over the same registry + auth, so
     # `valuemaxx up` serves an MCP URL alongside the API routes.
-    mount_eval_run_route(app, eval_run_starter)
-    mount_eval_result_route(app, eval_result_reporter)
+    app.state.eval_run_starter = eval_run_starter
+    app.state.eval_result_reporter = eval_result_reporter
+    mount_eval_run_route(app)
+    mount_eval_result_route(app)
     mount_mcp_route(app, registry, auth)
     # The local dashboard at GET / — `valuemaxx view`'s destination. Mounted last so a
     # capability named `/` could never be shadowed by it, and skipped entirely when a

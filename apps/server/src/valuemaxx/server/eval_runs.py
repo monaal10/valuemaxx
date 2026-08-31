@@ -1,0 +1,178 @@
+"""Wiring the two endpoints a customer's CI talks to.
+
+Both are fixed transport routes rather than capability projections, because their one
+caller has no API key and no console session by design — a long-lived valuemaxx
+credential sitting in a customer's repository is what an OIDC token exists to avoid.
+
+:class:`OidcEvalRunStarter` turns a workflow's OIDC token into the job it may run.
+:class:`TokenEvalResultReporter` accepts what that run produced, authenticated by the
+job token the exchange handed back.
+
+The order inside the starter is the security story, and it is why this assembly is
+separate from the pure logic it calls:
+
+1. Verify the token's SIGNATURE. Until that succeeds every claim is attacker-controlled
+   text, so nothing is looked up and nothing is derived.
+2. Resolve the tenant from the verified ``repository_id``. The run never says whose it
+   is; it can only prove which repository it ran in.
+3. Authorize the claims against what that repository's binding says.
+4. Only then derive a job token.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import time
+import urllib.request
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Final, cast
+
+from valuemaxx.auth.github_oidc import verify_github_oidc
+from valuemaxx.core.eval import CustomerEvalRunResult
+from valuemaxx.eval.capabilities import (
+    RecordEvalRunInput,
+    RecordEvalRunOutput,
+    record_eval_run_handler,
+)
+from valuemaxx.eval.dispatch_auth import GITHUB_OIDC_ISSUER, EvalDispatchDeniedError
+from valuemaxx.eval.job_token import job_token_hash
+from valuemaxx.eval.start_run import build_eval_run_payload
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping
+
+    from valuemaxx.core.eval import EvalRunPayload
+    from valuemaxx.core.ids import TenantId
+    from valuemaxx.server.store_bridge import (
+        SyncEvalJobRepository,
+        SyncEvalRepoBindingRepository,
+    )
+
+_LOG = logging.getLogger(__name__)
+
+JWKS_URL: Final[str] = f"{GITHUB_OIDC_ISSUER}/.well-known/jwks"
+
+# Long enough that a busy fleet is not refetching constantly, short enough that a key
+# GitHub publishes is usable quickly. A `kid` we have never seen refetches immediately
+# regardless, which is what actually makes rotation work.
+_JWKS_TTL_SECONDS: Final[float] = 600.0
+
+
+@dataclass
+class _JwksCache:
+    """GitHub's published key set, refetched on expiry or on an unknown key id."""
+
+    _keys: dict[str, object] = field(default_factory=lambda: cast("dict[str, object]", {}))
+    _fetched_at: float = 0.0
+
+    def get(self, *, now: float, force: bool = False) -> Mapping[str, object]:
+        if force or not self._keys or now - self._fetched_at > _JWKS_TTL_SECONDS:
+            self._keys = _fetch_jwks()
+            self._fetched_at = now
+        return self._keys
+
+
+def _fetch_jwks() -> dict[str, object]:
+    with urllib.request.urlopen(JWKS_URL, timeout=10) as response:
+        payload: object = json.loads(response.read().decode("utf-8"))
+    return cast("dict[str, object]", payload) if isinstance(payload, dict) else {}
+
+
+@dataclass
+class OidcEvalRunStarter:
+    """Hands a verified workflow the job it was dispatched to run."""
+
+    bindings: SyncEvalRepoBindingRepository
+    jobs: SyncEvalJobRepository
+    secret: str
+    gateway_url: str
+    result_url: str
+    _jwks: _JwksCache = field(default_factory=_JwksCache)
+
+    def start(self, *, oidc: str, experiment_id: str) -> EvalRunPayload:
+        """Verify, resolve, authorize, then hand back the job. In that order."""
+        now = time.time()
+        claims = self._verified_claims(oidc, now=now)
+
+        repository_id = claims.get("repository_id")
+        # Resolving on a non-string would look up `None` and could match a malformed
+        # row; a claim that is not a string is simply not a repository id.
+        binding = (
+            self.bindings.resolve_by_repository_id(repository_id)
+            if isinstance(repository_id, str)
+            else None
+        )
+        job = (
+            self.jobs.get_for_experiment(binding.tenant_id, experiment_id)
+            if binding is not None
+            else None
+        )
+        return build_eval_run_payload(
+            claims=claims,
+            binding=binding,
+            job=job,
+            secret=self.secret,
+            gateway_url=self.gateway_url,
+            result_url=self.result_url,
+        )
+
+    def _verified_claims(self, oidc: str, *, now: float) -> Mapping[str, object]:
+        """Verify against the cached key set, refetching once for an unknown key id.
+
+        A key GitHub has just published is unknown to a cache that is still inside its
+        TTL, so a single forced refetch is the difference between rotation being
+        seamless and every customer's job failing until the TTL lapses.
+        """
+        try:
+            return verify_github_oidc(oidc, jwks=self._jwks.get(now=now), now=now)
+        except Exception:
+            _LOG.info("oidc verification failed on cached keys; refetching once")
+            return verify_github_oidc(oidc, jwks=self._jwks.get(now=now, force=True), now=now)
+
+
+@dataclass
+class TokenEvalResultReporter:
+    """Accepts a reported run, authenticated by the job token it was handed.
+
+    ``served_counts`` answers "did the gateway actually serve both arms" and is the
+    general guard against a false parity — a harness whose cache we did not know to
+    switch off returns two perfect-looking arms while the candidate was never called.
+    It is INJECTED and may be absent, because the variant a span carries is not yet
+    persisted in a queryable form. Absent, the check does not run and the result says
+    so (``arms_verified=False``) rather than reporting a pass it could not confirm.
+    """
+
+    jobs: SyncEvalJobRepository
+    served_counts: Callable[[TenantId, str], Mapping[str, int]] | None = None
+
+    def report(self, *, job_token: str, payload: Mapping[str, object]) -> RecordEvalRunOutput:
+        """Record what a run produced, and close the job.
+
+        The token resolves to exactly one job and therefore to exactly one tenant, so
+        the payload's own tenant claim is never trusted — it is overwritten with the one
+        the token established, the same rule every capability route follows.
+        """
+        job = self.jobs.resolve_by_token_hash(job_token_hash(job_token))
+        if job is None:
+            raise EvalDispatchDeniedError("unknown job token")
+
+        result = CustomerEvalRunResult.model_validate_json(
+            json.dumps({**payload, "tenant_id": str(job.tenant_id), "job_id": job.job_id})
+        )
+        recorded = record_eval_run_handler(
+            RecordEvalRunInput(
+                tenant_id=str(job.tenant_id),
+                job_id=job.job_id,
+                result=result,
+                served_counts=(
+                    None
+                    if self.served_counts is None
+                    else dict(self.served_counts(job.tenant_id, job.experiment_id))
+                ),
+            )
+        )
+        # Closed AFTER the result is graded: a failure while grading must leave the job
+        # open to be reported again, not consumed by an attempt that produced nothing.
+        self.jobs.mark_reported(job.tenant_id, job.job_id)
+        return recorded

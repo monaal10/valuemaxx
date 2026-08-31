@@ -73,6 +73,7 @@ from valuemaxx.outcomes.webhook import bind_and_emit, verified_by
 from valuemaxx.server.auth_bridge import make_session_fetcher, neon_auth_engine, utc_now
 from valuemaxx.server.auth_sender import httpx_auth_sender
 from valuemaxx.server.credentials import CredentialRuntime, register_credential_capabilities
+from valuemaxx.server.eval_runs import OidcEvalRunStarter, TokenEvalResultReporter
 from valuemaxx.server.provider_keys import StoredKeyResolver
 from valuemaxx.server.settings import DEV_TENANT_ID, ServerSettings
 from valuemaxx.server.store_bridge import StoreBridge, SyncConnectionStore
@@ -375,6 +376,30 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
                 active_for=credentials.active_provider_key,
             )
         optimization_service = _wire_runtimes(registry, bridge, resolved)
+
+        # The two endpoints a customer's CI talks to. Both stay UNMOUNTED unless the
+        # deployment has configured a token secret and a gateway: without either, a runner
+        # would be handed a token derived from a guessable value, or told to call nowhere
+        # and unknowingly run the incumbent twice. A 404 says the feature is off; a
+        # half-configured one that answers is worse than one that does not.
+        app.state.eval_run_starter = (
+            OidcEvalRunStarter(
+                bindings=bridge.eval_bindings,
+                jobs=bridge.eval_jobs,
+                secret=resolved.eval_job_token_secret,
+                gateway_url=resolved.eval_gateway_url,
+                result_url=resolved.eval_result_url
+                or f"{resolved.eval_gateway_url.rstrip('/')}/record_eval_run",
+            )
+            if resolved.eval_job_token_secret and resolved.eval_gateway_url
+            else None
+        )
+        app.state.eval_result_reporter = (
+            TokenEvalResultReporter(jobs=bridge.eval_jobs)
+            if resolved.eval_job_token_secret
+            else None
+        )
+
         # The emitter an inbound third-party delivery binds through. `outcome_events` is
         # already a Sync facade (it calls through the portal itself), so this is safe to
         # hold and call from a request handler — unlike the raw async repositories.

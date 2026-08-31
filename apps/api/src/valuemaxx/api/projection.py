@@ -321,7 +321,7 @@ def _validated_occurred_at(raw: object) -> str:
     return parsed.isoformat()
 
 
-def mount_eval_run_route(app: FastAPI, starter: EvalRunStarter | None) -> None:
+def mount_eval_run_route(app: FastAPI) -> None:
     """`POST /start_eval_run` — a customer's CI claiming the job it was dispatched.
 
     A FIXED TRANSPORT ROUTE, not a capability projection, and for the same reason the
@@ -334,13 +334,16 @@ def mount_eval_run_route(app: FastAPI, starter: EvalRunStarter | None) -> None:
     the request says which experiment it wants and never which tenant it belongs to.
     Verification happens inside ``starter``, before anything is looked up.
 
-    Absent a ``starter`` the route is not mounted at all, rather than mounted and
-    failing: a deployment that has not wired eval running should 404 here, not 500.
+    The starter is read from ``app.state`` per request rather than captured here,
+    because it is built at startup from the store bridge, which does not exist yet when
+    routes are mounted. Absent one the route 404s: a deployment that has not wired eval
+    running should say the feature is off, not fail as though it were on.
     """
-    if starter is None:
-        return
 
     async def handler(request: Request) -> dict[str, object]:
+        starter: EvalRunStarter | None = getattr(request.app.state, "eval_run_starter", None)
+        if starter is None:
+            raise HTTPException(status_code=404, detail="eval running is not configured")
         payload = await _request_payload(request)
         oidc = payload.get("oidc")
         experiment_id = payload.get("experiment_id")
@@ -359,7 +362,7 @@ def mount_eval_run_route(app: FastAPI, starter: EvalRunStarter | None) -> None:
     app.post("/start_eval_run", name="start_eval_run")(handler)
 
 
-def mount_eval_result_route(app: FastAPI, reporter: EvalResultReporter | None) -> None:
+def mount_eval_result_route(app: FastAPI) -> None:
     """`POST /record_eval_run` — a customer's CI reporting what its suite produced.
 
     The mirror of :func:`mount_eval_run_route`, and a fixed transport route for the same
@@ -372,12 +375,15 @@ def mount_eval_result_route(app: FastAPI, reporter: EvalResultReporter | None) -
     A run may be reported once: a second result would silently overwrite the first
     comparison, and nothing downstream could tell which one it was reading.
     """
-    if reporter is None:
-        return
 
     async def handler(
         request: Request, authorization: str | None = Header(default=None)
     ) -> dict[str, object]:
+        reporter: EvalResultReporter | None = getattr(
+            request.app.state, "eval_result_reporter", None
+        )
+        if reporter is None:
+            raise HTTPException(status_code=404, detail="eval reporting is not configured")
         token = (authorization or "").removeprefix("Bearer ").strip()
         if not token:
             raise HTTPException(status_code=401, detail="a job token is required")

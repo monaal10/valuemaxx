@@ -24,7 +24,9 @@ from anyio.from_thread import BlockingPortal, start_blocking_portal
 from typing_extensions import override
 from valuemaxx.core.eval.repositories import (
     EvalDatasetRepository,
+    EvalJobRepository,
     EvalRecommendationRepository,
+    EvalRepoBindingRepository,
 )
 from valuemaxx.core.optimization_repositories import (
     BaselineRepository,
@@ -51,7 +53,9 @@ from valuemaxx.store.repositories import (
     PgDeploymentRepository,
     PgEntityAliasRepository,
     PgEvalDatasetRepository,
+    PgEvalJobRepository,
     PgEvalRecommendationRepository,
+    PgEvalRepoBindingRepository,
     PgExperimentRepository,
     PgFindingRepository,
     PgFrontierRepository,
@@ -75,6 +79,7 @@ if TYPE_CHECKING:
     from valuemaxx.core.alias import EntityAlias
     from valuemaxx.core.connection import ConnectionRecord
     from valuemaxx.core.cost import CostEvent
+    from valuemaxx.core.eval import EvalJobRecord, EvalRepoBinding
     from valuemaxx.core.eval.models import EvalDataset, EvalRecommendation
     from valuemaxx.core.ids import OutcomeEventId, RunId, TenantId
     from valuemaxx.core.optimization import (
@@ -121,6 +126,8 @@ class StoreBridge:
         self._review_queue = PgReviewQueue(sessions)
         self._raw_records = PgRawRecordRepository(sessions)
         self._eval_datasets = PgEvalDatasetRepository(sessions)
+        self._eval_bindings = PgEvalRepoBindingRepository(sessions)
+        self._eval_jobs = PgEvalJobRepository(sessions)
         self._eval_recommendations = PgEvalRecommendationRepository(sessions)
         self._optimization_baselines = PgBaselineRepository(sessions)
         self._optimization_findings = PgFindingRepository(sessions)
@@ -233,6 +240,16 @@ class StoreBridge:
     def eval_datasets(self) -> SyncEvalDatasetRepository:
         """A synchronous eval-dataset repository (the funnel's case store)."""
         return SyncEvalDatasetRepository(self._portal, self._eval_datasets)
+
+    @property
+    def eval_bindings(self) -> SyncEvalRepoBindingRepository:
+        """A synchronous repository of which repo a call site's evals run from."""
+        return SyncEvalRepoBindingRepository(self._portal, self._eval_bindings)
+
+    @property
+    def eval_jobs(self) -> SyncEvalJobRepository:
+        """A synchronous repository of dispatched eval jobs."""
+        return SyncEvalJobRepository(self._portal, self._eval_jobs)
 
     @property
     def eval_recommendations(self) -> SyncEvalRecommendationRepository:
@@ -448,6 +465,59 @@ class SyncEvalDatasetRepository(EvalDatasetRepository):
     @override
     def get(self, tenant_id: TenantId, dataset_id: str) -> EvalDataset | None:
         return self._portal.call(self._repo.get, tenant_id, dataset_id)
+
+
+class SyncEvalRepoBindingRepository(EvalRepoBindingRepository):
+    """Sync facade over the async eval-binding repo, via the portal.
+
+    Carries ``resolve_by_repository_id`` even though the core port does not declare it:
+    that lookup establishes the tenant, so it cannot take one, and the frozen
+    tenant-first invariant on core ports is not something to carve an exemption into.
+    """
+
+    def __init__(self, portal: BlockingPortal, repo: PgEvalRepoBindingRepository) -> None:
+        self._portal = portal
+        self._repo = repo
+
+    @override
+    def upsert(self, tenant_id: TenantId, binding: EvalRepoBinding) -> None:
+        self._portal.call(self._repo.upsert, tenant_id, binding)
+
+    @override
+    def get_for_call_site(self, tenant_id: TenantId, call_site_id: str) -> EvalRepoBinding | None:
+        return self._portal.call(self._repo.get_for_call_site, tenant_id, call_site_id)
+
+    def resolve_by_repository_id(self, repository_id: str) -> EvalRepoBinding | None:
+        """Resolve a GitHub repository id to its binding, across tenants."""
+        return self._portal.call(self._repo.resolve_by_repository_id, repository_id)
+
+
+class SyncEvalJobRepository(EvalJobRepository):
+    """Sync facade over the async eval-job repo, via the portal."""
+
+    def __init__(self, portal: BlockingPortal, repo: PgEvalJobRepository) -> None:
+        self._portal = portal
+        self._repo = repo
+
+    @override
+    def insert(self, tenant_id: TenantId, job: EvalJobRecord) -> None:
+        self._portal.call(self._repo.insert, tenant_id, job)
+
+    @override
+    def get(self, tenant_id: TenantId, job_id: str) -> EvalJobRecord | None:
+        return self._portal.call(self._repo.get, tenant_id, job_id)
+
+    @override
+    def get_for_experiment(self, tenant_id: TenantId, experiment_id: str) -> EvalJobRecord | None:
+        return self._portal.call(self._repo.get_for_experiment, tenant_id, experiment_id)
+
+    @override
+    def mark_reported(self, tenant_id: TenantId, job_id: str) -> None:
+        self._portal.call(self._repo.mark_reported, tenant_id, job_id)
+
+    def resolve_by_token_hash(self, token_hash: str) -> EvalJobRecord | None:
+        """Resolve a presented token's hash to its job, across tenants."""
+        return self._portal.call(self._repo.resolve_by_token_hash, token_hash)
 
 
 class SyncEvalRecommendationRepository(EvalRecommendationRepository):

@@ -471,7 +471,11 @@ class RecordEvalRunInput(BaseModel):
     tenant_id: str
     job_id: str
     result: CustomerEvalRunResult
-    served_counts: dict[str, int] = Field(default_factory=dict)
+    #: Requests the GATEWAY served, per variant. ``None`` means this deployment cannot
+    #: currently answer that question, which is NOT the same as every arm serving
+    #: nothing — an empty mapping says the gateway served no requests, and that is a
+    #: verdict. The difference is surfaced as ``arms_verified`` rather than collapsed.
+    served_counts: dict[str, int] | None = None
 
 
 class RecordEvalRunOutput(BaseModel):
@@ -484,6 +488,11 @@ class RecordEvalRunOutput(BaseModel):
 
     decided: bool
     not_evaluated: str | None
+    #: Whether the gateway could confirm both arms actually served requests. False means
+    #: the false-parity guard did not run, so a "pass" here rests on the harness having
+    #: genuinely called the candidate — true for a harness whose cache we switch off,
+    #: unproven for one we do not know.
+    arms_verified: bool
     paired_cases: int
     incumbent_pass_rate: str | None
     candidate_pass_rate: str | None
@@ -503,10 +512,16 @@ def record_eval_run_handler(request: RecordEvalRunInput) -> RecordEvalRunOutput:
     The arm-served check runs HERE rather than in the runner because only the gateway
     knows what was actually served, and a runner cannot vouch for itself.
     """
-    checked = verify_arms_served(request.result, served_counts=request.served_counts)
+    counts = request.served_counts
+    checked = (
+        request.result
+        if counts is None
+        else verify_arms_served(request.result, served_counts=counts)
+    )
     if not checked.decided:
         return RecordEvalRunOutput(
             decided=False,
+            arms_verified=counts is not None,
             not_evaluated=None if checked.not_evaluated is None else checked.not_evaluated.value,
             paired_cases=0,
             incumbent_pass_rate=None,
@@ -520,6 +535,7 @@ def record_eval_run_handler(request: RecordEvalRunInput) -> RecordEvalRunOutput:
     return RecordEvalRunOutput(
         decided=True,
         not_evaluated=None,
+        arms_verified=counts is not None,
         paired_cases=len(paired),
         incumbent_pass_rate=_pass_rate(incumbent, paired),
         candidate_pass_rate=_pass_rate(candidate, paired),
