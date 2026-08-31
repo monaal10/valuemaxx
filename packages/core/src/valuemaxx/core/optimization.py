@@ -295,6 +295,13 @@ class OptimizationControlPolicy(TenantScopedModel):
     max_candidates: int = Field(gt=0, le=10)
     performance_regression_factor: Decimal = Field(default=Decimal("1.20"), gt=Decimal(1))
     criterion: str = ""
+    #: Whether the customer's own eval suite is a SECOND gate alongside prod replay.
+    #:
+    #: A boolean, deliberately, not a three-way substrate choice. Replaying the
+    #: customer's real traffic is not optional: a system that has never looked at their
+    #: production workload has no business recommending a change to it. Turning this on
+    #: adds a gate a candidate must also clear; it can never take one away.
+    customer_evals_enabled: bool = False
     updated_at: datetime
 
     @property

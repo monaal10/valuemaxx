@@ -403,12 +403,29 @@ export async function modelsForCallSite(callSiteId: string): Promise<readonly Sp
     .sort((a, b) => Number(b.spend ?? 0) - Number(a.spend ?? 0));
 }
 
+/** An eval suite found in the customer's repo. Unconfirmed: discovery proposes only. */
+export interface EvalSuiteCandidate {
+  readonly harness: string;
+  readonly config_files: readonly string[];
+  readonly command: readonly string[] | null;
+  readonly evidence: string;
+}
+
+export function discoverEvalSuites(
+  root: string,
+): Promise<{ readonly suites: readonly EvalSuiteCandidate[] }> {
+  return capability<{ suites: readonly EvalSuiteCandidate[] }>("discover_eval_suites", {
+    root,
+  });
+}
+
 export function configureOptimization(input: {
   readonly callSiteId: string;
   readonly incumbentModel: string;
   readonly providers: readonly string[];
   readonly maxLatencyFactor: string;
   readonly mode: string;
+  readonly customerEvalsEnabled: boolean;
 }): Promise<unknown> {
   return capability("configure_continuous_optimization", {
     call_site_id: input.callSiteId,
@@ -419,6 +436,9 @@ export function configureOptimization(input: {
     })),
     max_latency_factor: input.maxLatencyFactor,
     mode: input.mode,
+    // An ADDITION, never a replacement: replaying the customer's real traffic is not
+    // a setting, so there is no way to spell "evals instead of production".
+    customer_evals_enabled: input.customerEvalsEnabled,
   });
 }
 

@@ -197,6 +197,12 @@ class ScanRequest(StrictModel):
     root: str
 
 
+class EvalSuiteScanResponse(StrictModel):
+    """What a repo scan found in the way of eval suites. Possibly nothing."""
+
+    suites: tuple[EvalSuiteCandidate, ...] = ()
+
+
 class ProposeRequest(StrictModel):
     """Request for ``propose_onboarding_diff``: a prior scan result."""
 

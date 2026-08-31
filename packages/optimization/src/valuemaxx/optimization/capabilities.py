@@ -246,6 +246,7 @@ class ConfigureContinuousOptimizationInput(BaseModel):
     max_candidates: int = Field(default=3, gt=0, le=10)
     performance_regression_factor: Decimal = Field(default=Decimal("1.20"), gt=Decimal(1))
     criterion: str = ""
+    customer_evals_enabled: bool = False
 
 
 class ConfigureContinuousOptimizationOutput(BaseModel):
@@ -468,6 +469,7 @@ def register(registry: Registry) -> None:
             max_candidates=request.max_candidates,
             performance_regression_factor=request.performance_regression_factor,
             criterion=request.criterion,
+            customer_evals_enabled=request.customer_evals_enabled,
             updated_at=service.control_time(),
         )
         stored = service.save_control_policy(tenant_id=tenant, policy=policy)

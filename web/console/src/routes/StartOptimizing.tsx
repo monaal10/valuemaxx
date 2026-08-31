@@ -17,9 +17,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
+  type EvalSuiteCandidate,
   type ProviderKeySummary,
   type SpendRow,
   configureOptimization,
+  discoverEvalSuites,
   listProviderKeys,
   modelsForCallSite,
 } from "../lib/api";
@@ -44,19 +46,27 @@ export function StartOptimizing(props: {
   const [latency, setLatency] = useState("5");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [suites, setSuites] = useState<readonly EvalSuiteCandidate[] | null>(null);
+  const [useEvals, setUseEvals] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const [m, k] = await Promise.all([
+      const [m, k, e] = await Promise.all([
         modelsForCallSite(callSiteId).catch((): readonly SpendRow[] => []),
         listProviderKeys()
           .then((r) => r.keys.filter((key) => key.is_active))
           .catch((): readonly ProviderKeySummary[] => []),
+        // A repo with no suite is the common case, so a failure here is silence, not
+        // an error banner on a form that works fine without it.
+        discoverEvalSuites(".")
+          .then((r) => r.suites)
+          .catch((): readonly EvalSuiteCandidate[] => []),
       ]);
       if (cancelled) return;
       setModels(m);
       setKeys(k);
+      setSuites(e);
       // The costliest model this call site ran is the one worth beating.
       setIncumbent(m[0]?.key ?? "");
       setChosen(k.map((key) => key.provider));
@@ -65,6 +75,10 @@ export function StartOptimizing(props: {
       cancelled = true;
     };
   }, [callSiteId]);
+
+  // Only a suite we can actually run is offered. Showing a checkbox next to a suite
+  // with no derivable command would promise a gate that could never run.
+  const runnable = (suites ?? []).find((suite) => suite.command !== null) ?? null;
 
   const submit = useCallback(
     async (event: React.FormEvent) => {
@@ -81,6 +95,7 @@ export function StartOptimizing(props: {
           // the API takes a multiple.
           maxLatencyFactor: (1 + Number(latency) / 100).toFixed(4),
           mode: "approve",
+          customerEvalsEnabled: useEvals && runnable !== null,
         });
         onConfigured();
       } catch {
@@ -89,7 +104,7 @@ export function StartOptimizing(props: {
         setBusy(false);
       }
     },
-    [busy, incumbent, chosen, latency, callSiteId, onConfigured],
+    [busy, incumbent, chosen, latency, callSiteId, onConfigured, useEvals, runnable],
   );
 
   if (keys !== null && keys.length === 0) {
@@ -156,6 +171,21 @@ export function StartOptimizing(props: {
           />
         </label>
 
+        {runnable !== null && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={useEvals}
+              onChange={(event) => setUseEvals(event.target.checked)}
+            />
+            <span>
+              Also run your evals — {runnable.config_files.length} {runnable.harness}{" "}
+              {runnable.config_files.length === 1 ? "suite" : "suites"},{" "}
+              <code>{(runnable.command ?? []).join(" ")}</code>
+            </span>
+          </label>
+        )}
+
         <button
           className="btn"
           type="submit"
@@ -169,6 +199,10 @@ export function StartOptimizing(props: {
         Nothing is applied without your approval. A candidate has to be cheaper on
         this workload's own token mix, hold the outcome rate, and stay inside the
         latency budget before it is even recommended.
+        {useEvals
+          ? " With your evals on, it has to pass those too — though a suite shows quality" +
+            " held, not that the outcome did, so a verdict it decides stays directional."
+          : ""}
       </p>
 
       {error !== null && <div className="banner banner-bad">{error}</div>}

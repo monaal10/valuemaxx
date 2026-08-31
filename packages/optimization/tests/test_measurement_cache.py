@@ -130,3 +130,18 @@ def test_a_changed_fingerprint_outranks_a_still_fresh_alias() -> None:
         now=_NOW,
     )
     assert decision.reason is MeasurementStaleReason.FINGERPRINT_CHANGED
+
+
+def test_customer_evals_are_an_opt_in_addition_never_a_replacement() -> None:
+    """prod_replay is not a setting.
+
+    A system that has never looked at the customer's real traffic has no business
+    recommending a change to it, so the policy carries a boolean for the EXTRA gate
+    rather than a three-way substrate choice that could switch replay off.
+    """
+    from valuemaxx.core.optimization import OptimizationControlPolicy
+
+    fields = OptimizationControlPolicy.model_fields
+    assert "customer_evals_enabled" in fields
+    assert fields["customer_evals_enabled"].default is False
+    assert "substrate" not in fields
