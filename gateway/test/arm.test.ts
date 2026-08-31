@@ -98,3 +98,47 @@ describe("an arm addressed by job token", () => {
     expect(prepared.arm).toBeUndefined();
   });
 });
+
+// A harness makes calls that are NOT the call site under test: promptfoo's own
+// llm-rubric grader runs through the same SDK, the same env var and so the same
+// gateway. Patching those would swap the JUDGE rather than the thing being judged,
+// and the run would look perfectly healthy while measuring nothing.
+describe("an arm only touches the model it replaces", () => {
+  const policyRaw = JSON.stringify({
+    experimentId: "exp_1",
+    jobToken: "jt_a1b2",
+    provider: "anthropic",
+    callSiteId: "cs_1",
+    sourceModel: "claude-opus-4-6",
+    arms: [
+      { variant: "incumbent", patch: {} },
+      { variant: "candidate", patch: { model: "claude-haiku-4-5-20251001" } },
+    ],
+  });
+  const base = {
+    provider: "anthropic" as const,
+    runId: "run_1",
+    callSiteId: undefined,
+    bypass: false,
+    enforcementEnabled: true,
+    policyRaw: undefined,
+    jobToken: "jt_a1b2",
+    variant: "candidate" as string | undefined,
+    experimentPolicyRaw: policyRaw as string | undefined,
+  };
+  const body = (model: string) =>
+    JSON.stringify({ model, max_tokens: 100, messages: [{ role: "user", content: "hi" }] });
+
+  it("patches the model under test", async () => {
+    const prepared = await prepareRequestBody({ ...base, originalBody: body("claude-opus-4-6") });
+    expect(JSON.parse(prepared.body ?? "{}").model).toBe("claude-haiku-4-5-20251001");
+    expect(prepared.arm).toEqual({ variant: "candidate", applied: true });
+  });
+
+  it("leaves the suite's own grader alone, and does not count it as an arm", async () => {
+    const grader = body("claude-sonnet-4-6");
+    const prepared = await prepareRequestBody({ ...base, originalBody: grader });
+    expect(prepared.body).toBe(grader);
+    expect(prepared.arm).toBeUndefined();
+  });
+});

@@ -45,6 +45,16 @@ export interface ExperimentPolicy {
   readonly jobToken?: string;
   readonly provider: Provider;
   readonly callSiteId: string;
+  /**
+   * The model the arms replace — the call site actually under test.
+   *
+   * A harness makes calls that are NOT that call site: promptfoo's `llm-rubric` grader
+   * runs through the same SDK, the same base-url env var and so the same gateway.
+   * Without this gate a candidate patch would land on the JUDGE as well, changing how
+   * outputs are scored rather than what produced them, and the run would look healthy
+   * while measuring nothing.
+   */
+  readonly sourceModel?: string;
   readonly arms: readonly ExperimentArm[];
 }
 
@@ -135,6 +145,7 @@ export async function prepareRequestBody(args: {
  */
 function matchingArm(args: {
   provider: Provider;
+  originalBody: string | undefined;
   callSiteId: string | undefined;
   experiment?: string | undefined;
   variant?: string | undefined;
@@ -144,6 +155,9 @@ function matchingArm(args: {
   if (!args.variant) return undefined;
   const policy = parseExperimentPolicy(args.experimentPolicyRaw);
   if (!policy || policy.provider !== args.provider) return undefined;
+  if (policy.sourceModel !== undefined && readBodyModel(args.originalBody) !== policy.sourceModel) {
+    return undefined;
+  }
 
   if (policy.jobToken !== undefined) {
     // Addressed by URL, which is how the eval runner reaches us. The token carries the
@@ -192,10 +206,25 @@ async function served(
 export function parseExperimentPolicy(raw: string | undefined): ExperimentPolicy | undefined {
   const value = parseObject(raw);
   if (!value) return undefined;
-  if (!hasOnlyKeys(value, ["experimentId", "jobToken", "provider", "callSiteId", "arms"])) {
+  if (
+    !hasOnlyKeys(value, [
+      "experimentId",
+      "jobToken",
+      "provider",
+      "callSiteId",
+      "sourceModel",
+      "arms",
+    ])
+  ) {
     return undefined;
   }
-  const { experimentId, jobToken, provider, callSiteId, arms } = value;
+  const { experimentId, jobToken, provider, callSiteId, sourceModel, arms } = value;
+  if (
+    sourceModel !== undefined &&
+    (typeof sourceModel !== "string" || sourceModel.trim() === "")
+  ) {
+    return undefined;
+  }
   if (typeof experimentId !== "string" || experimentId.trim() === "") return undefined;
   if (jobToken !== undefined && (typeof jobToken !== "string" || jobToken.trim() === "")) {
     return undefined;
@@ -224,6 +253,7 @@ export function parseExperimentPolicy(raw: string | undefined): ExperimentPolicy
     callSiteId,
     arms: parsed,
     ...(jobToken === undefined ? {} : { jobToken }),
+    ...(sourceModel === undefined ? {} : { sourceModel }),
   };
 }
 
@@ -315,6 +345,13 @@ export function parseDeploymentPolicy(raw: string | undefined): DeploymentPolicy
   }
   if (!validPatch(patch)) return undefined;
   return { id, provider, callSiteId, sourceConfigId, rolloutPercent, patch };
+}
+
+/** The model named in a request body, if it names one (Gemini names it in the URL). */
+function readBodyModel(requestBody: string | undefined): string | undefined {
+  const body = parseObject(requestBody);
+  const model = body?.["model"];
+  return typeof model === "string" ? model : undefined;
 }
 
 function systemConfiguration(provider: Provider, body: JsonObject): unknown {
