@@ -87,7 +87,11 @@ def parse_eval_output(fmt: str, raw: str) -> tuple[EvalCaseResult, ...]:
 def parse_promptfoo_results(raw: str) -> tuple[EvalCaseResult, ...]:
     """Parse a ``promptfoo eval -o results.json`` file into canonical case results."""
     rows = _promptfoo_rows(raw)
-    return tuple(_promptfoo_case(row) for row in rows)
+    # A row that ERRORED is dropped, not scored. promptfoo reports a transport or
+    # provider failure as an error rather than a failing assertion, and calling it a
+    # failure would make an unreachable model look like a model that produces bad
+    # output. A dropped row simply does not pair, so it cannot decide anything.
+    return tuple(_promptfoo_case(row) for row in rows if not _errored(row))
 
 
 def parse_canonical_results(raw: str) -> tuple[EvalCaseResult, ...]:
@@ -131,6 +135,16 @@ def _promptfoo_rows(raw: str) -> Sequence[object]:
     if not isinstance(rows, list):
         raise UnsupportedEvalFormatError("promptfoo output needs `results.results` array")
     return cast("list[object]", rows)
+
+
+def _errored(row: object) -> bool:
+    if not isinstance(row, dict):
+        return False
+    fields = cast("dict[str, object]", row)
+    if fields.get("error"):
+        return True
+    response = fields.get("response")
+    return isinstance(response, dict) and bool(cast("dict[str, object]", response).get("error"))
 
 
 def _promptfoo_case(row: object) -> EvalCaseResult:

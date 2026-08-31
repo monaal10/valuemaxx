@@ -24,6 +24,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Run a customer eval suite, one arm at a time.")
     parser.add_argument("--job", required=True, type=Path)
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--log", type=Path, help="where the command's own output goes")
     args = parser.parse_args()
 
     payload = json.loads(args.job.read_text(encoding="utf-8"))
@@ -40,7 +41,7 @@ def main() -> int:
         job,
         spec=spec,
         job_token=payload["job_token"],
-        launch=SubprocessLauncher(cwd=cwd, output_path=spec.output_path),
+        launch=SubprocessLauncher(cwd=cwd, output_path=spec.output_path, log_path=args.log),
         base_env=base_env,
     )
     rendered = result.model_dump_json(indent=2)

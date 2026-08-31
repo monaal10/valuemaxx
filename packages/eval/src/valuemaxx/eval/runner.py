@@ -16,6 +16,12 @@ The rules that keep a run honest:
   timeout, or output we cannot parse all return ``not_evaluated`` with a reason. If a
   flaky runner read as "the cheaper model broke it", CI noise would silently block
   every saving a team could make.
+* **The harness's own cache must be off.** This is the failure that a real run found.
+  promptfoo caches responses keyed on the prompt and the provider config it can SEE —
+  and our model swap happens at the gateway, invisible to it. So the second arm replays
+  the first arm's cached responses, the candidate model is never called, and the two
+  arms agree perfectly. A cached run is not a comparison; it is a guaranteed false
+  parity, which is the most expensive possible way to be wrong.
 * **A partly-red suite is still a valid control.** Both arms run the same commit
   against the same fixtures, so a case that is broken for reasons unrelated to the
   model is broken identically on both sides and cancels in the pairing. Only a suite
@@ -26,12 +32,13 @@ The rules that keep a run honest:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Final, Protocol
 
 from valuemaxx.core.eval import (
     CustomerEvalRunResult,
     EvalArmResult,
     EvalNotEvaluatedReason,
+    EvalOutputFormat,
 )
 from valuemaxx.eval.errors import UnsupportedEvalFormatError
 from valuemaxx.eval.result_adapters import parse_eval_output
@@ -68,13 +75,33 @@ class EvalLauncher(Protocol):
     ) -> LaunchResult: ...
 
 
-def arm_base_url(gateway_url: str, job_token: str, variant: str) -> str:
-    """Return the base URL that addresses one arm.
+# Environment that switches off a harness's response cache. Without it the second arm
+# replays the first arm's responses and every candidate looks identical to the
+# incumbent — see the module docstring.
+#
+# We can only do this for harnesses we know. A bespoke harness with its own cache would
+# still produce a false parity, and the general guard for that is at the gateway: an arm
+# that served ZERO requests never ran, and is reported `arm_unserved` rather than graded.
+_CACHE_OFF: Final[Mapping[EvalOutputFormat, Mapping[str, str]]] = {
+    EvalOutputFormat.PROMPTFOO: {"PROMPTFOO_CACHE_ENABLED": "false"},
+    EvalOutputFormat.VALUEMAXX: {},
+}
+
+
+def cache_disabling_env(output_format: EvalOutputFormat) -> Mapping[str, str]:
+    """Return the environment that turns off ``output_format``'s response cache."""
+    return _CACHE_OFF[output_format]
+
+
+def arm_base_url(gateway_url: str, job_token: str, variant: str, provider: str) -> str:
+    """Return the base URL that addresses one arm on one provider route.
 
     The arm rides in the path because a base URL is the only thing this runner can set
-    on a harness it does not own — no SDK exposes an env var for adding a header.
+    on a harness it does not own — no SDK exposes an env var for adding a header. The
+    provider segment must be there too: the SDK appends its own ``/v1/...`` suffix, and
+    without a provider route in between the gateway has nothing to match.
     """
-    return f"{gateway_url.rstrip('/')}/x/{job_token}/{variant}"
+    return f"{gateway_url.rstrip('/')}/x/{job_token}/{variant}/{provider}"
 
 
 def run_eval_job(
@@ -100,9 +127,11 @@ def run_eval_job(
     arms: list[EvalArmResult] = []
     for arm in job.arms:
         env = dict(base_env or {})
-        url = arm_base_url(job.gateway_url, job_token, arm.variant)
-        for name in spec.base_url_envs:
-            env[name] = url
+        env.update(cache_disabling_env(spec.output_format))
+        for base_url in spec.base_urls:
+            env[base_url.env_var] = arm_base_url(
+                job.gateway_url, job_token, arm.variant, base_url.provider
+            )
 
         launched = launch(
             command=tuple(spec.command), env=env, timeout_seconds=spec.timeout_seconds

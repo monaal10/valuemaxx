@@ -131,3 +131,15 @@ def test_the_canonical_contract_is_accepted_verbatim() -> None:
     arm = parse_eval_output("valuemaxx", payload)
     assert arm[0].case_id == "c1"
     assert arm[0].assertions[0].kind is EvalAssertionKind.DETERMINISTIC
+
+
+def test_an_errored_case_is_dropped_not_scored_as_failing() -> None:
+    """A provider or transport failure is a non-result, not bad model output.
+
+    Scoring it as a failure would make an unreachable model look like one producing
+    wrong answers. A dropped row does not pair, so it cannot decide anything.
+    """
+    raw = json.loads(_promptfoo(_row(0, description="ok"), _row(1, description="broken")))
+    raw["results"]["results"][1]["error"] = "API call error: status 404"
+    arm = parse_promptfoo_results(json.dumps(raw))
+    assert [case.case_id for case in arm] == ["ok"]

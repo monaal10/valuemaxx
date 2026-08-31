@@ -54,6 +54,19 @@ class EvalOutputFormat(StrEnum):
     VALUEMAXX = "valuemaxx"
 
 
+class EvalBaseUrlEnv(StrictModel):
+    """One SDK base-url variable, and the gateway provider route it must address.
+
+    The provider segment is not optional. A base URL of ``/x/<token>/<variant>`` alone
+    leaves the SDK appending ``/v1/messages``, which reaches no provider route and 404s
+    — found by a real run, where the gateway refused it loudly instead of proxying it
+    blind.
+    """
+
+    env_var: str = Field(min_length=1)
+    provider: str = Field(min_length=1)
+
+
 class EvalRunnerSpec(StrictModel):
     """How to run one customer's suite: their command, and where it writes its verdict.
 
@@ -65,14 +78,14 @@ class EvalRunnerSpec(StrictModel):
     command: tuple[str, ...]
     output_path: str = Field(min_length=1)
     output_format: EvalOutputFormat
-    base_url_envs: tuple[str, ...]
+    base_urls: tuple[EvalBaseUrlEnv, ...]
     timeout_seconds: int = Field(gt=0)
 
     @model_validator(mode="after")
     def _runnable(self) -> EvalRunnerSpec:
         if not self.command:
             raise ValueError("a runner spec needs a command to run")
-        if not self.base_url_envs:
+        if not self.base_urls:
             raise ValueError(
                 "a runner spec needs at least one base-url env var; with none set, the "
                 "suite would call the provider directly and both arms would be the incumbent"

@@ -35,6 +35,10 @@ class SubprocessLauncher:
 
     cwd: Path
     output_path: str
+    #: Where to write the command's own stdout/stderr, for the operator debugging a
+    #: `dispatch_failed`. It stays on the customer's runner: their harness prints their
+    #: prompts and outputs, and none of that belongs in a result we receive.
+    log_path: Path | None = None
 
     def __call__(
         self,
@@ -60,5 +64,11 @@ class SubprocessLauncher:
             )
         except subprocess.TimeoutExpired:
             return LaunchResult(exit_code=124, output=None, timed_out=True)
+        if self.log_path is not None:
+            with self.log_path.open("a", encoding="utf-8") as log:
+                log.write(f"$ {' '.join(command)}\n")
+                log.write(f"exit={completed.returncode}\n")
+                log.write(completed.stdout)
+                log.write(completed.stderr)
         output = target.read_text(encoding="utf-8") if target.exists() else None
         return LaunchResult(exit_code=completed.returncode, output=output, timed_out=False)

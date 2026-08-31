@@ -9,6 +9,7 @@ from uuid import uuid4
 
 from valuemaxx.core.eval import (
     CustomerEvalJob,
+    EvalBaseUrlEnv,
     EvalJobArm,
     EvalNotEvaluatedReason,
     EvalOutputFormat,
@@ -43,7 +44,7 @@ def _spec() -> EvalRunnerSpec:
         command=("bun", "run", "eval"),
         output_path="out.json",
         output_format=EvalOutputFormat.PROMPTFOO,
-        base_url_envs=("OPENAI_BASE_URL",),
+        base_urls=(EvalBaseUrlEnv(env_var="OPENAI_BASE_URL", provider="openai"),),
         timeout_seconds=1800,
     )
 
@@ -82,8 +83,8 @@ class _Recorder:
     def of(cls, incumbent: LaunchResult, candidate: LaunchResult) -> _Recorder:
         return cls(
             results={
-                arm_base_url(_GATEWAY, _TOKEN, "incumbent"): incumbent,
-                arm_base_url(_GATEWAY, _TOKEN, "candidate"): candidate,
+                arm_base_url(_GATEWAY, _TOKEN, "incumbent", "openai"): incumbent,
+                arm_base_url(_GATEWAY, _TOKEN, "candidate", "openai"): candidate,
             },
             calls=[],
         )
@@ -93,10 +94,21 @@ def _ok(body: str) -> LaunchResult:
     return LaunchResult(exit_code=0, output=body, timed_out=False)
 
 
-def test_the_arm_rides_in_the_base_url() -> None:
-    assert arm_base_url(_GATEWAY, _TOKEN, "candidate") == f"{_GATEWAY}/x/{_TOKEN}/candidate"
+def test_the_arm_and_the_provider_route_both_ride_in_the_base_url() -> None:
+    """The SDK appends its own /v1/... suffix, so the provider route must precede it.
+
+    Without it the request arrives as /x/<token>/<variant>/v1/messages, which matches no
+    provider route. A real run against vibechk 404'd on exactly this.
+    """
+    assert (
+        arm_base_url(_GATEWAY, _TOKEN, "candidate", "anthropic")
+        == f"{_GATEWAY}/x/{_TOKEN}/candidate/anthropic"
+    )
     # A trailing slash on the configured gateway must not double up.
-    assert arm_base_url(f"{_GATEWAY}/", _TOKEN, "candidate") == f"{_GATEWAY}/x/{_TOKEN}/candidate"
+    assert (
+        arm_base_url(f"{_GATEWAY}/", _TOKEN, "candidate", "openai")
+        == f"{_GATEWAY}/x/{_TOKEN}/candidate/openai"
+    )
 
 
 def test_the_customers_command_runs_once_per_arm_unchanged() -> None:
@@ -106,8 +118,8 @@ def test_the_customers_command_runs_once_per_arm_unchanged() -> None:
 
     assert [call[0] for call in launcher.calls] == [("bun", "run", "eval"), ("bun", "run", "eval")]
     assert [call[1]["OPENAI_BASE_URL"] for call in launcher.calls] == [
-        arm_base_url(_GATEWAY, _TOKEN, "incumbent"),
-        arm_base_url(_GATEWAY, _TOKEN, "candidate"),
+        arm_base_url(_GATEWAY, _TOKEN, "incumbent", "openai"),
+        arm_base_url(_GATEWAY, _TOKEN, "candidate", "openai"),
     ]
     assert result.decided is True
     assert {arm.variant for arm in result.arms} == {"incumbent", "candidate"}
@@ -181,3 +193,15 @@ def test_arms_sharing_no_case_decide_nothing() -> None:
     )
     result = run_eval_job(_job(), spec=_spec(), job_token=_TOKEN, launch=launcher)
     assert result.not_evaluated is EvalNotEvaluatedReason.NO_PAIRED_CASES
+
+
+def test_the_harness_cache_is_switched_off_for_every_arm() -> None:
+    """A cached second arm replays the first arm's responses: a guaranteed false parity.
+
+    promptfoo keys its cache on the provider config it can SEE, and the model swap
+    happens at the gateway where it cannot. Found by an actual run against vibechk,
+    which reported both arms fully cached and in perfect agreement.
+    """
+    launcher = _Recorder.of(_ok(_promptfoo(True)), _ok(_promptfoo(True)))
+    run_eval_job(_job(), spec=_spec(), job_token=_TOKEN, launch=launcher)
+    assert [call[1]["PROMPTFOO_CACHE_ENABLED"] for call in launcher.calls] == ["false", "false"]
