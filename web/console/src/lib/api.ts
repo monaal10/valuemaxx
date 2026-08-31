@@ -409,6 +409,7 @@ export function configureOptimization(input: {
   readonly providers: readonly string[];
   readonly maxLatencyFactor: string;
   readonly mode: string;
+  readonly customerEvalsEnabled: boolean;
 }): Promise<unknown> {
   return capability("configure_continuous_optimization", {
     call_site_id: input.callSiteId,
@@ -419,6 +420,9 @@ export function configureOptimization(input: {
     })),
     max_latency_factor: input.maxLatencyFactor,
     mode: input.mode,
+    // An ADDITION, never a replacement: replaying the customer's real traffic is not
+    // a setting, so there is no way to spell "evals instead of production".
+    customer_evals_enabled: input.customerEvalsEnabled,
   });
 }
 

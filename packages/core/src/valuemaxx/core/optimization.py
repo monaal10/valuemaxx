@@ -59,6 +59,32 @@ class BaselineCause(StrEnum):
     APPLIED_CANDIDATE = "applied_candidate"
 
 
+class MeasurementSubstrate(StrEnum):
+    """What a baseline measurement was measured ON.
+
+    Part of a measurement's identity, not a label on it: replaying production traffic
+    and running the customer's own suite answer different questions, so one substrate's
+    measured incumbent is never a valid control for the other's gate.
+    """
+
+    PROD_REPLAY = "prod_replay"
+    CUSTOMER_EVAL = "customer_eval"
+
+
+class MeasurementStaleReason(StrEnum):
+    """Why a cached incumbent measurement may not be reused.
+
+    ``alias_ttl_expired`` exists because one input is not hashable: a provider silently
+    changing what a floating model alias points at. `gpt-5-mini` in November is not
+    `gpt-5-mini` in January and nothing observable says so, which makes a TTL the only
+    available defence rather than caution for its own sake. A dated snapshot is covered
+    by the fingerprint and needs no expiry at all.
+    """
+
+    FINGERPRINT_CHANGED = "fingerprint_changed"
+    ALIAS_TTL_EXPIRED = "alias_ttl_expired"
+
+
 class CandidateStatus(StrEnum):
     """Current disposition of a candidate configuration."""
 
@@ -269,6 +295,13 @@ class OptimizationControlPolicy(TenantScopedModel):
     max_candidates: int = Field(gt=0, le=10)
     performance_regression_factor: Decimal = Field(default=Decimal("1.20"), gt=Decimal(1))
     criterion: str = ""
+    #: Whether the customer's own eval suite is a SECOND gate alongside prod replay.
+    #:
+    #: A boolean, deliberately, not a three-way substrate choice. Replaying the
+    #: customer's real traffic is not optional: a system that has never looked at their
+    #: production workload has no business recommending a change to it. Turning this on
+    #: adds a gate a candidate must also clear; it can never take one away.
+    customer_evals_enabled: bool = False
     updated_at: datetime
 
     @property

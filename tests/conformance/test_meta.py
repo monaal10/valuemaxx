@@ -25,9 +25,11 @@ _IDS = [r.name for r in _RULES]
 def test_rules_were_discovered() -> None:
     """Collection is non-empty — the harness is wired, not silently empty."""
     assert _RULES, "no conformance rules discovered"
-    # the full §3 rule list, plus continuous-optimization application safety and
-    # the portal-affinity rule the ingest-key directory earned (AGENTS.md §5a).
-    assert len(_RULES) == 41, f"expected 41 rules, found {len(_RULES)}: {_IDS}"
+    # the full §3 rule list, plus continuous-optimization application safety, the
+    # portal-affinity rule the ingest-key directory earned, and the dispatch envelope
+    # the customer-eval substrate earned when the GitHub App gained the power to start
+    # jobs in a customer repository (AGENTS.md §5a).
+    assert len(_RULES) == 42, f"expected 42 rules, found {len(_RULES)}: {_IDS}"
 
 
 @pytest.mark.conformance
@@ -108,6 +110,7 @@ def test_full_rule_list_present() -> None:
         "smoke_no_ci_confirm_requires_ci",
         "no_eval_in_predicate",
         "no_raw_source_exfil",
+        "github_dispatch_envelope",
         "notify_aggregate_only",
         "honesty_provenance_set",
         "signal_class_never_user_set",

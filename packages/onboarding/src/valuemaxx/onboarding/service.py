@@ -27,6 +27,7 @@ from valuemaxx.capabilities import Mode, Surface, capability
 from valuemaxx.onboarding.capabilities import (
     DryRunPreview,
     DryRunRequest,
+    EvalSuiteScanResponse,
     ProposeRequest,
     ProposeResponse,
     ScanRequest,
@@ -38,6 +39,7 @@ from valuemaxx.onboarding.capabilities import (
 )
 from valuemaxx.onboarding.diff import build_reviewable_diff
 from valuemaxx.onboarding.dryrun import dry_run
+from valuemaxx.onboarding.eval_scan import discover_eval_suites
 from valuemaxx.onboarding.propose import build_proposal
 from valuemaxx.onboarding.render import render_outcomes_yaml
 from valuemaxx.onboarding.scan import scan_codebase
@@ -88,6 +90,10 @@ class OnboardingService:
         """Scan the codebase at ``request.root`` (read-only, secret-redacted)."""
         return scan_codebase(Path(request.root))
 
+    def discover_evals(self, request: ScanRequest) -> EvalSuiteScanResponse:
+        """Find the eval suites at ``request.root`` (read-only; every one unconfirmed)."""
+        return EvalSuiteScanResponse(suites=discover_eval_suites(Path(request.root)))
+
     def propose(self, request: ProposeRequest) -> ProposeResponse:
         """Build the proposal + reviewable diff + rendered outcomes.yaml from a scan."""
         proposal = build_proposal(
@@ -128,7 +134,7 @@ class OnboardingService:
 
 
 def register(registry: Registry) -> None:
-    """Register the five onboarding capabilities (push registration, H6).
+    """Register the six onboarding capabilities (push registration, H6).
 
     The handlers are unbound capability contracts (typed I/O + surfaces + mode); a
     surface binds them to a configured :class:`OnboardingService` at projection time.
@@ -157,6 +163,9 @@ def register(registry: Registry) -> None:
     def _propose(_: ProposeRequest) -> ProposeResponse:
         raise NotImplementedError(_unbound("propose_onboarding_diff"))
 
+    def _discover_evals(_: ScanRequest) -> EvalSuiteScanResponse:
+        raise NotImplementedError(_unbound("discover_eval_suites"))
+
     all_surfaces = Surface.API | Surface.MCP | Surface.CLI | Surface.NOTIFY
     rr_surfaces = Surface.API | Surface.MCP | Surface.CLI
 
@@ -167,6 +176,23 @@ def register(registry: Registry) -> None:
             output_model=ScanResult,
             handler=_scan,
             description="Read-only AST scan of a codebase for run boundaries and outcome sites.",
+            surfaces=rr_surfaces,
+            mode=Mode.REQUEST_RESPONSE,
+        )
+    )
+    registry.register(
+        capability(
+            name="discover_eval_suites",
+            input_model=ScanRequest,
+            output_model=EvalSuiteScanResponse,
+            handler=_discover_evals,
+            description=(
+                "Find the eval suites a repository already has - promptfoo configs, a "
+                "deepeval import, a package script named `eval` - and the command that "
+                "runs them. Every candidate is UNCONFIRMED: discovery proposes, a human "
+                "confirms, and a guessed eval command that silently runs the wrong "
+                "thing is worse than asking."
+            ),
             surfaces=rr_surfaces,
             mode=Mode.REQUEST_RESPONSE,
         )

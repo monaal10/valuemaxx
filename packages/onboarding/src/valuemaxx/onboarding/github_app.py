@@ -20,10 +20,11 @@ any scope outside :data:`ALLOWED_SCOPES`, and :meth:`open_pr` runs the diff thro
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Protocol
 
+from valuemaxx.core.eval import EVAL_WORKFLOW_FILENAME
 from valuemaxx.onboarding.capabilities import PullRequest
-from valuemaxx.onboarding.errors import GithubScopeError
+from valuemaxx.onboarding.errors import GithubDispatchError, GithubScopeError
 from valuemaxx.onboarding.redact import assert_no_secret
 
 if TYPE_CHECKING:
@@ -31,8 +32,37 @@ if TYPE_CHECKING:
 
     from valuemaxx.onboarding.capabilities import ReviewableDiff
 
+
+class WorkflowDispatcher(Protocol):
+    """Posts one dispatch request. Injected so this module imports no HTTP client."""
+
+    def __call__(self, url: str, payload: dict[str, object]) -> None: ...
+
+
 # The only scopes the server-side onboarding GitHub App may hold (H12).
-ALLOWED_SCOPES: Final[frozenset[str]] = frozenset({"contents:read", "pull_requests:write"})
+#
+# `workflows:write` and `actions:write` are a DELIBERATE expansion, and a real one: the
+# App moves from reading and proposing to installing a workflow file and starting jobs
+# in a customer's repository. GitHub requires the dedicated `workflows` permission to
+# create anything under `.github/workflows/`, and `actions:write` to dispatch. They are
+# listed here so the change is reviewed rather than assumed, and everything outside the
+# list is still refused.
+#
+# The expansion adds no READ path and no push method — `no_raw_source_exfil` is
+# unchanged, and `github_dispatch_envelope` pins what dispatch may reach.
+ALLOWED_SCOPES: Final[frozenset[str]] = frozenset(
+    {"contents:read", "pull_requests:write", "workflows:write", "actions:write"}
+)
+
+# The one workflow this App may start. Not a default — the only permitted value, and
+# the SAME constant the dispatch authorization checks an OIDC token's workflow_ref
+# against. Two copies would let the installed file and the token policy disagree, and
+# the failure mode is a workflow that installs fine and can never mint a token.
+EVAL_WORKFLOW_FILE: Final[str] = EVAL_WORKFLOW_FILENAME
+
+# The inputs that workflow accepts. A closed set: an open input map would be a way to
+# pass arbitrary values into a job running in the customer's own environment.
+DISPATCH_INPUTS: Final[frozenset[str]] = frozenset({"experiment_id", "job_token"})
 
 
 class ReadOnlyGithubApp:
@@ -43,8 +73,9 @@ class ReadOnlyGithubApp:
     write path is :meth:`open_pr`, which carries the reviewable diff and nothing else.
     """
 
-    def __init__(self, repo_files: Mapping[str, str]) -> None:
+    def __init__(self, repo_files: Mapping[str, str], *, default_branch: str = "main") -> None:
         self._repo_files = dict(repo_files)
+        self._default_branch = default_branch
 
     def assert_scopes(self, scopes: frozenset[str]) -> None:
         """Raise :class:`GithubScopeError` if ``scopes`` exceeds the allowed envelope."""
@@ -77,5 +108,50 @@ class ReadOnlyGithubApp:
                 body_lines.append(line)
         return PullRequest(branch=branch, title=title, body="\n".join(body_lines))
 
+    def dispatch_eval_workflow(
+        self,
+        *,
+        repo: str,
+        workflow: str,
+        ref: str,
+        inputs: Mapping[str, str],
+        post: WorkflowDispatcher,
+    ) -> None:
+        """Start the eval workflow in ``repo``, within a bounded envelope.
 
-__all__ = ["ALLOWED_SCOPES", "ReadOnlyGithubApp"]
+        Args:
+            repo: ``owner/name`` of the customer's repository.
+            workflow: must be :data:`EVAL_WORKFLOW_FILE`; nothing else is dispatchable.
+            ref: must be the repository's default branch.
+            inputs: keys limited to :data:`DISPATCH_INPUTS`.
+            post: the HTTP seam, injected rather than imported (as in
+                ``reconciliation.provider_api``) so this stays dependency-free.
+
+        Raises:
+            GithubDispatchError: the workflow, ref or inputs fall outside the envelope.
+        """
+        if workflow != EVAL_WORKFLOW_FILE:
+            raise GithubDispatchError(
+                f"only {EVAL_WORKFLOW_FILE} may be dispatched, not {workflow!r}"
+            )
+        if ref != self._default_branch:
+            raise GithubDispatchError(
+                f"dispatch is limited to the default branch {self._default_branch!r}, not {ref!r}"
+            )
+        unexpected = sorted(set(inputs) - DISPATCH_INPUTS)
+        if unexpected:
+            raise GithubDispatchError(
+                f"unexpected dispatch inputs {unexpected}; allowed: {sorted(DISPATCH_INPUTS)}"
+            )
+        post(
+            f"https://api.github.com/repos/{repo}/actions/workflows/{workflow}/dispatches",
+            {"ref": ref, "inputs": dict(inputs)},
+        )
+
+
+__all__ = [
+    "ALLOWED_SCOPES",
+    "DISPATCH_INPUTS",
+    "EVAL_WORKFLOW_FILE",
+    "ReadOnlyGithubApp",
+]

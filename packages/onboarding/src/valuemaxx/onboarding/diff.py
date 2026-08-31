@@ -16,11 +16,16 @@ the assertion and raises :class:`~valuemaxx.onboarding.errors.SecretEncounteredE
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
+from valuemaxx.core.eval import EVAL_WORKFLOW_FILENAME
 from valuemaxx.onboarding.capabilities import DiffHunk, ReviewableDiff
 from valuemaxx.onboarding.redact import assert_no_secret, redact
-from valuemaxx.onboarding.render import render_outcomes_yaml
+from valuemaxx.onboarding.render import render_eval_workflow, render_outcomes_yaml
+
+# The reusable-workflow tag customer repos are pinned to. Bumping it is a deliberate
+# release step: every repo that merged the stub starts calling the new one.
+EVAL_RUNNER_REF: Final[str] = "v1"
 
 if TYPE_CHECKING:
     from valuemaxx.onboarding.capabilities import Proposal, ScanResult, ScanSite
@@ -49,6 +54,21 @@ def _outcomes_yaml_hunk(proposal: Proposal) -> DiffHunk:
     )
 
 
+def _eval_workflow_hunk() -> DiffHunk:
+    """An additive hunk creating the workflow that makes their eval suite dispatchable.
+
+    It rides in the SAME PR as the ``init()`` inserts and the generated config: one
+    review, one merge. A second consent moment for a ten-line stub is friction without
+    a matching gain, and the stub cannot do anything until a policy turns the gate on.
+    """
+    body = render_eval_workflow(runner_ref=EVAL_RUNNER_REF).splitlines()
+    return DiffHunk(
+        file=f".github/workflows/{EVAL_WORKFLOW_FILENAME}",
+        header=f"@@ -0,0 +1,{len(body)} @@",
+        lines=tuple(f"+{line}" for line in body),
+    )
+
+
 def _finalize(hunk: DiffHunk, *, redact_first: bool) -> DiffHunk:
     """Redact (or assert) a hunk's lines; raise if a secret survives the gate."""
     if redact_first:
@@ -69,18 +89,25 @@ def build_reviewable_diff(
     scan: ScanResult,
     *,
     redact_first: bool = True,
+    eval_workflow: bool = False,
 ) -> ReviewableDiff:
     """Build a hunks-only :class:`ReviewableDiff` (additive, bounded, secret-free).
 
     Emits one ``init()`` hunk per discovered run boundary plus the generated
     ``outcomes.yaml`` hunk. Each hunk is redacted (``redact_first=True``) and then
     asserted secret-free; a surviving secret raises ``SecretEncounteredError``.
+
+    ``eval_workflow`` adds the dispatchable-eval stub, and is set only when a human
+    confirmed an eval suite. Proposing it to a repository with no suite would install
+    a button that starts nothing.
     """
     hunks: list[DiffHunk] = []
     for boundary in scan.run_boundaries:
         hunks.append(_finalize(_init_hunk(boundary), redact_first=redact_first))
     hunks.append(_finalize(_outcomes_yaml_hunk(proposal), redact_first=redact_first))
+    if eval_workflow:
+        hunks.append(_finalize(_eval_workflow_hunk(), redact_first=redact_first))
     return ReviewableDiff(hunks=tuple(hunks))
 
 
-__all__ = ["build_reviewable_diff"]
+__all__ = ["EVAL_RUNNER_REF", "build_reviewable_diff"]

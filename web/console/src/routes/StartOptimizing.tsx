@@ -44,6 +44,7 @@ export function StartOptimizing(props: {
   const [latency, setLatency] = useState("5");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [useEvals, setUseEvals] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -81,6 +82,7 @@ export function StartOptimizing(props: {
           // the API takes a multiple.
           maxLatencyFactor: (1 + Number(latency) / 100).toFixed(4),
           mode: "approve",
+          customerEvalsEnabled: useEvals,
         });
         onConfigured();
       } catch {
@@ -89,7 +91,7 @@ export function StartOptimizing(props: {
         setBusy(false);
       }
     },
-    [busy, incumbent, chosen, latency, callSiteId, onConfigured],
+    [busy, incumbent, chosen, latency, callSiteId, onConfigured, useEvals],
   );
 
   if (keys !== null && keys.length === 0) {
@@ -156,6 +158,19 @@ export function StartOptimizing(props: {
           />
         </label>
 
+        {/* No suite list here: discovery needs the repo, and the browser (and our
+            backend) has no checkout of it. `valuemaxx find-evals` runs where the code
+            is. If no suite is wired, the gate reports itself as not evaluated rather
+            than failing the candidate. */}
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={useEvals}
+            onChange={(event) => setUseEvals(event.target.checked)}
+          />
+          <span>Also run your evals, from your CI</span>
+        </label>
+
         <button
           className="btn"
           type="submit"
@@ -169,6 +184,10 @@ export function StartOptimizing(props: {
         Nothing is applied without your approval. A candidate has to be cheaper on
         this workload's own token mix, hold the outcome rate, and stay inside the
         latency budget before it is even recommended.
+        {useEvals
+          ? " With your evals on, it has to pass those too — though a suite shows quality" +
+            " held, not that the outcome did, so a verdict it decides stays directional."
+          : ""}
       </p>
 
       {error !== null && <div className="banner banner-bad">{error}</div>}

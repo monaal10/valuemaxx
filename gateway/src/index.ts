@@ -27,6 +27,7 @@ import {
   type Provider,
   type StreamAccumulator,
 } from "./capture.js";
+import { readArmAddress, type ArmAddress } from "./arm.js";
 import { prepareRequestBody, type ConfigIdentity } from "./config.js";
 import {
   H_RUN_ID_ECHO,
@@ -45,6 +46,14 @@ export interface Env {
   readonly VALUEMAXX_ENFORCEMENT_ENABLED?: string;
   /** A strictly validated, source-matched deployment snapshot. */
   readonly VALUEMAXX_DEPLOYMENT_POLICY?: string;
+  /**
+   * The arms of the comparison currently being measured. Unlike a deployment policy
+   * this is not source-matched: it applies only to a request that stamped
+   * `x-vmx-experiment` and `x-vmx-variant` itself, so traffic that never opted in is
+   * untouched. This is what lets an eval suite be served a candidate configuration
+   * without its own files being rewritten.
+   */
+  readonly VALUEMAXX_EXPERIMENT_POLICY?: string;
 }
 
 /** Where each route prefix forwards to, and how to read usage from it. */
@@ -95,22 +104,27 @@ export default {
       return forwardOutcome(request, env, url.search);
     }
 
+    // An eval runner reaches us at /x/<job_token>/<variant>/<provider path>: the arm
+    // rides in the URL because a base URL is the only thing the runner can set on a
+    // harness it does not own. Strip it, then route exactly as before.
+    const arm = readArmAddress(url.pathname);
+    const providerPath = arm?.rest ?? url.pathname;
+
     const route = ROUTES.find(
-      (r) =>
-        url.pathname === r.prefix || url.pathname.startsWith(`${r.prefix}/`),
+      (r) => providerPath === r.prefix || providerPath.startsWith(`${r.prefix}/`),
     );
     if (!route) {
       return json(
         {
           error: "unknown_route",
-          message: `No provider route matches ${url.pathname}. Expected one of: ${ROUTES.map((r) => r.prefix).join(", ")}`,
+          message: `No provider route matches ${providerPath}. Expected one of: ${ROUTES.map((r) => r.prefix).join(", ")}`,
         },
         404,
       );
     }
 
     const upstreamUrl = new URL(
-      url.pathname.slice(route.prefix.length) + url.search,
+      providerPath.slice(route.prefix.length) + url.search,
       route.upstream,
     );
 
@@ -118,7 +132,7 @@ export default {
     // fallback still owns an untouched stream and can send the host's original bytes.
     const fallbackRequest = request.clone();
     try {
-      return await proxy(request, upstreamUrl, route.provider, env, ctx);
+      return await proxy(request, upstreamUrl, route.provider, env, ctx, arm);
     } catch {
       // Invariant 1. Our bug must not become the caller's outage: retry the request
       // as a bare passthrough with no capture at all.
@@ -208,6 +222,7 @@ async function proxy(
   provider: Provider,
   env: Env,
   ctx: ExecutionContext,
+  arm?: ArmAddress,
 ): Promise<Response> {
   // Assignment happens before anything else so the arm is on the span whether the
   // call succeeds or not, and so a failed request still counts toward its arm — an
@@ -230,6 +245,12 @@ async function proxy(
     bypass: intent.bypassOptimization,
     enforcementEnabled: enforcementEnabled(env.VALUEMAXX_ENFORCEMENT_ENABLED),
     policyRaw: env.VALUEMAXX_DEPLOYMENT_POLICY,
+    experiment: intent.experiment,
+    // A URL-addressed arm wins over a header one: the runner set the address, and the
+    // harness underneath it may carry a stale variant header from the host's own code.
+    variant: arm?.variant ?? intent.variant,
+    jobToken: arm?.jobToken,
+    experimentPolicyRaw: env.VALUEMAXX_EXPERIMENT_POLICY,
   });
   const requestBody = prepared.body;
   const requestedModel = readModel(requestBody);

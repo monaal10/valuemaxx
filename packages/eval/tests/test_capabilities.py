@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import json
 from decimal import Decimal
 from pathlib import Path
 from typing import cast
@@ -17,6 +18,8 @@ from valuemaxx.eval.capabilities import (
     EvalNotWiredError,
     EvaluateSwitchInput,
     EvaluateSwitchOutput,
+    RecordEvalRunInput,
+    RecordEvalRunOutput,
     RunEvalFunnelInput,
     bind_runtime,
     register,
@@ -32,6 +35,7 @@ _EXPECTED = {
     "run_automatic_eval_funnel",
     "get_recommendation",
     "approve_gate",
+    "record_eval_run",
 }
 
 
@@ -339,3 +343,93 @@ def test_evaluate_switch_reports_the_shortfall_when_underpowered() -> None:
     assert out.causal_evidence == "observational"
     assert out.required_n_per_arm is not None
     assert out.required_n_per_arm > 200
+
+
+# ------------------------------------------------- record_eval_run (ingest)
+
+
+def _run_body(
+    *, incumbent: list[bool], candidate: list[bool], **over: object
+) -> RecordEvalRunInput:
+    def arm(variant: str, results: list[bool]) -> dict[str, object]:
+        return {
+            "variant": variant,
+            "cases": [
+                {
+                    "case_id": f"c{i}",
+                    "passed": ok,
+                    "assertions": [{"kind": "deterministic", "passed": ok}],
+                }
+                for i, ok in enumerate(results)
+            ],
+        }
+
+    body: dict[str, object] = {
+        "tenant_id": str(uuid4()),
+        "job_id": "job_1",
+        "result": {
+            "tenant_id": str(uuid4()),
+            "job_id": "job_1",
+            "arms": [arm("incumbent", incumbent), arm("candidate", candidate)],
+        },
+        "served_counts": {"incumbent": 4, "candidate": 4},
+    }
+    body.update(over)
+    # Validated in JSON mode, as the API projection does: the nested result is a strict
+    # model, so a Python list never coerces to a tuple field while a JSON array does.
+    return RecordEvalRunInput.model_validate_json(json.dumps(body))
+
+
+def _record(body: RecordEvalRunInput) -> RecordEvalRunOutput:
+    registry = _registry()
+    capability = next(c for c in registry.all() if c.name == "record_eval_run")
+    return cast("RecordEvalRunOutput", capability.handler(body))
+
+
+def test_record_eval_run_is_registered_on_the_api_surface() -> None:
+    """A result the customer's CI posts must arrive through the registry like anything else."""
+    capability = next(c for c in _registry().all() if c.name == "record_eval_run")
+    assert Surface.API in capability.surfaces
+    assert capability.mode is Mode.REQUEST_RESPONSE
+
+
+def test_a_paired_run_reports_both_rates_and_its_rung() -> None:
+    out = _record(
+        _run_body(incumbent=[True, True, True, False], candidate=[True, True, False, False])
+    )
+    assert out.decided is True
+    assert out.paired_cases == 4
+    assert out.incumbent_pass_rate == "0.75"
+    assert out.candidate_pass_rate == "0.50"
+    # Exact checks the customer authored, so the customer_eval rung - still directional.
+    assert out.label_source == "customer_eval"
+    assert out.grade == "directional"
+
+
+def test_an_arm_the_gateway_never_served_is_refused_at_ingest() -> None:
+    """The last place to catch a harness cache we did not know to switch off."""
+    out = _record(
+        _run_body(
+            incumbent=[True, True],
+            candidate=[True, True],
+            served_counts={"incumbent": 4, "candidate": 0},
+        )
+    )
+    assert out.decided is False
+    assert out.not_evaluated == "arm_unserved"
+    assert out.incumbent_pass_rate is None
+
+
+def test_a_rubric_graded_suite_reports_the_judge_rung() -> None:
+    registry = _registry()
+    capability = next(c for c in registry.all() if c.name == "record_eval_run")
+    body = _run_body(incumbent=[True], candidate=[True])
+    payload = body.model_dump(mode="json")
+    for arm_payload in payload["result"]["arms"]:
+        arm_payload["cases"][0]["assertions"][0]["kind"] = "rubric"
+    out = cast(
+        "RecordEvalRunOutput",
+        capability.handler(RecordEvalRunInput.model_validate_json(json.dumps(payload))),
+    )
+    assert out.label_source == "llm_judge"
+    assert out.grade == "directional"

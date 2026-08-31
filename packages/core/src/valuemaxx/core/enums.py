@@ -14,6 +14,10 @@ a G1-EXIT meta-test).
 from __future__ import annotations
 
 from enum import StrEnum
+from typing import TYPE_CHECKING, Final
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 
 class Provenance(StrEnum):
@@ -119,8 +123,27 @@ class LabelSource(StrEnum):
 
     OUTCOME_LABEL = "outcome_label"
     HUMAN_LABELED = "human_labeled"
+    CUSTOMER_EVAL = "customer_eval"
     LLM_JUDGE = "llm_judge"
     REFERENCE = "reference"
+
+
+# The rungs' relative strength, ranked once here because two callers need the order
+# (the weakest-rung rollup in reporting, and the per-case rung of a customer suite) and
+# a second copy is a place for them to disagree. Every member MUST appear: the lookup
+# is a KeyError on a member added without a rank, which is the intended failure — a
+# rung nobody ranked cannot be silently treated as the strongest.
+#
+# `customer_eval` sits above a judge and below a human label. A customer's exact check
+# is ground truth they SPECIFIED, not ground truth anyone OBSERVED: they wrote the rule
+# once, and nobody looked at these outputs.
+LABEL_SOURCE_STRENGTH: Final[Mapping[LabelSource, int]] = {
+    LabelSource.REFERENCE: 0,
+    LabelSource.LLM_JUDGE: 1,
+    LabelSource.CUSTOMER_EVAL: 2,
+    LabelSource.HUMAN_LABELED: 3,
+    LabelSource.OUTCOME_LABEL: 4,
+}
 
 
 class TokenClass(StrEnum):

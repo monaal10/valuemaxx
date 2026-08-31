@@ -308,3 +308,76 @@ def test_pricebook_change_is_a_distinct_trigger_after_cooldown() -> None:
     cycle = service.tick(tenant_id=TENANT, call_site_id="agent.form")
 
     assert cycle.trigger is OptimizationTrigger.PRICE_CHANGED
+
+
+# ------------------------------------------------- the customer-eval gate
+
+
+def _eval_service(
+    *,
+    evals_on: bool,
+    dispatch: Callable[[OptimizationControlPolicy, str], None] | None = None,
+) -> tuple[OptimizationService, Cycles]:
+    policies, cycles = Policies(), Cycles()
+    service = OptimizationService(
+        findings=None,
+        frontiers=None,
+        deployments=None,
+        policies=policies,
+        cycles=cycles,
+        observe=lambda _tenant, _policy, _at: _observation(50),
+        run_automatic=lambda _policy: _recommendation(),
+        dispatch_eval=dispatch,
+        catalog_revision="catalog-1",
+        clock=lambda: NOW,
+        cycle_id=lambda: "cycle-1",
+    )
+    policy = _policy().model_copy(update={"customer_evals_enabled": evals_on})
+    service.save_control_policy(tenant_id=TENANT, policy=policy)
+    return service, cycles
+
+
+def test_a_triggered_cycle_dispatches_the_eval_gate_when_it_is_on() -> None:
+    seen: list[tuple[str, str]] = []
+    service, _ = _eval_service(
+        evals_on=True,
+        dispatch=lambda policy, cycle_id: seen.append((policy.call_site_id, cycle_id)),
+    )
+    cycle = service.tick(tenant_id=TENANT, call_site_id="agent.form")
+
+    assert seen == [("agent.form", "cycle-1")]
+    assert cycle.state is OptimizationCycleState.COMPLETED
+
+
+def test_nothing_is_dispatched_when_the_gate_is_off() -> None:
+    seen: list[tuple[str, str]] = []
+    service, _ = _eval_service(
+        evals_on=False,
+        dispatch=lambda policy, cycle_id: seen.append((policy.call_site_id, cycle_id)),
+    )
+    service.tick(tenant_id=TENANT, call_site_id="agent.form")
+    assert seen == []
+
+
+def test_a_failed_dispatch_does_not_fail_the_cycle() -> None:
+    """The eval gate is an ADDITION. A dispatch that fails is not_evaluated.
+
+    If a CI outage failed the whole cycle, turning evals on could only ever lose a
+    team savings the prod-replay gate had already earned - so enabling a second gate
+    would be a downgrade.
+    """
+
+    def explode(_policy: OptimizationControlPolicy, _cycle_id: str) -> None:
+        raise RuntimeError("github is down")
+
+    service, _ = _eval_service(evals_on=True, dispatch=explode)
+    cycle = service.tick(tenant_id=TENANT, call_site_id="agent.form")
+
+    assert cycle.state is OptimizationCycleState.COMPLETED
+    assert cycle.recommendation is not None
+
+
+def test_an_unconfigured_dispatcher_is_not_a_failure_either() -> None:
+    service, _ = _eval_service(evals_on=True, dispatch=None)
+    cycle = service.tick(tenant_id=TENANT, call_site_id="agent.form")
+    assert cycle.state is OptimizationCycleState.COMPLETED

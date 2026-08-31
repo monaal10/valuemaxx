@@ -21,6 +21,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from valuemaxx.core import EvalRecommendation, LabelSource
+from valuemaxx.core.enums import LABEL_SOURCE_STRENGTH
 from valuemaxx.eval.grade import grade_for_label_source
 from valuemaxx.eval.stats import wilson_ci
 
@@ -252,16 +253,15 @@ def _methodology(
 
 
 def _actual_label_source(cases: Sequence[CaseGrade]) -> LabelSource:
-    """Return the least-strong evidence rung actually used across the cases."""
-    strength = {
-        LabelSource.REFERENCE: 0,
-        LabelSource.LLM_JUDGE: 1,
-        LabelSource.HUMAN_LABELED: 2,
-        LabelSource.OUTCOME_LABEL: 3,
-    }
+    """Return the least-strong evidence rung actually used across the cases.
+
+    The ranking lives on the enum in core, not here: a second copy is a place for the
+    two to disagree, and a rung added without a rank must fail loudly rather than be
+    quietly treated as the strongest.
+    """
     return min(
         (case.label_source for case in cases),
-        key=strength.__getitem__,
+        key=LABEL_SOURCE_STRENGTH.__getitem__,
         default=LabelSource.REFERENCE,
     )
 

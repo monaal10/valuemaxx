@@ -1,0 +1,77 @@
+# The reusable workflow a customer's repository calls. Their repo holds only the
+# ~10-line stub `render_eval_workflow` generates; everything real lives here, so the
+# job protocol, gateway routing and result schema can be revised without a PR into
+# every customer repository.
+#
+# It runs in THEIR environment: their code at the dispatched commit, their provider
+# keys from their own secrets, their toolchain. We never read their source and never
+# receive their keys. The only thing this changes is the environment their eval command
+# runs in - one base-url variable per arm, addressing the arm at the gateway.
+#
+# NOTE: the two API endpoints below (job fetch and result post) are not built yet; the
+# runner and its adapters are. This file is the protocol they will speak.
+name: valuemaxx eval runner
+
+on:
+  workflow_call:
+    inputs:
+      experiment_id:
+        required: true
+        type: string
+      job_token:
+        required: true
+        type: string
+      api_base:
+        required: false
+        type: string
+        default: https://api.valuemaxx.dev
+
+permissions:
+  # Only to mint the OIDC token exchanged for a short-lived gateway token, so no
+  # long-lived valuemaxx credential is ever stored in the customer's repository.
+  id-token: write
+  contents: read
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    # An eval is LLM-API-bound and high-variance; vibechk's own suites run to a p95
+    # near 10 minutes, and a paired run is two of them.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Exchange the OIDC token for a scoped gateway token
+        id: token
+        run: |
+          oidc=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=valuemaxx-eval" | jq -r .value)
+          gateway_token=$(curl -sS -X POST "${{ inputs.api_base }}/v1/eval-runs/token" \
+            -H 'content-type: application/json' \
+            -d "{\"oidc\":\"$oidc\",\"job_token\":\"${{ inputs.job_token }}\"}" | jq -r .token)
+          echo "::add-mask::$gateway_token"
+          echo "gateway_token=$gateway_token" >> "$GITHUB_OUTPUT"
+
+      - name: Fetch the job
+        run: |
+          curl -sS "${{ inputs.api_base }}/v1/eval-runs/${{ inputs.experiment_id }}/job" \
+            -H "authorization: Bearer ${{ steps.token.outputs.gateway_token }}" > job.json
+
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Run the customer's eval suite, once per arm
+        run: |
+          uvx --from valuemaxx valuemaxx-eval-runner \
+            --job job.json --out result.json --log runner.log
+
+      # Only case ids and verdicts leave this runner. The adapter normalises here, on
+      # the customer's own box, because a promptfoo results file carries their prompts
+      # and the model's responses - and content capture is opt-in everywhere else in
+      # this product. `runner.log` holds the command's own output and is NOT uploaded.
+      - name: Report the result
+        if: always()
+        run: |
+          curl -sS -X POST "${{ inputs.api_base }}/v1/eval-runs/${{ inputs.experiment_id }}" \
+            -H "authorization: Bearer ${{ steps.token.outputs.gateway_token }}" \
+            -H 'content-type: application/json' \
+            --data-binary @result.json

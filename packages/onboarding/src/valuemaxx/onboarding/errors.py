@@ -37,3 +37,13 @@ __all__ = [
     "SecretEncounteredError",
     "UnsafePredicateError",
 ]
+
+
+class GithubDispatchError(OnboardingError):
+    """A workflow dispatch fell outside the one thing the App is allowed to start.
+
+    The App may start exactly one named workflow, on the repository's default branch,
+    with a closed set of inputs. An arbitrary workflow or ref would let anything already
+    present in a customer's repository run on our say-so — a far larger grant than "run
+    the eval we installed", and not one anybody agreed to.
+    """

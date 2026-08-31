@@ -94,6 +94,7 @@ def test_label_source_values() -> None:
     assert {ls.value for ls in LabelSource} == {
         "outcome_label",
         "human_labeled",
+        "customer_eval",
         "llm_judge",
         "reference",
     }

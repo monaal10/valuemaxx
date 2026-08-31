@@ -40,6 +40,7 @@ from valuemaxx.eval.promptfoo import (
     import_promptfoo_tests,
 )
 from valuemaxx.onboarding.diff import build_reviewable_diff
+from valuemaxx.onboarding.eval_scan import discover_eval_suites
 from valuemaxx.onboarding.propose import build_proposal
 from valuemaxx.onboarding.render import render_outcomes_yaml
 from valuemaxx.onboarding.scan import scan_codebase
@@ -292,6 +293,33 @@ def onboard(repo: Path = _REPO_OPTION) -> None:
     typer.echo("\nonboard: candidate outcome rules are UNCONFIRMED until you review the diff.")
 
 
+_EVAL_REPO_ARGUMENT = typer.Argument(
+    Path("."), help="Repository root to search for existing eval suites."
+)
+
+
+def find_evals(repo: Path = _EVAL_REPO_ARGUMENT) -> None:
+    """Report the eval suites this repo already has, and the command that runs them.
+
+    Runs HERE rather than server-side because it needs the code: our backend has no
+    checkout of your repository. Every result is UNCONFIRMED - discovery proposes the
+    suite and the command, and a human confirms before either is used.
+    """
+    suites = discover_eval_suites(repo)
+    if not suites:
+        typer.echo(f"find-evals: no eval suite found under {repo}.")
+        return
+    for suite in suites:
+        command = " ".join(suite.command) if suite.command else "(no runnable script found)"
+        typer.echo(f"{suite.harness}: {suite.evidence}")
+        typer.echo(f"  run with: {command}")
+        for config in suite.config_files[:5]:
+            typer.echo(f"    {config}")
+        if len(suite.config_files) > 5:
+            typer.echo(f"    ... and {len(suite.config_files) - 5} more")
+    typer.echo("\nfind-evals: UNCONFIRMED until you confirm the suite and its command.")
+
+
 _SUITE_ARGUMENT = typer.Argument(
     ..., help="Path to a promptfoo test file (JSONL), or a directory to search."
 )
@@ -390,6 +418,7 @@ def build_app() -> typer.Typer:
     app.command(name="up")(up)
     app.command(name="onboard")(onboard)
     app.command(name="import-evals")(import_evals)
+    app.command(name="find-evals")(find_evals)
     try:
         from valuemaxx.agent_integrability.discovery import build_default_registry
         from valuemaxx.cli.projection import mount_capabilities

@@ -7,7 +7,10 @@
     it is long-running, returning a job id + status poll, not a synchronous reply);
   * ``get_recommendation`` — read the latest recommendation for an incumbent
     (request_response, also projected onto **NOTIFY** for digests);
-  * ``approve_gate`` — record a human cost-gate approval (request_response).
+  * ``approve_gate`` — record a human cost-gate approval (request_response);
+  * ``record_eval_run`` — ingest the result of a customer's own eval suite, run in
+    their CI against both arms (request_response). This is the substrate's boundary:
+    everything before it happened on the customer's runner.
 
 The pydantic classes below are **capability I/O contracts**, not domain types — they
 shape one capability's request/response envelope and are on the fixed config-AST
@@ -20,19 +23,24 @@ no concrete store, and no tiktoken (asserted by ``test_eval_imports_no_surface_o
 
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import ROUND_HALF_EVEN, Decimal
 from typing import TYPE_CHECKING
+from uuid import UUID
 from weakref import WeakKeyDictionary
 
 from pydantic import BaseModel, Field
 from valuemaxx.capabilities import Mode, Surface, capability
 from valuemaxx.core import AtmError
+from valuemaxx.core.eval import CustomerEvalRunResult, EvalArmResult, EvalCaseResult
+from valuemaxx.core.ids import TenantId
+from valuemaxx.eval.grade import grade_for_label_source
 from valuemaxx.eval.optimization import evaluate_switch
 from valuemaxx.eval.promptfoo import (
     ImportedSuite,
     import_promptfoo_config,
     import_promptfoo_tests,
 )
+from valuemaxx.eval.runner import verify_arms_served
 from valuemaxx.eval.stats import required_sample_size
 
 if TYPE_CHECKING:
@@ -390,6 +398,97 @@ _APPROVE_EXAMPLE = ApproveGateInput(
 )
 
 
+class RecordEvalRunInput(BaseModel):
+    """A customer eval run, posted by the job that produced it.
+
+    ``served_counts`` comes from the GATEWAY, not from the runner, and is the last
+    place a false parity can be caught: a harness whose cache we did not know to switch
+    off returns two perfect-looking arms while the candidate was never called.
+    """
+
+    tenant_id: str
+    job_id: str
+    result: CustomerEvalRunResult
+    served_counts: dict[str, int] = Field(default_factory=dict)
+
+
+class RecordEvalRunOutput(BaseModel):
+    """What the run established, and how much of it may be believed.
+
+    The rates are ``None`` on an undecided run rather than zero. A zero pass rate is a
+    claim about a model; "no rate" is the absence of one, and collapsing the two would
+    make a timeout read as a catastrophic candidate.
+    """
+
+    decided: bool
+    not_evaluated: str | None
+    paired_cases: int
+    incumbent_pass_rate: str | None
+    candidate_pass_rate: str | None
+    label_source: str | None
+    grade: str | None
+
+
+def _pass_rate(arm: EvalArmResult, paired: frozenset[str]) -> str:
+    compared = [case for case in arm.cases if case.case_id in paired]
+    rate = Decimal(sum(1 for case in compared if case.passed)) / Decimal(len(compared))
+    return str(rate.quantize(Decimal("0.01"), rounding=ROUND_HALF_EVEN))
+
+
+def record_eval_run_handler(request: RecordEvalRunInput) -> RecordEvalRunOutput:
+    """Accept a customer eval run and report what it established.
+
+    The arm-served check runs HERE rather than in the runner because only the gateway
+    knows what was actually served, and a runner cannot vouch for itself.
+    """
+    checked = verify_arms_served(request.result, served_counts=request.served_counts)
+    if not checked.decided:
+        return RecordEvalRunOutput(
+            decided=False,
+            not_evaluated=None if checked.not_evaluated is None else checked.not_evaluated.value,
+            paired_cases=0,
+            incumbent_pass_rate=None,
+            candidate_pass_rate=None,
+            label_source=None,
+            grade=None,
+        )
+    paired = checked.paired_case_ids
+    incumbent, candidate = checked.arms[0], checked.arms[1]
+    label_source = checked.label_source
+    return RecordEvalRunOutput(
+        decided=True,
+        not_evaluated=None,
+        paired_cases=len(paired),
+        incumbent_pass_rate=_pass_rate(incumbent, paired),
+        candidate_pass_rate=_pass_rate(candidate, paired),
+        label_source=label_source.value,
+        # Computed, never asserted: a customer suite cannot reach `reliable`, and this
+        # is the same cap the rest of the funnel uses rather than a second opinion.
+        grade=grade_for_label_source(label_source).value,
+    )
+
+
+_RECORD_RUN_EXAMPLE = RecordEvalRunInput(
+    tenant_id="00000000-0000-0000-0000-000000000000",
+    job_id="job_1",
+    result=CustomerEvalRunResult(
+        tenant_id=TenantId(UUID("00000000-0000-0000-0000-000000000000")),
+        job_id="job_1",
+        arms=(
+            EvalArmResult(
+                variant="incumbent",
+                cases=(EvalCaseResult(case_id="refuses to invent a title", passed=True),),
+            ),
+            EvalArmResult(
+                variant="candidate",
+                cases=(EvalCaseResult(case_id="refuses to invent a title", passed=True),),
+            ),
+        ),
+    ),
+    served_counts={"incumbent": 1, "candidate": 1},
+)
+
+
 def register(registry: Registry) -> None:
     """Project the four eval capabilities onto ``registry`` (push registration, §3).
 
@@ -672,6 +771,26 @@ def register(registry: Registry) -> None:
             surfaces=_RR_SURFACES,
             mode=Mode.REQUEST_RESPONSE,
             examples=(_DISCOVER_EXAMPLE,),
+        )
+    )
+    registry.register(
+        capability(
+            name="record_eval_run",
+            input_model=RecordEvalRunInput,
+            output_model=RecordEvalRunOutput,
+            handler=record_eval_run_handler,
+            description=(
+                "Ingest the result of a customer's own eval suite, run in their CI "
+                "against both arms. Reports each arm's pass rate over the cases both "
+                "ran, and the rung the suite earned - exact checks the customer wrote "
+                "sit at customer_eval, an llm-rubric assertion drops to llm_judge, and "
+                "neither can ever reach `reliable`: passing their suite proves their "
+                "proxy for the outcome held, not that the outcome held. An arm the "
+                "gateway never served is refused rather than graded."
+            ),
+            surfaces=_RR_SURFACES,
+            mode=Mode.REQUEST_RESPONSE,
+            examples=(_RECORD_RUN_EXAMPLE,),
         )
     )
     registry.register(

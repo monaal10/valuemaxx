@@ -337,3 +337,70 @@ describe("proxy fail-open body handling", () => {
     });
   });
 });
+
+// The shape vibechk's promptfoo suites actually produce: one Anthropic call for the
+// prompt under test and one for the pinned llm-rubric grader, both through the same
+// SDK and so the same base URL. Drives the whole worker, not just config.ts.
+describe("an eval arm addressed by URL", () => {
+  const EXPERIMENT_POLICY = JSON.stringify({
+    experimentId: "exp_1",
+    jobToken: "jt_a1b2",
+    provider: "anthropic",
+    callSiteId: "cs_filter_content",
+    sourceModel: "claude-opus-4-6",
+    arms: [
+      { variant: "incumbent", patch: {} },
+      { variant: "candidate", patch: { model: "claude-haiku-4-5-20251001" } },
+    ],
+  });
+
+  async function forward(variant: string, model: string) {
+    let forwardedUrl = "";
+    let forwardedBody = "";
+    globalThis.fetch = (async (request: Request) => {
+      forwardedUrl = request.url;
+      forwardedBody = await request.text();
+      return Response.json({ content: [{ type: "text", text: "ok" }] }, { status: 200 });
+    }) as typeof fetch;
+
+    const response = await gateway.fetch(
+      new Request(`https://gateway.test/x/jt_a1b2/${variant}/anthropic/v1/messages`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-api-key": "customer-key" },
+        body: JSON.stringify({
+          model,
+          max_tokens: 256,
+          messages: [{ role: "user", content: "filter this" }],
+        }),
+      }),
+      {
+        VALUEMAXX_BACKEND: "https://backend.test",
+        VALUEMAXX_ENFORCEMENT_ENABLED: "true",
+        VALUEMAXX_EXPERIMENT_POLICY: EXPERIMENT_POLICY,
+      },
+      { waitUntil: () => undefined } as unknown as ExecutionContext,
+    );
+    return { response, forwardedUrl, body: JSON.parse(forwardedBody) as { model: string } };
+  }
+
+  it("strips the arm segment and still reaches the provider's real path", async () => {
+    const { response, forwardedUrl } = await forward("candidate", "claude-opus-4-6");
+    expect(response.status).toBe(200);
+    expect(forwardedUrl).toBe("https://api.anthropic.com/v1/messages");
+  });
+
+  it("serves the candidate model to the prompt under test", async () => {
+    const { body } = await forward("candidate", "claude-opus-4-6");
+    expect(body.model).toBe("claude-haiku-4-5-20251001");
+  });
+
+  it("serves the incumbent arm the host's own model", async () => {
+    const { body } = await forward("incumbent", "claude-opus-4-6");
+    expect(body.model).toBe("claude-opus-4-6");
+  });
+
+  it("leaves the suite's rubric grader on its pinned model", async () => {
+    const { body } = await forward("candidate", "claude-sonnet-4-6");
+    expect(body.model).toBe("claude-sonnet-4-6");
+  });
+});

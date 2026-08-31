@@ -58,3 +58,14 @@ __all__ = [
     "GroundTruthUnavailableError",
     "JudgeNotValidatedError",
 ]
+
+
+class UnsupportedEvalFormatError(EvalError):
+    """A customer harness's output could not be read as a format we support.
+
+    Raised rather than approximated. Silently reinterpreting an unfamiliar shape as
+    "close enough" would let a run report a comparison it never made, which is worse
+    than telling the customer we could not read their output — the same discipline
+    :mod:`valuemaxx.eval.promptfoo` applies when it refuses to guess at an assertion
+    kind it does not support.
+    """
