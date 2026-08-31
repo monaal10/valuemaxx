@@ -18,12 +18,13 @@ from valuemaxx.api.dashboard import mount_dashboard
 from valuemaxx.api.jobs import JobStore
 from valuemaxx.api.mcp_route import mount_mcp_route
 from valuemaxx.api.principal import PrincipalResolver
-from valuemaxx.api.projection import mount_capabilities
+from valuemaxx.api.projection import mount_capabilities, mount_eval_run_route
 
 if TYPE_CHECKING:
     from starlette.types import Lifespan
     from valuemaxx.auth.port import IngestKeyDirectory, SessionVerifier
     from valuemaxx.capabilities import Registry
+    from valuemaxx.eval.capabilities import EvalRunStarter
 
 
 class _NoSessions:
@@ -53,6 +54,7 @@ def build_app(
     session_verifier: SessionVerifier | None = None,
     directory: IngestKeyDirectory | None = None,
     dashboard: bool = True,
+    eval_run_starter: EvalRunStarter | None = None,
 ) -> FastAPI:
     """Build the API app: project every ``Surface.API`` capability onto a route.
 
@@ -72,6 +74,10 @@ def build_app(
         directory: resolves an ingest key MINTED in the console, after the
             configured ``api_keys`` map has missed. ``None`` means configured keys
             are the only kind, which is again the self-hosted case.
+        eval_run_starter: verifies a customer CI's GitHub OIDC token and returns the
+            job it may run. ``None`` leaves ``POST /start_eval_run`` unmounted, which
+            is what a deployment that has not wired eval running should do — a 404 is
+            honest, a 500 is not.
         lifespan: an optional ASGI lifespan context manager run on startup/shutdown
             (the assembly app uses it to open its store + wire persistence runtimes,
             and dispose the engine on shutdown). When ``None`` there is no
@@ -102,6 +108,7 @@ def build_app(
     )
     # The MCP transport: POST /mcp speaks JSON-RPC over the same registry + auth, so
     # `valuemaxx up` serves an MCP URL alongside the API routes.
+    mount_eval_run_route(app, eval_run_starter)
     mount_mcp_route(app, registry, auth)
     # The local dashboard at GET / — `valuemaxx view`'s destination. Mounted last so a
     # capability named `/` could never be shadowed by it, and skipped entirely when a

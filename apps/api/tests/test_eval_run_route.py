@@ -1,0 +1,109 @@
+"""`POST /start_eval_run` — the one route whose caller has no API key, by design."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+from _api_helpers import post
+from fastapi.testclient import TestClient
+from valuemaxx.api.app import build_app
+from valuemaxx.capabilities import Registry
+from valuemaxx.core.eval import (
+    CustomerEvalJob,
+    EvalBaseUrlEnv,
+    EvalJobArm,
+    EvalOutputFormat,
+    EvalRunnerSpec,
+    EvalRunPayload,
+)
+from valuemaxx.core.ids import TenantId
+from valuemaxx.eval.dispatch_auth import EvalDispatchDeniedError
+
+_NOW = datetime(2026, 8, 31, 12, 0, tzinfo=UTC)
+
+
+def _payload() -> EvalRunPayload:
+    return EvalRunPayload(
+        job=CustomerEvalJob(
+            tenant_id=TenantId(uuid4()),
+            job_id="job_1",
+            experiment_id="exp_1",
+            call_site_id="cs_1",
+            arms=(
+                EvalJobArm(variant="incumbent", config_identity="a" * 64),
+                EvalJobArm(variant="candidate", config_identity="b" * 64),
+            ),
+            gateway_url="https://gw.valuemaxx.com",
+            result_url="https://api.valuemaxx.com/record_eval_run",
+            deadline=_NOW + timedelta(minutes=45),
+        ),
+        spec=EvalRunnerSpec(
+            command=("bun", "run", "eval"),
+            output_path="out.json",
+            output_format=EvalOutputFormat.PROMPTFOO,
+            base_urls=(EvalBaseUrlEnv(env_var="ANTHROPIC_BASE_URL", provider="anthropic"),),
+            timeout_seconds=1800,
+        ),
+        job_token="jt_a1b2",
+    )
+
+
+class _Starter:
+    def __init__(self, *, deny: bool = False) -> None:
+        self.deny = deny
+        self.seen: list[tuple[str, str]] = []
+
+    def start(self, *, oidc: str, experiment_id: str) -> EvalRunPayload:
+        self.seen.append((oidc, experiment_id))
+        if self.deny:
+            raise EvalDispatchDeniedError("no eval binding for this repository")
+        return _payload()
+
+
+def _client(starter: _Starter | None) -> TestClient:
+    app = build_app(
+        Registry(),
+        api_keys={},
+        webhook_secret=b"secret",
+        dashboard=False,
+        eval_run_starter=starter,
+    )
+    return TestClient(app)
+
+
+def test_a_verified_workflow_gets_its_job_without_any_api_key() -> None:
+    """The whole point: a long-lived credential in their repo is what OIDC avoids."""
+    starter = _Starter()
+    response = post(
+        _client(starter), "/start_eval_run", json={"oidc": "jwt", "experiment_id": "exp_1"}
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["spec"]["command"] == ["bun", "run", "eval"]
+    assert body["job_token"] == "jt_a1b2"
+    assert starter.seen == [("jwt", "exp_1")]
+
+
+def test_every_refusal_looks_the_same() -> None:
+    """A caller must not learn whether an experiment exists by reading the error."""
+    response = post(
+        _client(_Starter(deny=True)),
+        "/start_eval_run",
+        json={"oidc": "jwt", "experiment_id": "exp_1"},
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"] == "not authorized for this run"
+
+
+def test_a_request_missing_its_token_is_rejected_before_anything_is_looked_up() -> None:
+    starter = _Starter()
+    for body in ({"experiment_id": "exp_1"}, {"oidc": "jwt"}, {}):
+        assert post(_client(starter), "/start_eval_run", json=body).status_code == 422
+    assert starter.seen == []
+
+
+def test_a_deployment_that_never_wired_eval_running_404s_rather_than_500s() -> None:
+    """A 404 is honest about an unmounted feature; a 500 reads as our outage."""
+    response = post(_client(None), "/start_eval_run", json={"oidc": "j", "experiment_id": "e"})
+    assert response.status_code == 404
