@@ -133,3 +133,61 @@ async def test_tenant_isolation_on_list(
     repo = PgCostEventRepository(sessionmaker)
     await repo.upsert(tenant_a, _event(tenant_a, event_id="ce-1"))
     assert await repo.list_for_run(tenant_b, RunId("run-1")) == []
+
+
+@pytest.mark.asyncio
+async def test_served_calls_are_counted_per_arm(
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    """The false-parity guard's evidence: what the GATEWAY served, not what a runner says."""
+    repo = PgCostEventRepository(sessionmaker)
+    tenant = make_tenant()
+    for index, variant in enumerate(["incumbent", "incumbent", "candidate", None]):
+        await repo.upsert(
+            tenant,
+            _event(
+                tenant, event_id=f"e-{index}", run=f"run-{index}", attempt=f"att-{index}"
+            ).model_copy(update={"experiment": "exp_1" if variant else None, "variant": variant}),
+        )
+    # A different experiment must not leak into this one's counts.
+    await repo.upsert(
+        tenant,
+        _event(tenant, event_id="e-x", run="run-x", attempt="att-x").model_copy(
+            update={"experiment": "exp_other", "variant": "candidate"}
+        ),
+    )
+
+    assert await repo.count_by_variant(tenant, "exp_1") == {"incumbent": 2, "candidate": 1}
+
+
+@pytest.mark.asyncio
+async def test_an_arm_that_served_nothing_is_simply_absent(
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    """Absent means it served nothing, which is a verdict rather than a gap."""
+    repo = PgCostEventRepository(sessionmaker)
+    tenant = make_tenant()
+    await repo.upsert(
+        tenant,
+        _event(tenant, event_id="e-1", run="run-1", attempt="att-1").model_copy(
+            update={"experiment": "exp_1", "variant": "incumbent"}
+        ),
+    )
+    counts = await repo.count_by_variant(tenant, "exp_1")
+    assert counts == {"incumbent": 1}
+    assert counts.get("candidate", 0) == 0
+
+
+@pytest.mark.asyncio
+async def test_one_tenants_arms_are_invisible_to_another(
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    repo = PgCostEventRepository(sessionmaker)
+    mine, theirs = make_tenant(), make_tenant()
+    await repo.upsert(
+        mine,
+        _event(mine, event_id="e-1", run="run-1", attempt="att-1").model_copy(
+            update={"experiment": "exp_1", "variant": "incumbent"}
+        ),
+    )
+    assert await repo.count_by_variant(theirs, "exp_1") == {}

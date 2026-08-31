@@ -53,6 +53,15 @@ class CostEvent(TenantScopedModel):
     params_hash: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     config_identity: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     config_identity_weak: bool = False
+    #: Which arm of which comparison served this call, when the caller stamped one.
+    #:
+    #: Carried through to storage rather than dropped at this boundary, because it is
+    #: the only record of what the GATEWAY actually served. A runner reporting its own
+    #: eval result cannot vouch for itself: a harness whose cache we did not know to
+    #: switch off returns two perfect-looking arms while the candidate was never called,
+    #: and only a count of what was served can catch that.
+    experiment: str | None = None
+    variant: str | None = None
     http_status: int | None = Field(default=None, ge=100, le=599)
 
     @model_validator(mode="after")

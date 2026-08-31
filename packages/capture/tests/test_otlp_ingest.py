@@ -198,3 +198,32 @@ def test_gateway_config_stamp_and_status_are_decoded() -> None:
     assert event.config_identity == "d" * 64
     assert event.config_identity_weak is True
     assert event.http_status == 503
+
+
+def test_the_arm_a_span_was_served_survives_into_the_cost_event() -> None:
+    """Dropping it here is what left `arms_verified` permanently false.
+
+    The variant is the only record of what the GATEWAY served. A runner reporting its
+    own eval result cannot vouch for itself, so without this the false-parity guard has
+    nothing to check.
+    """
+    event = span_to_cost_event(
+        _span_attrs(
+            **{
+                semconv.AI_MARGIN_EXPERIMENT: "exp_1",
+                semconv.AI_MARGIN_VARIANT: "candidate",
+            }
+        ),
+        tenant_id=_TENANT,
+        pricebook=_pricebook(),
+        clock=_FixedClock(),
+    )
+    assert (event.experiment, event.variant) == ("exp_1", "candidate")
+
+
+def test_a_span_with_no_arm_carries_none_rather_than_an_empty_string() -> None:
+    """Ordinary traffic is not part of any comparison, and must not read as one."""
+    event = span_to_cost_event(
+        _span_attrs(), tenant_id=_TENANT, pricebook=_pricebook(), clock=_FixedClock()
+    )
+    assert (event.experiment, event.variant) == (None, None)

@@ -79,7 +79,7 @@ from valuemaxx.server.settings import DEV_TENANT_ID, ServerSettings
 from valuemaxx.server.store_bridge import StoreBridge, SyncConnectionStore
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator
+    from collections.abc import AsyncGenerator, Mapping
 
     from fastapi import FastAPI
     from valuemaxx.capabilities import Registry
@@ -378,24 +378,35 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
         optimization_service = _wire_runtimes(registry, bridge, resolved)
 
         # The two endpoints a customer's CI talks to. Both stay UNMOUNTED unless the
-        # deployment has configured a token secret and a gateway: without either, a runner
-        # would be handed a token derived from a guessable value, or told to call nowhere
-        # and unknowingly run the incumbent twice. A 404 says the feature is off; a
+        # deployment has configured a token secret and somewhere to report to: without
+        # either, a runner is handed a token derived from a guessable value, or runs a
+        # comparison nobody will ever see. A 404 says the feature is off; a
         # half-configured one that answers is worse than one that does not.
+        #
+        # The gateway address is `gateway_url` — the SAME one a customer's SDK is told
+        # to use. A second setting for it could drift, and eval traffic would then be
+        # measured somewhere the workload does not run.
         app.state.eval_run_starter = (
             OidcEvalRunStarter(
                 bindings=bridge.eval_bindings,
                 jobs=bridge.eval_jobs,
                 secret=resolved.eval_job_token_secret,
-                gateway_url=resolved.eval_gateway_url,
-                result_url=resolved.eval_result_url
-                or f"{resolved.eval_gateway_url.rstrip('/')}/record_eval_run",
+                gateway_url=resolved.gateway_url,
+                result_url=resolved.eval_result_url,
             )
-            if resolved.eval_job_token_secret and resolved.eval_gateway_url
+            if resolved.eval_job_token_secret and resolved.eval_result_url
             else None
         )
+        # The false-parity guard's evidence: what the GATEWAY served per arm, which is
+        # the only source a runner cannot fake. With it wired, a reported run comes back
+        # `arms_verified: true` and an arm that served nothing is refused.
+        cost_events = bridge.cost_events
+
+        def served_counts(tenant_id: TenantId, experiment_id: str) -> Mapping[str, int]:
+            return cost_events.count_by_variant(tenant_id, experiment_id)
+
         app.state.eval_result_reporter = (
-            TokenEvalResultReporter(jobs=bridge.eval_jobs)
+            TokenEvalResultReporter(jobs=bridge.eval_jobs, served_counts=served_counts)
             if resolved.eval_job_token_secret
             else None
         )

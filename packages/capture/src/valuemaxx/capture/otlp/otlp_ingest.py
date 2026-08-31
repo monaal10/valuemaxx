@@ -181,6 +181,8 @@ def span_to_cost_event(
         config_identity=_str_attr(attrs, semconv.AI_MARGIN_CONFIG_IDENTITY) or None,
         config_identity_weak=_bool_attr(attrs, semconv.AI_MARGIN_CONFIG_IDENTITY_WEAK),
         http_status=_optional_int_attr(attrs, semconv.AI_MARGIN_HTTP_STATUS),
+        experiment=_str_attr(attrs, semconv.AI_MARGIN_EXPERIMENT) or None,
+        variant=_str_attr(attrs, semconv.AI_MARGIN_VARIANT) or None,
     )
 
 
