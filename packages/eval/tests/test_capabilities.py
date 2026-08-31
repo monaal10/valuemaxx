@@ -22,6 +22,7 @@ from valuemaxx.eval.capabilities import (
     RecordEvalRunOutput,
     RunEvalFunnelInput,
     bind_runtime,
+    record_eval_run_handler,
     register,
 )
 
@@ -35,7 +36,6 @@ _EXPECTED = {
     "run_automatic_eval_funnel",
     "get_recommendation",
     "approve_gate",
-    "record_eval_run",
 }
 
 
@@ -381,16 +381,16 @@ def _run_body(
 
 
 def _record(body: RecordEvalRunInput) -> RecordEvalRunOutput:
-    registry = _registry()
-    capability = next(c for c in registry.all() if c.name == "record_eval_run")
-    return cast("RecordEvalRunOutput", capability.handler(body))
+    return record_eval_run_handler(body)
 
 
-def test_record_eval_run_is_registered_on_the_api_surface() -> None:
-    """A result the customer's CI posts must arrive through the registry like anything else."""
-    capability = next(c for c in _registry().all() if c.name == "record_eval_run")
-    assert Surface.API in capability.surfaces
-    assert capability.mode is Mode.REQUEST_RESPONSE
+def test_recording_a_run_is_not_a_capability() -> None:
+    """Its caller is a runner in a customer's CI, which has no API key to present.
+
+    It is a fixed transport route authenticated by the job token instead; a capability
+    projection would 401 the only client that will ever call it.
+    """
+    assert not any(c.name == "record_eval_run" for c in _registry().all())
 
 
 def test_a_paired_run_reports_both_rates_and_its_rung() -> None:
@@ -421,15 +421,10 @@ def test_an_arm_the_gateway_never_served_is_refused_at_ingest() -> None:
 
 
 def test_a_rubric_graded_suite_reports_the_judge_rung() -> None:
-    registry = _registry()
-    capability = next(c for c in registry.all() if c.name == "record_eval_run")
     body = _run_body(incumbent=[True], candidate=[True])
     payload = body.model_dump(mode="json")
     for arm_payload in payload["result"]["arms"]:
         arm_payload["cases"][0]["assertions"][0]["kind"] = "rubric"
-    out = cast(
-        "RecordEvalRunOutput",
-        capability.handler(RecordEvalRunInput.model_validate_json(json.dumps(payload))),
-    )
+    out = record_eval_run_handler(RecordEvalRunInput.model_validate_json(json.dumps(payload)))
     assert out.label_source == "llm_judge"
     assert out.grade == "directional"

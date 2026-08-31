@@ -18,13 +18,17 @@ from valuemaxx.api.dashboard import mount_dashboard
 from valuemaxx.api.jobs import JobStore
 from valuemaxx.api.mcp_route import mount_mcp_route
 from valuemaxx.api.principal import PrincipalResolver
-from valuemaxx.api.projection import mount_capabilities, mount_eval_run_route
+from valuemaxx.api.projection import (
+    mount_capabilities,
+    mount_eval_result_route,
+    mount_eval_run_route,
+)
 
 if TYPE_CHECKING:
     from starlette.types import Lifespan
     from valuemaxx.auth.port import IngestKeyDirectory, SessionVerifier
     from valuemaxx.capabilities import Registry
-    from valuemaxx.eval.capabilities import EvalRunStarter
+    from valuemaxx.eval.capabilities import EvalResultReporter, EvalRunStarter
 
 
 class _NoSessions:
@@ -55,6 +59,7 @@ def build_app(
     directory: IngestKeyDirectory | None = None,
     dashboard: bool = True,
     eval_run_starter: EvalRunStarter | None = None,
+    eval_result_reporter: EvalResultReporter | None = None,
 ) -> FastAPI:
     """Build the API app: project every ``Surface.API`` capability onto a route.
 
@@ -78,6 +83,8 @@ def build_app(
             job it may run. ``None`` leaves ``POST /start_eval_run`` unmounted, which
             is what a deployment that has not wired eval running should do — a 404 is
             honest, a 500 is not.
+        eval_result_reporter: accepts a run reported by a customer's CI, authenticated
+            by its job token. ``None`` leaves ``POST /record_eval_run`` unmounted.
         lifespan: an optional ASGI lifespan context manager run on startup/shutdown
             (the assembly app uses it to open its store + wire persistence runtimes,
             and dispose the engine on shutdown). When ``None`` there is no
@@ -109,6 +116,7 @@ def build_app(
     # The MCP transport: POST /mcp speaks JSON-RPC over the same registry + auth, so
     # `valuemaxx up` serves an MCP URL alongside the API routes.
     mount_eval_run_route(app, eval_run_starter)
+    mount_eval_result_route(app, eval_result_reporter)
     mount_mcp_route(app, registry, auth)
     # The local dashboard at GET / — `valuemaxx view`'s destination. Mounted last so a
     # capability named `/` could never be shadowed by it, and skipped entirely when a
