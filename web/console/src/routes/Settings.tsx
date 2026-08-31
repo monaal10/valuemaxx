@@ -19,6 +19,7 @@ import {
   revokeProviderKey,
   saveProviderKey,
 } from "../lib/api";
+import { Link } from "../lib/router";
 import { Shell } from "../lib/Shell";
 
 const PROVIDER_LABEL: Record<string, string> = {
@@ -33,6 +34,10 @@ function formatDate(iso: string): string {
   const parsed = new Date(iso);
   return Number.isNaN(parsed.getTime()) ? "—" : parsed.toLocaleDateString();
 }
+
+/* The base URL a customer actually pastes. It is the gateway's public origin,
+ * not the console's, and the two are different apps. */
+const GATEWAY_BASE = "https://valuemaxx-gw.fly.dev";
 
 export function Settings(props: {
   readonly navigate: (to: string) => void;
@@ -108,6 +113,8 @@ export function Settings(props: {
       navigate={navigate}
       onSignOut={onSignOut}
     >
+      <div className="setup">
+        <div className="setup-main">
       <section className="panel">
         <div className="panel-head">
           <span className="panel-title">Your provider keys</span>
@@ -222,6 +229,57 @@ export function Settings(props: {
         {error !== null && <div className="banner banner-bad">{error}</div>}
         </div>
       </section>
+        </div>
+
+        {/* The two calls sit beside the things you configure, not on a page of
+          * their own: someone adding a key is usually about to make the first
+          * one, and sending them elsewhere to find it is the wrong moment. */}
+        <aside className="setup-side">
+          <section className="panel">
+            <div className="panel-head">
+              <span className="panel-title">Point your calls at us</span>
+            </div>
+            <div className="panel-body">
+              <pre className="code-block">{`client = OpenAI(
+  base_url="${GATEWAY_BASE}/openai/v1",
+  api_key=VMX_KEY,
+  default_headers={"x-vmx-run-id": ticket_id},
+)`}</pre>
+            </div>
+          </section>
+
+          <section className="panel">
+            <div className="panel-head">
+              <span className="panel-title">Tell us when it worked</span>
+            </div>
+            <div className="panel-body">
+              <pre className="code-block">{`POST /v1/outcome
+{ "name": "ticket_resolved",
+  "run_id": ticket_id, "value": 129.00 }`}</pre>
+              <p className="panel-note">
+                Or connect an app you already use and pick the event that means it
+                worked.{" "}
+                <Link to="/connections" navigate={navigate} className="linkish">
+                  Connections
+                </Link>
+              </p>
+            </div>
+          </section>
+
+          <section className="panel">
+            <div className="panel-head">
+              <span className="panel-title">What we can see</span>
+            </div>
+            <div className="panel-body">
+              <p className="panel-note">
+                Your provider keys never leave your request. We forward on them and
+                keep what each call cost and whether it worked &mdash; not what it
+                said.
+              </p>
+            </div>
+          </section>
+        </aside>
+      </div>
     </Shell>
   );
 }

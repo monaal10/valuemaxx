@@ -514,30 +514,47 @@
 .tr {
   display: grid;
   grid-template-columns: var(--tr-columns);
-  gap: 14px;
+  gap: 18px;
   align-items: center;
-  padding: 11px 20px;
-  border-bottom: var(--vmx-border) solid var(--vmx-rule-soft);
-  font-size: 12.5px;
+  padding: 12px 26px;
+  border-bottom: var(--vmx-border) solid var(--vmx-rule-hairline);
+  font-size: 13px;
+}
+
+.tr:last-child {
+  border-bottom: 0;
+}
+
+/* Numbers are mono and tabular at one size everywhere, so a column of them
+   lines up whatever panel it is in. */
+.tr .num,
+.tr .m {
+  font-size: 13px;
 }
 
 .tr.th {
-  background: var(--vmx-paper-sunk);
-  border-bottom-color: var(--vmx-rule-strong);
+  background: transparent;
+  border-bottom-color: var(--vmx-rule);
   font-family: var(--vmx-font-mono);
-  font-size: 10px;
-  letter-spacing: 0.1em;
+  font-size: 9.5px;
+  letter-spacing: var(--vmx-track-label);
   text-transform: uppercase;
   color: var(--vmx-faint);
+  padding-bottom: 9px;
 }
 
 .right { text-align: right; }
 
 .panel-note {
-  padding: 12px 20px 15px;
-  font-size: 11.5px;
-  line-height: 1.6;
-  color: var(--vmx-faint);
+  padding: 12px 26px 16px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--vmx-muted);
+}
+
+/* Inside a panel body the note is already in the gutter. */
+.panel-body .panel-note {
+  padding: 0;
 }
 
 .empty {
@@ -944,3 +961,148 @@ fieldset.field {
 .conn-provider { min-width: 110px; }
 .conn-state { font-size: 13px; opacity: 0.75; }
 .conn-fingerprint { font-size: 12.5px; opacity: 0.5; }
+
+/* ---- task detail: two columns ------------------------------------------
+ * The evidence reads down the main column; the rollout, the limits it must
+ * hold, the stop control and what has shipped are a standing rail. They answer
+ * "what is live right now", which is a different question from "what did it
+ * try", and interleaving them made the page one long scroll of both. */
+.detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 24px;
+  align-items: start;
+}
+
+.detail-main,
+.detail-side {
+  display: grid;
+  gap: 20px;
+  align-content: start;
+}
+
+.ramp {
+  display: flex;
+  align-items: flex-end;
+  gap: 18px;
+  height: 78px;
+}
+
+.ramp-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+}
+
+.ramp-bar {
+  width: 42px;
+  border-radius: 2px;
+  background: var(--vmx-rule);
+}
+
+.ramp-bar.on {
+  background: var(--vmx-pass);
+}
+
+.keyval {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 13px;
+  color: var(--vmx-muted);
+}
+
+.keyval .m {
+  color: var(--vmx-ink);
+}
+
+.deploy-history {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.deploy-history li {
+  display: grid;
+  gap: 4px;
+  padding-bottom: 12px;
+  border-bottom: var(--vmx-border) solid var(--vmx-rule-hairline);
+}
+
+.deploy-history li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.stop-row {
+  display: grid;
+  gap: 10px;
+}
+
+@media (max-width: 1180px) {
+  .detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---- setup: two columns ------------------------------------------------- */
+.setup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: 24px;
+  align-items: start;
+}
+
+.setup-main,
+.setup-side {
+  display: grid;
+  gap: 20px;
+  align-content: start;
+}
+
+/* A code block that scrolls sideways inside a panel is unreadable at a glance. */
+.code-block {
+  margin: 0;
+  padding: 15px 17px;
+  background: rgba(22, 22, 26, 0.045);
+  border: var(--vmx-border) solid var(--vmx-rule-soft);
+  border-radius: var(--vmx-radius-small);
+  font-family: var(--vmx-font-mono);
+  font-size: 11.5px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1180px) {
+  .setup {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* A task reads as a name first: serif for the thing a person recognises, mono
+   underneath for the identifier the machine uses. */
+.task-cell {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.task-name {
+  font-family: var(--vmx-font-display);
+  font-size: 19px;
+  line-height: 1.15;
+  letter-spacing: var(--vmx-track-tight);
+  text-transform: capitalize;
+}
+
+.task-path {
+  font-size: 10.5px;
+  color: var(--vmx-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -144,7 +144,7 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 16px;
-  padding: 16px var(--vmx-pad-panel) 12px;
+  padding: 20px 26px 12px;
   border-bottom: var(--vmx-border) solid var(--vmx-rule-soft);
 }
 
@@ -167,7 +167,7 @@
 }
 
 .panel-body {
-  padding: var(--vmx-pad-panel);
+  padding: 18px 26px 22px;
 }
 
 /* ---- rows ----------------------------------------------------------------

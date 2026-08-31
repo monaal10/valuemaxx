@@ -68,6 +68,17 @@ function describeConfig(entry: FrontierEntry): string {
   return parts.join(" · ");
 }
 
+/* Until a task carries a label of its own, the tail of the identifier is the
+ * most recognisable thing we have. */
+function taskName(callSiteId: string): string {
+  const tail = callSiteId.split(/[/.]/).filter(Boolean).pop() ?? callSiteId;
+  return tail.replace(/[-_]/g, " ");
+}
+
+/* Mirrors optimization.RAMP_STAGES. A column that drew its own ladder would go
+ * quietly wrong the day the backend changed one. */
+const RAMP_STAGES: readonly number[] = [1, 5, 25, 100];
+
 export function Workloads(props: {
   readonly navigate: (to: string) => void;
   readonly onSignOut: () => void;
@@ -198,6 +209,12 @@ export function Workloads(props: {
         </div>
       )}
 
+      {!failed && sites === null && (
+        <section className="panel loading">
+          <span className="m">loading…</span>
+        </section>
+      )}
+
       {!failed && sites !== null && rows.length === 0 && (
         <section className="panel">
           <div className="panel-body">
@@ -234,7 +251,10 @@ export function Workloads(props: {
                   key={row.callSiteId}
                   onClick={() => setSelected(row.callSiteId)}
                 >
-                  <span className="m left">{row.callSiteId}</span>
+                  <span className="left task-cell">
+                    <span className="task-name">{taskName(row.callSiteId)}</span>
+                    <span className="task-path m">{row.callSiteId}</span>
+                  </span>
                   <span className="right m num">{money(row.costEach)}</span>
                   <span className="right m num">{money(row.spend)}</span>
                   <span className="right m num">{row.outcomes ?? "—"}</span>
@@ -248,7 +268,9 @@ export function Workloads(props: {
       )}
 
       {selected !== null && (
-        <section className="panel">
+        <div className="detail">
+          <div className="detail-main">
+            <section className="panel">
           <div className="panel-head">
             <span className="panel-title">{selected}</span>
             <span className="lab">
@@ -296,61 +318,6 @@ export function Workloads(props: {
               </div>
             )}
 
-            {deployment?.found === true && deployment.kill_switch_active !== true && (
-              <div className="banner banner-warn stop-row">
-                <span>
-                  A configuration change is live on{" "}
-                  <strong>{deployment.ramp_percentage ?? 0}%</strong> of this call
-                  site&rsquo;s traffic.
-                </span>
-                {/* The reason is required. Stopping is rare, it happens during an
-                  * incident, and the person who has to explain it a week later is
-                  * usually not the person who pressed the button. */}
-                <input
-                  className="stop-reason"
-                  type="text"
-                  value={stopReason}
-                  placeholder="Why are you stopping this?"
-                  onChange={(e) => setStopReason(e.target.value)}
-                />
-                <button
-                  className="btn"
-                  type="button"
-                  disabled={stopping || stopReason.trim() === ""}
-                  onClick={() =>
-                    void stop(selected, actor, stopReason.trim())
-                  }
-                >
-                  {stopping ? "Stopping…" : "Stop and revert to baseline"}
-                </button>
-              </div>
-            )}
-
-            {history !== null && history.entries.length > 0 && (
-              <div className="deploy-history">
-                <span className="lab">Deployment history</span>
-                <ul>
-                  {history.entries.map((entry) => (
-                    <li key={entry.deployment_id}>
-                      <span className="m">{entry.target_model}</span>
-                      <span className="deploy-state">
-                        {entry.active
-                          ? `live at ${entry.ramp_percentage}%`
-                          : entry.stopped
-                            ? "stopped"
-                            : "superseded"}
-                      </span>
-                      <span className="deploy-note">
-                        {entry.stopped && entry.stop_reason !== null
-                          ? `${entry.stopped_by ?? "someone"}: ${entry.stop_reason}`
-                          : `authorized by ${entry.authorized_by}`}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
             {policy !== null && (
               <div className="check-row">
                 <button
@@ -382,10 +349,9 @@ export function Workloads(props: {
               />
             </>
           )}
-        </section>
-      )}
+            </section>
 
-      {recommendation?.found === true && (
+            {recommendation?.found === true && (
         <section className="panel">
           <div className="panel-head">
             <span className="panel-title">Recommendation</span>
@@ -532,6 +498,122 @@ export function Workloads(props: {
             means the current configuration is still the best one found.
           </p>
         </section>
+      )}
+          </div>
+
+          <aside className="detail-side">
+            {deployment?.found === true && (
+              <section className="panel">
+                <div className="panel-head">
+                  <span className="panel-title">Share of your traffic</span>
+                  <span className="lab">{deployment.ramp_percentage ?? 0}%</span>
+                </div>
+                <div className="panel-body">
+                  <div className="ramp">
+                    {RAMP_STAGES.map((stage) => (
+                      <div className="ramp-stage" key={stage}>
+                        <div
+                          className={`ramp-bar${
+                            (deployment.ramp_percentage ?? 0) >= stage ? " on" : ""
+                          }`}
+                          style={{ height: `${8 + stage * 0.6}px` }}
+                        />
+                        <span className="lab">{stage}%</span>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="panel-note">
+                    A stage only widens once it has held your limits for the time and the
+                    traffic you set.
+                  </p>
+                </div>
+              </section>
+            )}
+
+            {policy !== null && (
+              <section className="panel">
+                <div className="panel-head">
+                  <span className="panel-title">Your limits</span>
+                </div>
+                <div className="panel-body">
+                  <div className="keyval">
+                    <span>Latency budget</span>
+                    <span className="m">{policy.max_latency_factor}×</span>
+                  </div>
+                  <div className="keyval">
+                    <span>Criterion</span>
+                    <span className="m">{policy.criterion}</span>
+                  </div>
+                  <div className="keyval">
+                    <span>Baseline</span>
+                    <span className="m">{policy.incumbent_model}</span>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {deployment?.found === true && deployment.kill_switch_active !== true && (
+              <section className="panel">
+                <div className="panel-head">
+                  <span className="panel-title">If you want it to stop</span>
+                </div>
+                <div className="panel-body stop-row">
+                  <p className="panel-note">
+                    Every call goes back on your baseline within seconds, not on the next
+                    deploy.
+                  </p>
+                  {/* The reason is required. Stopping is rare, it happens during an
+                    * incident, and the person who has to explain it a week later is
+                    * usually not the person who pressed the button. */}
+                  <input
+                    className="input stop-reason"
+                    type="text"
+                    value={stopReason}
+                    placeholder="Why are you stopping this?"
+                    onChange={(e) => setStopReason(e.target.value)}
+                  />
+                  <button
+                    className="btn btn-sm"
+                    type="button"
+                    disabled={stopping || stopReason.trim() === ""}
+                    onClick={() => void stop(selected, actor, stopReason.trim())}
+                  >
+                    {stopping ? "Stopping…" : "Stop and go back to baseline"}
+                  </button>
+                </div>
+              </section>
+            )}
+
+            {history !== null && history.entries.length > 0 && (
+              <section className="panel">
+                <div className="panel-head">
+                  <span className="panel-title">Deployment history</span>
+                </div>
+                <div className="panel-body">
+                  <ul className="deploy-history">
+                    {history.entries.map((entry) => (
+                      <li key={entry.deployment_id}>
+                        <span className="deploy-state">
+                          {entry.active
+                            ? `live at ${entry.ramp_percentage}%`
+                            : entry.stopped
+                              ? "stopped"
+                              : "superseded"}
+                        </span>
+                        <span className="m">{entry.target_model}</span>
+                        <span className="deploy-note">
+                          {entry.stopped && entry.stop_reason !== null
+                            ? `${entry.stopped_by ?? "someone"}: ${entry.stop_reason}`
+                            : `authorized by ${entry.authorized_by}`}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </section>
+            )}
+          </aside>
+        </div>
       )}
     </Shell>
   );
