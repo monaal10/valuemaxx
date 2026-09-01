@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+from valuemaxx.core.eval.artifact import (
+    MAX_SANDBOX_SECONDS,
+    EvalArtifact,
+    EvalEgressTier,
+)
 from valuemaxx.core.eval.customer_eval import (
     CustomerEvalJob,
     CustomerEvalRunResult,
@@ -40,11 +45,13 @@ from valuemaxx.core.eval.workflow import EVAL_WORKFLOW_FILENAME
 
 __all__ = [
     "EVAL_WORKFLOW_FILENAME",
+    "MAX_SANDBOX_SECONDS",
     "CostEstimate",
     "CostGatePhase",
     "CustomerEvalJob",
     "CustomerEvalRunResult",
     "EvalArmResult",
+    "EvalArtifact",
     "EvalAssertionKind",
     "EvalAssertionResult",
     "EvalBaseUrlEnv",
@@ -54,6 +61,7 @@ __all__ = [
     "EvalCaseResult",
     "EvalDataset",
     "EvalDatasetRepository",
+    "EvalEgressTier",
     "EvalJobArm",
     "EvalJobRecord",
     "EvalJobRepository",
