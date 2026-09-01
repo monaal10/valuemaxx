@@ -7,14 +7,38 @@
  * unless you already know to look.
  */
 
-export const XL = 46;
-export const XR = 812;
-export const YT = 24;
-export const YB = 344;
-export const FLOOR = 246;
+/**
+ * @typedef {object} Shape
+ * @property {number} w viewBox width
+ * @property {number} h viewBox height
+ * @property {number} XL left edge of the plot
+ * @property {number} XR right edge
+ * @property {number} YT top edge
+ * @property {number} YB baseline
+ * @property {number} FLOOR the quality floor's y
+ * @property {{x: number, y: number}} BASE where the customer is today
+ */
 
-/** Where the customer is today: dearest, and comfortably above the floor. */
-export const BASE = { x: 712, y: 108 };
+/** Wide and short: the shape a desktop column has room for. */
+export const LANDSCAPE = {
+  w: 880, h: 400, XL: 46, XR: 812, YT: 24, YB: 344, FLOOR: 246,
+  BASE: { x: 712, y: 108 },
+};
+
+/* A phone gives the plot a third of the width and all the height it wants, so
+ * the same data is laid out portrait. Scaling the landscape shape down instead
+ * put twenty-two points and six labels in a 335x152 band. */
+export const PORTRAIT = {
+  w: 560, h: 640, XL: 44, XR: 516, YT: 24, YB: 584, FLOOR: 404,
+  BASE: { x: 452, y: 132 },
+};
+
+export const XL = LANDSCAPE.XL;
+export const XR = LANDSCAPE.XR;
+export const YT = LANDSCAPE.YT;
+export const YB = LANDSCAPE.YB;
+export const FLOOR = LANDSCAPE.FLOOR;
+export const BASE = LANDSCAPE.BASE;
 
 /** Clear space a winner needs below it, so it does not read as scraping past. */
 const WINNER_CLEARANCE = 34;
@@ -96,9 +120,11 @@ function hitsALabel(p, boxes) {
 
 /**
  * @param {number} seed
- * @returns {{ points: Point[], win: Point, slow: Point[], labels: LabelBox[], slowLabel: {x: number, y: number} }}
+ * @param {Shape} [shape]
+ * @returns {{ points: Point[], win: Point, slow: Point[], labels: LabelBox[], slowLabel: {x: number, y: number}, shape: Shape }}
  */
-export function buildScatter(seed) {
+export function buildScatter(seed, shape = LANDSCAPE) {
+  const { XL, XR, YB, FLOOR, BASE } = shape;
   const rand = rng(seed);
 
   /** @type {Point[]} */
@@ -106,8 +132,9 @@ export function buildScatter(seed) {
   for (let i = 0; i < 26; i++) {
     const t = (i + 0.12 + rand() * 0.76) / 26;
     const x = XL + 34 + t * (XR - XL - 74);
+    const span = YB - 100;
     const y = Math.min(
-      Math.max(92 + Math.pow(1 - t, 1.45) * 244 + (rand() - 0.5) * 68, 56),
+      Math.max(0.26 * span + Math.pow(1 - t, 1.45) * (0.71 * span) + (rand() - 0.5) * (0.2 * span), 56),
       YB - 16,
     );
     /* Leave room around the baseline dot, which is drawn separately. */
@@ -161,9 +188,13 @@ export function buildScatter(seed) {
     if (anchored.has(p)) continue;
     const top = p.kind === "qfail" ? FLOOR + 8 : 56;
     const bottom = p.kind === "qfail" ? YB - 16 : FLOOR - 8;
+    /* Offsets are measured from where the point STARTED. Applying them to the
+       current y made the search oscillate — +8 then −8 lands back on the point
+       it began at, so a point could sit under a label through all 24 tries. */
+    const start = p.y;
     for (let attempt = 0; attempt < 24 && hitsALabel(p, labels); attempt++) {
       const step = 8 * (attempt % 2 === 0 ? 1 : -1) * Math.ceil((attempt + 1) / 2);
-      const moved = Math.min(Math.max(p.y + step, top), bottom);
+      const moved = Math.min(Math.max(start + step, top), bottom);
       /* Pinned against its own side of the floor and still colliding: slide it
          sideways rather than leaving it under the text. */
       if (moved === p.y) p.x = Math.min(Math.max(p.x + 14, XL + 30), XR - 40);
@@ -171,5 +202,5 @@ export function buildScatter(seed) {
     }
   }
 
-  return { points, win, slow, labels, slowLabel };
+  return { points, win, slow, labels, slowLabel, shape };
 }

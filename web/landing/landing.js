@@ -8,7 +8,7 @@
  * a data point is made here.
  */
 
-import { buildScatter, BASE, FLOOR, XL, XR, YT, YB } from "./graph.js";
+import { buildScatter, LANDSCAPE, PORTRAIT } from "./graph.js";
 
 const PASS = "#1f7a52";
 const RUST = "#b3502c";
@@ -39,14 +39,14 @@ const STEPS = [
   ["Rollout", "Your traffic moves to it in stages — then it starts looking again."],
 ];
 
-const W = 880, H = 400;
-
 /* Colours the svg needs as literals; everything else about the plot's shape
    comes from graph.js, which is the only place the geometry is decided. */
-const RX = XL + 8, RY = 62;
 
-function buildPlot() {
-  const { points, win, labels, slowLabel } = buildScatter(31);
+/** @param {import("./graph.js").Shape} shape */
+function buildPlot(shape) {
+  const { points, win, slowLabel } = buildScatter(31, shape);
+  const { w: W, h: H, XL, XR, YT, YB, FLOOR, BASE } = shape;
+  const RX = XL + 8, RY = 62;
 
   /** @param {import("./graph.js").Point} p */
   const cls = (p) => {
@@ -71,9 +71,6 @@ function buildPlot() {
       `<g class="rmp" style="transition-delay:${i * 260}ms"><rect x="${RX + i * 44}" y="${RY + 92 - h}" width="30" height="${h}" fill="${PASS}" rx="1.5"/><text x="${RX + 15 + i * 44}" y="${RY + 108}" text-anchor="middle" class="gl" fill="${FAINT}">${lab}</text></g>`)
     .join("");
 
-  const winLabel = labels.find((l) => l.name === "$1.62");
-  const todayLabel = labels.find((l) => l.name === "TODAY · $2.10");
-
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="A scatter of candidate setups, priced against quality, with the cheapest one that holds your limits marked.">
     <line class="ax" x1="${XL}" y1="${YB}" x2="${XR}" y2="${YB}" stroke="${INK}" stroke-opacity="0.26" stroke-dasharray="1 4"/>
     <line class="ax" x1="${XL}" y1="${YT}" x2="${XL}" y2="${YB}" stroke="${INK}" stroke-opacity="0.26" stroke-dasharray="1 4"/>
@@ -87,7 +84,7 @@ function buildPlot() {
     <g class="strikes">${strikes}<text x="${slowLabel.x.toFixed(0)}" y="${slowLabel.y.toFixed(0)}" text-anchor="middle" class="gl" fill="${RUST}">TOO SLOW</text></g>
     <g class="base">
       <circle cx="${BASE.x}" cy="${BASE.y}" r="8" fill="${INK}"/>
-      <text x="${BASE.x}" y="${(todayLabel ? BASE.y - 30 : BASE.y - 30)}" text-anchor="middle" class="gl" fill="${INK}">TODAY · $2.10</text>
+      <text x="${BASE.x}" y="${BASE.y - 30}" text-anchor="middle" class="gl" fill="${INK}">TODAY · $2.10</text>
     </g>
     <g class="win">
       <circle class="ring" cx="${win.x.toFixed(0)}" cy="${win.y.toFixed(0)}" r="9" fill="none" stroke="${PASS}" stroke-width="1.5"/>
@@ -113,7 +110,13 @@ function startSearch() {
 
   rail.innerHTML = STEPS.map(([n]) => `<li class="stp"><span class="dot"></span>${n}</li>`).join("");
   caps.innerHTML = STEPS.map(([, c]) => `<p class="cap">${c}</p>`).join("");
-  plot.innerHTML = buildPlot();
+  /* The plot is laid out portrait on a phone and landscape above it, and it is
+     rebuilt on the crossing rather than scaled — the same data in the shape the
+     screen actually has. */
+  const narrow = window.matchMedia("(max-width: 900px)");
+  const draw = () => { plot.innerHTML = buildPlot(narrow.matches ? PORTRAIT : LANDSCAPE); };
+  draw();
+  narrow.addEventListener("change", draw);
 
   const stps = [...rail.children];
   const capEls = [...caps.children];
@@ -346,6 +349,21 @@ function main() {
 
   /* The console screen replays; the settled spend figure does not, because a
      screen whose headline number vanishes on a cycle reads as broken. */
+  /* On a phone the step bodies are hidden to save sixty-five words; tapping a
+     step opens its own line rather than sending the reader elsewhere for it. */
+  const steps = document.getElementById("phases");
+  if (steps) {
+    steps.addEventListener("click", (event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const step = target.closest(".ph");
+      if (step === null) return;
+      const wasOpen = step.classList.contains("open");
+      for (const other of steps.querySelectorAll(".ph.open")) other.classList.remove("open");
+      if (!wasOpen) step.classList.add("open");
+    });
+  }
+
   const frame = document.getElementById("frame");
   if (frame) {
     const replay = () => {

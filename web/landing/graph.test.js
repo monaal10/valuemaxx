@@ -13,13 +13,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { buildScatter, FLOOR, XL, XR, YB } from "./graph.js";
+import { buildScatter, LANDSCAPE, PORTRAIT } from "./graph.js";
 
 const SEEDS = [31, 7, 99, 1234, 5, 88, 2026, 41];
+/* A phone lays the same data out portrait, so both shapes have to keep every
+ * claim — a plot that only holds at one width is a plot that will not. */
+const SHAPES = [["landscape", LANDSCAPE], ["portrait", PORTRAIT]];
 
 test("the winner is the cheapest survivor", () => {
-  for (const seed of SEEDS) {
-    const { points, win } = buildScatter(seed);
+  for (const [, shape] of SHAPES) for (const seed of SEEDS) {
+    const { points, win } = buildScatter(seed, shape);
     const cheaperSurvivors = points.filter(
       (p) => p.kind === "ok" && p !== win && p.x < win.x,
     );
@@ -32,8 +35,8 @@ test("the winner is the cheapest survivor", () => {
 });
 
 test("the two slow ones are cheaper than the winner, so the limit changed the answer", () => {
-  for (const seed of SEEDS) {
-    const { points, win } = buildScatter(seed);
+  for (const [, shape] of SHAPES) for (const seed of SEEDS) {
+    const { points, win } = buildScatter(seed, shape);
     const slow = points.filter((p) => p.kind === "slow");
     assert.equal(slow.length, 2, `seed ${seed}: expected two slow candidates`);
     for (const p of slow) {
@@ -43,10 +46,10 @@ test("the two slow ones are cheaper than the winner, so the limit changed the an
 });
 
 test("every candidate is coloured by the same floor that selected the winner", () => {
-  for (const seed of SEEDS) {
-    const { points } = buildScatter(seed);
+  for (const [, shape] of SHAPES) for (const seed of SEEDS) {
+    const { points } = buildScatter(seed, shape);
     for (const p of points) {
-      const failsQuality = p.y > FLOOR;
+      const failsQuality = p.y > shape.FLOOR;
       assert.equal(
         p.kind === "qfail",
         failsQuality,
@@ -57,18 +60,18 @@ test("every candidate is coloured by the same floor that selected the winner", (
 });
 
 test("the winner sits clear of the floor it had to hold", () => {
-  for (const seed of SEEDS) {
-    const { win } = buildScatter(seed);
+  for (const [, shape] of SHAPES) for (const seed of SEEDS) {
+    const { win } = buildScatter(seed, shape);
     assert.ok(
-      FLOOR - win.y >= 30,
-      `seed ${seed}: winner is ${FLOOR - win.y} from the floor, reads as scraping past`,
+      shape.FLOOR - win.y >= 30,
+      `seed ${seed}: winner is ${shape.FLOOR - win.y} from the floor, reads as scraping past`,
     );
   }
 });
 
 test("no candidate sits inside a label", () => {
-  for (const seed of SEEDS) {
-    const { points, labels } = buildScatter(seed);
+  for (const [, shape] of SHAPES) for (const seed of SEEDS) {
+    const { points, labels } = buildScatter(seed, shape);
     for (const label of labels) {
       for (const p of points) {
         if (label.owner === p) continue;
@@ -84,11 +87,11 @@ test("no candidate sits inside a label", () => {
 });
 
 test("every candidate stays inside the plot", () => {
-  for (const seed of SEEDS) {
-    const { points } = buildScatter(seed);
+  for (const [, shape] of SHAPES) for (const seed of SEEDS) {
+    const { points } = buildScatter(seed, shape);
     for (const p of points) {
-      assert.ok(p.x >= XL && p.x <= XR, `seed ${seed}: point outside the x range`);
-      assert.ok(p.y >= 40 && p.y <= YB, `seed ${seed}: point outside the y range`);
+      assert.ok(p.x >= shape.XL && p.x <= shape.XR, `seed ${seed}: point outside the x range`);
+      assert.ok(p.y >= 40 && p.y <= shape.YB, `seed ${seed}: point outside the y range`);
     }
   }
 });

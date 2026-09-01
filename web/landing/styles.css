@@ -119,8 +119,13 @@ body {
    growth; the sticky inner is what the reader actually sees. */
 .stage { height: 232vh; position: relative; }
 .stick {
-  position: sticky; top: 0; height: 100vh; min-height: 760px;
-  display: flex; align-items: center; padding: 120px 56px 50px;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  min-height: 760px;
+  display: flex;
+  align-items: center;
+  padding: clamp(92px, 12vh, 120px) var(--vmx-gutter) 50px;
 }
 .hero {
   --p: 0;
@@ -241,16 +246,23 @@ body {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(16px, 1fr));
   gap: 0;
-  margin-top: 26px; max-width: 900px;
-  transition: gap 0.9s var(--vmx-ease);
+  margin-top: 26px;
+  max-width: 900px;
 }
 .prob-grid i {
-  aspect-ratio: 1; background: var(--vmx-ink); opacity: 0; border-radius: 1.5px;
-  transition: opacity 0.52s ease, background 0.62s ease;
+  aspect-ratio: 1;
+  background: var(--vmx-ink);
+  opacity: 0;
+  border-radius: 1.5px;
+  transform: scale(1);
+  transition: opacity 0.52s ease, background 0.62s ease,
+              transform 0.9s var(--vmx-ease);
 }
 .prob-grid[data-p="1"] i, .prob-grid[data-p="2"] i,
 .prob-grid[data-p="3"] i, .prob-grid[data-p="4"] i { opacity: 0.86; }
-.prob-grid[data-p="2"], .prob-grid[data-p="3"], .prob-grid[data-p="4"] { gap: 3px; }
+.prob-grid[data-p="2"] i, .prob-grid[data-p="3"] i, .prob-grid[data-p="4"] i {
+  transform: scale(0.78);
+}
 /* Only the wasted share changes colour. Painting both halves turned the grid
    into a quilt with nowhere for the eye to land. */
 .prob-grid[data-p="3"] i.nil { background: var(--vmx-fail); opacity: 1; }
@@ -420,9 +432,9 @@ body {
   .topnav .navpill:first-of-type { display: none; }
   .brand { padding: 8px 14px; }
 
-  .cap, .pcap { position: static; display: none; }
-  .cap.on, .pcap.on { display: block; }
-  .caps, .prob-caps { min-height: 0; }
+  .cap, .pcap { font-size: 17px; }
+  .caps { min-height: 84px; }
+  .prob-caps { min-height: 92px; }
   .rail { flex-wrap: wrap; gap: 4px 0; }
 
   /* The console screen is a picture of a desktop app: it drops the columns that
@@ -461,6 +473,24 @@ body {
   }
   .ph:last-child { border-bottom: 0; }
   .ph h4 { margin: 0; font-size: 21px; }
+  .ph { cursor: pointer; }
+  .ph p.m-hide { display: none; }
+  .ph.open p.m-hide {
+    display: block;
+    grid-column: 2;
+    margin-top: 6px;
+    animation: reveal 0.36s both;
+  }
+  .ph::after {
+    content: "+";
+    grid-column: 3;
+    font-family: var(--vmx-font-mono);
+    font-size: 15px;
+    color: var(--vmx-faint);
+    justify-self: end;
+  }
+  .ph.open::after { content: "–"; }
+  .ph { grid-template-columns: 30px minmax(0, 1fr) 20px; }
   /* An svg child cannot be un-displayed by the shorthand alone. */
   text.m-hide { display: none; visibility: hidden; }
 
