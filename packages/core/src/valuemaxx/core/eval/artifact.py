@@ -73,6 +73,37 @@ class EvalEgressTier(StrEnum):
     DECLARED_HOSTS = "declared_hosts"
 
 
+def validate_egress_and_hosts(egress: EvalEgressTier, allowed_hosts: tuple[str, ...]) -> None:
+    """Raise ``ValueError`` unless the tier and the host list describe the same grant.
+
+    Shared by the artifact and the uploaded manifest deliberately. They are the same
+    rule at two moments in one lifecycle, and two copies of it would be free to drift
+    into a bundle that validates on upload and an artifact that cannot be built from it.
+
+    Raises:
+        ValueError: the tier and the hosts disagree, a host repeats, or a host is not
+            a plain hostname.
+    """
+    if egress is EvalEgressTier.GATEWAY_ONLY and allowed_hosts:
+        raise ValueError(
+            "a gateway_only artifact may not name hosts; declaring hosts it cannot "
+            "reach misdescribes what was granted"
+        )
+    if egress is EvalEgressTier.DECLARED_HOSTS and not allowed_hosts:
+        raise ValueError(
+            "declared_hosts needs at least one host; with none it is gateway_only "
+            "wearing a label that grants more"
+        )
+    if len(set(allowed_hosts)) != len(allowed_hosts):
+        raise ValueError("duplicate host in the allowlist; it grants no more access")
+    for host in allowed_hosts:
+        if not _HOSTNAME.match(host):
+            raise ValueError(
+                f"{host!r} is not a hostname; a wildcard, URL or host:port is an "
+                "escape hatch out of the tier that allowed it"
+            )
+
+
 class EvalArtifact(TenantScopedModel):
     """A pushed, self-contained eval suite we may invoke on this call site's behalf."""
 
@@ -96,24 +127,7 @@ class EvalArtifact(TenantScopedModel):
 
     @model_validator(mode="after")
     def _egress_and_hosts_agree(self) -> EvalArtifact:
-        if self.egress is EvalEgressTier.GATEWAY_ONLY and self.allowed_hosts:
-            raise ValueError(
-                "a gateway_only artifact may not name hosts; declaring hosts it cannot "
-                "reach misdescribes what was granted"
-            )
-        if self.egress is EvalEgressTier.DECLARED_HOSTS and not self.allowed_hosts:
-            raise ValueError(
-                "declared_hosts needs at least one host; with none it is gateway_only "
-                "wearing a label that grants more"
-            )
-        if len(set(self.allowed_hosts)) != len(self.allowed_hosts):
-            raise ValueError("duplicate host in the allowlist; it grants no more access")
-        for host in self.allowed_hosts:
-            if not _HOSTNAME.match(host):
-                raise ValueError(
-                    f"{host!r} is not a hostname; a wildcard, URL or host:port is an "
-                    "escape hatch out of the tier that allowed it"
-                )
+        validate_egress_and_hosts(self.egress, self.allowed_hosts)
         return self
 
     @model_validator(mode="after")
@@ -126,4 +140,9 @@ class EvalArtifact(TenantScopedModel):
         return self
 
 
-__all__ = ["MAX_SANDBOX_SECONDS", "EvalArtifact", "EvalEgressTier"]
+__all__ = [
+    "MAX_SANDBOX_SECONDS",
+    "EvalArtifact",
+    "EvalEgressTier",
+    "validate_egress_and_hosts",
+]

@@ -32,6 +32,7 @@ from typing import Final
 from pydantic import Field, model_validator
 from valuemaxx.core.base import StrictModel, TenantScopedModel
 from valuemaxx.core.enums import LABEL_SOURCE_STRENGTH, LabelSource
+from valuemaxx.core.eval.paths import ensure_safe_relative_path
 
 
 class EvalAssertionKind(StrEnum):
@@ -83,6 +84,10 @@ class EvalRunnerSpec(StrictModel):
     def _runnable(self) -> EvalRunnerSpec:
         if not self.command:
             raise ValueError("a runner spec needs a command to run")
+        # We fetch this path out of the sandbox after the run. A path that climbs out
+        # of the working directory would turn that fetch into a read-anything
+        # primitive against the sandbox, so it is refused where it is declared.
+        ensure_safe_relative_path(self.output_path, what="output_path")
         if not self.base_urls:
             raise ValueError(
                 "a runner spec needs at least one base-url env var; with none set, the "
