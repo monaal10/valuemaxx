@@ -212,13 +212,13 @@ body {
 .viz[data-phase="5"] .floor { opacity: 0.28; }
 
 /* ---- bands ------------------------------------------------------------- */
-.band { border-top: 1px solid var(--vmx-rule); padding: clamp(44px, 5vw, 64px) var(--vmx-gutter); }
+.band { scroll-margin-top: 92px; border-top: 1px solid var(--vmx-rule); padding: clamp(44px, 5vw, 64px) var(--vmx-gutter); }
 .band-grid { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 44px; }
 .band-label { padding-top: 4px; }
 .band-title { margin: 0; font-size: var(--vmx-size-h2); line-height: 1.12; max-width: 24ch; }
 .band-title-wide { max-width: 26ch; }
 
-.band-dark { background: var(--vmx-dark); color: var(--vmx-on-dark); border-top: 0; padding: clamp(48px, 6vw, 78px) var(--vmx-gutter); }
+.band-dark { scroll-margin-top: 92px; background: var(--vmx-dark); color: var(--vmx-on-dark); border-top: 0; padding: clamp(48px, 6vw, 78px) var(--vmx-gutter); }
 .band-dark .k { color: var(--vmx-on-dark-dim); }
 .band-dark .band-label { color: var(--vmx-pass-on-dark); }
 
@@ -441,6 +441,28 @@ body {
   .axl { font-size: 23px; }
   .cand { r: 10; }
   .base circle { r: 14; }
+
+  /* A phone has room for the claim, not for the sentence that supports it. Each
+     of these has its point made by something still on screen: the step names by
+     the animation above them, the diagram's sub-labels by the boxes they sit in,
+     and the hero's second sentence by the section it introduces. */
+  .m-hide { display: none; }
+
+  /* With the bodies gone the steps are five words, so they stop being five
+     blocks and become a list. */
+  .phases { gap: 0; margin-top: 22px; }
+  .ph {
+    display: grid;
+    grid-template-columns: 30px minmax(0, 1fr);
+    align-items: baseline;
+    gap: 10px;
+    padding: 11px 0;
+    border-bottom: 1px solid var(--vmx-rule-soft);
+  }
+  .ph:last-child { border-bottom: 0; }
+  .ph h4 { margin: 0; font-size: 21px; }
+  /* An svg child cannot be un-displayed by the shorthand alone. */
+  text.m-hide { display: none; visibility: hidden; }
 
   .close-top { flex-direction: column; align-items: flex-start; gap: 26px; }
   .footer { flex-direction: column; align-items: flex-start; gap: 12px; }

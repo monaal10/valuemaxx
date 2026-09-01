@@ -210,12 +210,12 @@ function buildFlow() {
     <g class="node">
       <rect x="150" y="188" width="230" height="42" rx="9" fill="none" stroke="rgba(255,255,255,0.24)" stroke-dasharray="4 4"/>
       <text x="265" y="207" text-anchor="middle" class="fl" fill="rgba(233,230,223,0.78)">FROM YOUR OWN CODE</text>
-      <text x="265" y="221" text-anchor="middle" class="fl">one line where it happens</text>
+      <text x="265" y="221" text-anchor="middle" class="fl m-hide">one line where it happens</text>
     </g>
     <g class="node">
       <rect x="520" y="188" width="230" height="42" rx="9" fill="none" stroke="rgba(255,255,255,0.24)" stroke-dasharray="4 4"/>
       <text x="635" y="207" text-anchor="middle" class="fl" fill="rgba(233,230,223,0.78)">FROM AN APP YOU ALREADY USE</text>
-      <text x="635" y="221" text-anchor="middle" class="fl">connect it once, we listen</text>
+      <text x="635" y="221" text-anchor="middle" class="fl m-hide">connect it once, we listen</text>
     </g>
     <circle class="pk" r="4.5" fill="#7fe0b0" style="offset-path:path('M 148 78 L 400 78');animation-delay:.9s"/>
     <circle class="pk" r="4.5" fill="#7fe0b0" style="offset-path:path('M 500 78 L 752 78');animation-delay:2s"/>
@@ -223,7 +223,7 @@ function buildFlow() {
     <circle class="pk" r="5" fill="#7fe0b0" style="offset-path:path('M 265 186 C 265 150 350 118 424 112');animation-delay:5.4s"/>
     <circle class="pk" r="5" fill="#7fe0b0" style="offset-path:path('M 635 186 C 635 150 550 118 476 112');animation-delay:6.7s"/>
     <text x="274" y="42" text-anchor="middle" class="fl">the call, one line changed</text>
-    <text x="817" y="130" text-anchor="middle" class="fl">on your own key, untouched</text>
+    <text x="817" y="130" text-anchor="middle" class="fl m-hide">on your own key, untouched</text>
     <text x="450" y="160" text-anchor="middle" class="fl fl-late">either one — minutes, or days, later</text>
   </svg>`;
 }
@@ -295,7 +295,7 @@ function buildStatic() {
   const phases = document.getElementById("phases");
   if (phases) {
     phases.innerHTML = PHASES.map(([n, d], i) =>
-      `<li class="ph"><span class="k">${String(i + 1).padStart(2, "0")}</span><h4>${n}</h4><p>${d}</p></li>`).join("");
+      `<li class="ph"><span class="k">${String(i + 1).padStart(2, "0")}</span><h4>${n}</h4><p class="m-hide">${d}</p></li>`).join("");
   }
 
   const frame = document.getElementById("frame");
