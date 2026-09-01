@@ -27,6 +27,21 @@
 	@markdown path /integrations *.md
 	header @markdown Content-Type "text/plain; charset=utf-8"
 
+	# The page ships as unhashed filenames, and landing.js imports graph.js by
+	# name. With no Cache-Control, browsers cache heuristically — so after a
+	# deploy a returning visitor could hold a stale graph.js beside a fresh
+	# landing.js, the import of a newly added export would throw, and the module
+	# would die taking every animation with it. It shipped exactly that way.
+	#
+	# no-cache does not mean "do not store": it means revalidate before use, so
+	# the ETag above turns each load into a 304 and the pair can never mismatch.
+	# The alternative is content-hashed filenames, which means a build step this
+	# page deliberately does not have.
+	@assets path *.js *.css
+	header @assets Cache-Control "no-cache"
+	header /  Cache-Control "no-cache"
+	header /index.html Cache-Control "no-cache"
+
 	header {
 		# A static marketing page needs no ambient authority.
 		X-Content-Type-Options nosniff
