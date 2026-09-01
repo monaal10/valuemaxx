@@ -73,12 +73,7 @@ from valuemaxx.outcomes.webhook import bind_and_emit, verified_by
 from valuemaxx.server.auth_bridge import make_session_fetcher, neon_auth_engine, utc_now
 from valuemaxx.server.auth_sender import httpx_auth_sender
 from valuemaxx.server.credentials import CredentialRuntime, register_credential_capabilities
-from valuemaxx.server.eval_runs import (
-    GithubInstallLinker,
-    GithubSetupLinker,
-    OidcEvalRunStarter,
-    TokenEvalResultReporter,
-)
+from valuemaxx.server.eval_runs import EvalRunStarter, TokenEvalResultReporter
 from valuemaxx.server.provider_keys import StoredKeyResolver
 from valuemaxx.server.settings import DEV_TENANT_ID, ServerSettings
 from valuemaxx.server.store_bridge import StoreBridge, SyncConnectionStore
@@ -209,8 +204,6 @@ def _wire_runtimes(
         # Where `confirm_eval_suite` writes. Without it the capability refuses rather
         # than accepting a confirmation it would drop.
         repo_binding_repo=bridge.eval_bindings,
-        # Supplies the numeric repository id and default branch a confirm must not guess.
-        github_installs=bridge.github_installs,
         validator=StructuralReconstructibilityValidator(),
         judge=eval_provider,
         provider=eval_provider,
@@ -397,7 +390,7 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
         # to use. A second setting for it could drift, and eval traffic would then be
         # measured somewhere the workload does not run.
         app.state.eval_run_starter = (
-            OidcEvalRunStarter(
+            EvalRunStarter(
                 bindings=bridge.eval_bindings,
                 jobs=bridge.eval_jobs,
                 secret=resolved.eval_job_token_secret,
@@ -415,19 +408,9 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
         def served_counts(tenant_id: TenantId, experiment_id: str) -> Mapping[str, int]:
             return cost_events.count_by_variant(tenant_id, experiment_id)
 
-        app.state.github_install_linker = GithubInstallLinker(installs=bridge.github_installs)
-        # Unmounted without BOTH halves of the client credential: with only one there is
-        # no way to exchange the setup code, and linking on an unauthenticated
-        # installation id is the hole the route exists to close.
-        app.state.github_setup_linker = (
-            GithubSetupLinker(
-                client_id=resolved.github_client_id,
-                client_secret=resolved.github_client_secret,
-                installs=bridge.github_installs,
-            )
-            if resolved.github_client_id and resolved.github_client_secret
-            else None
-        )
+        # The false-parity guard's evidence: what the GATEWAY served per arm, which is
+        # the only source a runner cannot fake. With it wired, a reported run comes back
+        # `arms_verified: true` and an arm that served nothing is refused.
         app.state.eval_result_reporter = (
             TokenEvalResultReporter(jobs=bridge.eval_jobs, served_counts=served_counts)
             if resolved.eval_job_token_secret
@@ -495,7 +478,6 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
         # With a console on this origin, the console IS the dashboard. Serving both
         # means `/` resolves to the self-hosted one and the console is unreachable.
         dashboard=not resolved.console_dist,
-        github_webhook_secret=resolved.github_webhook_secret_bytes(),
     )
 
     # The inbound webhook door for third-party connections. A fixed transport route,

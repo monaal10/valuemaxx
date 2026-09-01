@@ -330,6 +330,47 @@ Each silently produces wrong numbers when missed:
   built on it flatters me. Tell me the column that separates them, or that there
   is not one.
 
+## Step 4b — Ask me two things you cannot work out yourself
+
+Both are optional and both change what a recommendation MEANS, so ask once, plainly,
+and move on if I say skip.
+
+**"What must stay true about this call site's output?"** One sentence, in my words —
+*never invent a job title*, *always answer in English*, *stay under 20 words*. This is
+the criterion a cheaper model is judged against. Without it the judge falls back to
+asking whether the candidate AGREES WITH TODAY'S MODEL, which is a question about two
+models rather than about my job: a candidate can diverge and still be fine, or match
+closely and still break the thing I cared about.
+
+Propose one from what the call site actually does and let me correct it — that is
+easier for me than a blank box. Never invent a criterion I did not agree to, and never
+tell me it makes the evidence stronger: it changes WHAT is asked, never how much the
+answer is trusted. A confident-sounding criterion cannot promote a run from
+`directional` to `reliable`.
+
+Where a criterion is exact — a word count, a required phrase, a forbidden one — say so:
+those are checked with arithmetic before any model is asked, which is faster, free and
+more reliable than asking an LLM to count.
+
+**"Do you already have evals for this?"** If a promptfoo config, an `evals/` folder or a
+`deepeval` import turns up in the scan, say what you found and offer to wire it:
+
+> You have 16 promptfoo suites under `src/workflows/*/prompts/`, run with `bun run eval`.
+> Want those used as a second quality gate, alongside your production traffic?
+
+If I say yes, do the work — run `valuemaxx find-evals --json`, fill in the call site and
+a label I recognise, and confirm the suite for me. Do not make me assemble that by hand.
+
+Two things to tell me while I decide, not after:
+
+- Their evals are an ADDITION. Production replay is not optional, and turning evals on
+  can only add a gate, never remove one.
+- A suite of `llm-rubric` assertions is graded as a judge and stays `directional`. Exact
+  checks earn a stronger rung. Neither can ever reach `reliable` — passing my suite
+  proves my proxy for the outcome held, not that the outcome held.
+
+If the scan finds nothing, say nothing. An offer to wire up evals I do not have is noise.
+
 ## Step 5 — Check the numbers before you show me the diff
 
 Once one real unit has run end to end, read the rollup back and check two things

@@ -61,9 +61,7 @@ class PgEvalRepoBindingRepository(BaseRepository):
         values: dict[str, object] = {
             "call_site_id": binding.call_site_id,
             "tenant_id": tenant_id,
-            "repository": binding.repository,
-            "repository_id": binding.repository_id,
-            "default_branch": binding.default_branch,
+            "source": binding.source,
             "spec": binding.spec.model_dump(mode="json"),
             "confirmed_at": binding.confirmed_at,
         }
@@ -81,19 +79,6 @@ class PgEvalRepoBindingRepository(BaseRepository):
         )
         async with self._sessions() as session:
             row = (await session.execute(stmt)).mappings().one_or_none()
-        return None if row is None else _load_binding(row)
-
-    async def resolve_by_repository_id(self, repository_id: str) -> EvalRepoBinding | None:
-        """Resolve a GitHub repository id to its binding, across tenants.
-
-        DELIBERATELY NOT tenant-scoped: this is the lookup that establishes the tenant
-        for a run arriving from a customer's CI, so there is nothing to scope by yet.
-        The repository id comes from a SIGNATURE-VERIFIED OIDC token, not from anything
-        the caller wrote.
-        """
-        stmt = select(binding_table).where(binding_table.c.repository_id == repository_id)
-        async with self._sessions() as session:
-            row = (await session.execute(stmt)).mappings().first()
         return None if row is None else _load_binding(row)
 
 

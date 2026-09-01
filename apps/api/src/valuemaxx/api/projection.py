@@ -23,8 +23,8 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol, cast
 from uuid import UUID, uuid4
 
-from fastapi import Cookie, Depends, Header, HTTPException, Request, Response
-from fastapi.responses import RedirectResponse, StreamingResponse
+from fastapi import Cookie, Depends, Header, HTTPException, Request
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ValidationError
 from valuemaxx.api.errors import AuthError, JobNotFoundError, WebhookSignatureError
 from valuemaxx.api.principal import (
@@ -35,14 +35,12 @@ from valuemaxx.api.principal import (
 )
 from valuemaxx.api.webhooks import verify_signature
 from valuemaxx.attribution.capabilities import attribution_request_scope
-from valuemaxx.auth.github_oidc import GithubOidcInvalidError
 from valuemaxx.capabilities import Mode, Surface
 from valuemaxx.capture.capabilities import IngestNotWiredError, ingest_attribute_maps
 from valuemaxx.capture.otlp.collector import otlp_json_to_attribute_maps
 from valuemaxx.core.alias import EntityAlias
 from valuemaxx.core.ids import TenantId
-from valuemaxx.eval.dispatch_auth import EvalDispatchDeniedError
-from valuemaxx.eval.github_setup import GithubInstallNotOwnedError
+from valuemaxx.eval.errors import EvalRunUnavailableError
 from valuemaxx.metrics.capabilities import metric_tenant_scope
 
 if TYPE_CHECKING:
@@ -53,7 +51,6 @@ if TYPE_CHECKING:
     from valuemaxx.api.jobs import JobStore
     from valuemaxx.capabilities import AnyCapability, Registry
     from valuemaxx.eval.capabilities import EvalResultReporter, EvalRunStarter
-    from valuemaxx.server.eval_runs import GithubInstallLinker, GithubSetupLinker
 
     NowFn = Callable[[], datetime]
 
@@ -323,18 +320,12 @@ def _validated_occurred_at(raw: object) -> str:
     return parsed.isoformat()
 
 
-def mount_eval_run_route(app: FastAPI) -> None:
+def mount_eval_run_route(app: FastAPI, auth: PrincipalResolver) -> None:
     """`POST /start_eval_run` — a customer's CI claiming the job it was dispatched.
 
-    A FIXED TRANSPORT ROUTE, not a capability projection, and for the same reason the
-    OTLP collector is one: it does not fit the capability shape. Every capability route
-    resolves a tenant from an API key or a console session, and this caller has neither
-    by design — a long-lived valuemaxx credential sitting in a customer's repository is
-    exactly what an OIDC token exists to avoid.
-
-    So the OIDC token IS the authentication, and it is also what establishes the tenant:
-    the request says which experiment it wants and never which tenant it belongs to.
-    Verification happens inside ``starter``, before anything is looked up.
+    Authenticated like any other route, with the tenant's ingest key or a console
+    session. A sandbox executor is ours and already knows the tenant; a CI runner
+    presents the key its owner gave it. Neither needs a third-party identity.
 
     The starter is read from ``app.state`` per request rather than captured here,
     because it is built at startup from the store bridge, which does not exist yet when
@@ -342,20 +333,29 @@ def mount_eval_run_route(app: FastAPI) -> None:
     running should say the feature is off, not fail as though it were on.
     """
 
-    async def handler(request: Request) -> dict[str, object]:
+    async def handler(
+        request: Request,
+        x_api_key: str | None = Header(default=None),
+        session_token: str | None = Depends(read_session_token),
+    ) -> dict[str, object]:
+        tenant_id = await _resolve(auth, x_api_key, session_token)
         starter: EvalRunStarter | None = getattr(request.app.state, "eval_run_starter", None)
         if starter is None:
             raise HTTPException(status_code=404, detail="eval running is not configured")
         payload = await _request_payload(request)
-        oidc = payload.get("oidc")
+        call_site_id = payload.get("call_site_id")
         experiment_id = payload.get("experiment_id")
-        if not isinstance(oidc, str) or not oidc:
-            raise HTTPException(status_code=422, detail="'oidc' is required")
+        if not isinstance(call_site_id, str) or not call_site_id:
+            raise HTTPException(status_code=422, detail="'call_site_id' is required")
         if not isinstance(experiment_id, str) or not experiment_id:
             raise HTTPException(status_code=422, detail="'experiment_id' is required")
         try:
-            result = starter.start(oidc=oidc, experiment_id=experiment_id)
-        except (EvalDispatchDeniedError, GithubOidcInvalidError) as exc:
+            result = starter.start(
+                tenant_id=TenantId(UUID(tenant_id)),
+                call_site_id=call_site_id,
+                experiment_id=experiment_id,
+            )
+        except EvalRunUnavailableError as exc:
             # One shape for every refusal. A caller must not be able to learn whether an
             # experiment exists, or whether a repository is bound, by reading the error.
             raise HTTPException(status_code=403, detail="not authorized for this run") from exc
@@ -391,108 +391,11 @@ def mount_eval_result_route(app: FastAPI) -> None:
             raise HTTPException(status_code=401, detail="a job token is required")
         try:
             result = reporter.report(job_token=token, payload=await _request_payload(request))
-        except EvalDispatchDeniedError as exc:
+        except EvalRunUnavailableError as exc:
             raise HTTPException(status_code=403, detail="not authorized for this run") from exc
         return result.model_dump(mode="json")
 
     app.post("/record_eval_run", name="record_eval_run")(handler)
-
-
-def mount_github_setup_route(app: FastAPI, auth: PrincipalResolver, console_path: str) -> None:
-    """`GET /v1/github/setup` — where GitHub sends someone after they install the App.
-
-    The tenant comes from the CONSOLE SESSION, never from the query string: the person
-    linking is whoever is signed in, and they may only link to their own workspace.
-
-    The `installation_id` in that query string is not authenticated, so it is proved
-    rather than trusted. GitHub sends a `code` beside it; the linker exchanges that for
-    a user token and checks the installation against what that user can actually see.
-    Without it anyone could attach another company's repositories to their own
-    workspace and dispatch workflows into repositories they do not own.
-
-    Answers with a redirect rather than JSON, because a person's browser lands here.
-    """
-
-    async def handler(
-        request: Request,
-        installation_id: str = "",
-        code: str = "",
-        setup_action: str = "",
-        x_api_key: str | None = Header(default=None),
-        session_token: str | None = Depends(read_session_token),
-    ) -> Response:
-        del setup_action
-        tenant_id = await _resolve(auth, x_api_key, session_token)
-        linker: GithubSetupLinker | None = getattr(request.app.state, "github_setup_linker", None)
-        if linker is None:
-            raise HTTPException(status_code=404, detail="github installs are not configured")
-        if not installation_id or not code:
-            # Without the code there is no way to prove ownership, and linking on the
-            # id alone is the exact hole this route exists to close.
-            return RedirectResponse(f"{console_path}?github=missing_code", status_code=303)
-        try:
-            linker.link(
-                tenant_id=TenantId(UUID(tenant_id)),
-                installation_id=installation_id,
-                code=code,
-            )
-        except ValueError:
-            # A resolved tenant that is not a UUID is a misconfigured key map, not a
-            # caller error; it must not read as "that installation is not yours".
-            raise HTTPException(status_code=500, detail="tenant is not a valid id") from None
-        except GithubInstallNotOwnedError:
-            return RedirectResponse(f"{console_path}?github=not_yours", status_code=303)
-        return RedirectResponse(f"{console_path}?github=linked", status_code=303)
-
-    app.get("/v1/github/setup", name="github_setup")(handler)
-
-
-def mount_github_install_route(app: FastAPI, secret: bytes | None) -> None:
-    """`POST /v1/github/installation` — GitHub telling us what an installation covers.
-
-    A fixed transport route, like the OTLP collector: GitHub has no valuemaxx API key
-    and never will. What authenticates the delivery is the App's webhook signature over
-    the RAW bytes, verified before anything is parsed — a reserialized body would not
-    match, so a tampered one is rejected and nothing downstream sees it.
-
-    The delivery carries no tenant, and cannot: GitHub does not know about them. It
-    acquires one by installation id, which the authenticated install callback recorded
-    (`link_github_installation`). An installation nobody linked is a recorded drop with
-    a reason, not a guess and not a 500 — the same shape the connection layer uses for
-    an unattributable third-party event.
-
-    Absent a secret the route is unmounted: verifying nothing would make this an
-    unauthenticated write of which repositories a tenant has.
-    """
-    if secret is None:
-        return
-
-    async def handler(
-        request: Request,
-        x_hub_signature_256: str | None = Header(default=None),
-        x_github_event: str | None = Header(default=None),
-    ) -> dict[str, object]:
-        raw_body = await request.body()
-        # GitHub sends `sha256=<hex>`; the digest is over these exact bytes.
-        signature = (x_hub_signature_256 or "").removeprefix("sha256=")
-        try:
-            verify_signature(secret, raw_body, signature)
-        except WebhookSignatureError as exc:
-            raise HTTPException(status_code=401, detail=str(exc)) from exc
-
-        linker: GithubInstallLinker | None = getattr(
-            request.app.state, "github_install_linker", None
-        )
-        if linker is None:
-            raise HTTPException(status_code=404, detail="github installs are not configured")
-        # Events other than the two that report repositories are acknowledged and
-        # ignored: GitHub retries anything it does not get a 2xx for, and a 4xx on a
-        # `ping` would look like a broken integration in their UI.
-        if x_github_event not in {"installation", "installation_repositories"}:
-            return {"accepted": False, "reason": "event_ignored"}
-        return linker.record(raw_body.decode("utf-8", errors="replace"))
-
-    app.post("/v1/github/installation", name="github_installation")(handler)
 
 
 def mount_outcome_alias_route(app: FastAPI, registry: Registry, auth: PrincipalResolver) -> None:

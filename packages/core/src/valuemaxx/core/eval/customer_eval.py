@@ -146,46 +146,21 @@ class CustomerEvalJob(TenantScopedModel):
 
 
 class EvalRepoBinding(TenantScopedModel):
-    """The repository, and the command inside it, that a call site's evals run from.
+    """Where a call site's eval suite lives, and the command that runs it.
 
-    Durable configuration, written once a human confirms what discovery proposed. It is
-    what makes a dispatch possible at all, and what an OIDC token is checked against.
+    Durable configuration, written once a human confirms what discovery proposed.
+    Nothing can be run for a call site until this exists.
 
-    ``repository_id`` is stored alongside ``repository`` and is the one the
-    authorization compares: a repository NAME can be renamed, deleted and re-registered
-    by somebody else, and the numeric id cannot.
+    ``source`` is a free-text label of where the suite came from — a repository name, an
+    artifact digest, whatever the customer recognises. It is descriptive only: it is
+    shown back to them and never used to authorize anything, because the thing that
+    authorizes a run is the job token, not a name anybody could type.
     """
 
     call_site_id: str = Field(min_length=1)
-    repository: str = Field(min_length=1, pattern=r"^[^/]+/[^/]+$")
-    repository_id: str = Field(min_length=1)
-    default_branch: str = Field(min_length=1)
+    source: str = Field(min_length=1)
     spec: EvalRunnerSpec
     confirmed_at: datetime
-
-
-class GithubInstalledRepo(TenantScopedModel):
-    """One repository a tenant's GitHub App installation covers.
-
-    This exists to supply the fact a human confirming an eval suite cannot know: the
-    repository's NUMERIC id, which the OIDC check compares because a repository NAME can
-    be renamed, freed and re-registered by somebody else while the id cannot.
-
-    ``default_branch`` is optional because GitHub's installation webhook does not carry
-    it — the payload has ``id``, ``full_name`` and nothing else useful. That is fine:
-    unlike a numeric id, an operator knows their own default branch, so the confirm asks
-    for it rather than this guessing. Where a later event does report one, it is stored
-    and the confirm stops asking.
-
-    Without a row here a suite cannot be confirmed at all, and rightly: a binding for a
-    repository the App was never installed on could never be dispatched to.
-    """
-
-    repository: str = Field(min_length=1, pattern=r"^[^/]+/[^/]+$")
-    repository_id: str = Field(min_length=1)
-    default_branch: str | None = None
-    installation_id: str = Field(min_length=1)
-    installed_at: datetime
 
 
 class EvalJobStatus(StrEnum):

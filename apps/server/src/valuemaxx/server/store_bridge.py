@@ -27,7 +27,6 @@ from valuemaxx.core.eval.repositories import (
     EvalJobRepository,
     EvalRecommendationRepository,
     EvalRepoBindingRepository,
-    GithubInstallRepository,
 )
 from valuemaxx.core.optimization_repositories import (
     BaselineRepository,
@@ -60,7 +59,6 @@ from valuemaxx.store.repositories import (
     PgExperimentRepository,
     PgFindingRepository,
     PgFrontierRepository,
-    PgGithubInstallRepository,
     PgIngestKeyRepository,
     PgOptimizationCycleRepository,
     PgOptimizationPolicyRepository,
@@ -81,7 +79,7 @@ if TYPE_CHECKING:
     from valuemaxx.core.alias import EntityAlias
     from valuemaxx.core.connection import ConnectionRecord
     from valuemaxx.core.cost import CostEvent
-    from valuemaxx.core.eval import EvalJobRecord, EvalRepoBinding, GithubInstalledRepo
+    from valuemaxx.core.eval import EvalJobRecord, EvalRepoBinding
     from valuemaxx.core.eval.models import EvalDataset, EvalRecommendation
     from valuemaxx.core.ids import OutcomeEventId, RunId, TenantId
     from valuemaxx.core.optimization import (
@@ -130,7 +128,6 @@ class StoreBridge:
         self._eval_datasets = PgEvalDatasetRepository(sessions)
         self._eval_bindings = PgEvalRepoBindingRepository(sessions)
         self._eval_jobs = PgEvalJobRepository(sessions)
-        self._github_installs = PgGithubInstallRepository(sessions)
         self._eval_recommendations = PgEvalRecommendationRepository(sessions)
         self._optimization_baselines = PgBaselineRepository(sessions)
         self._optimization_findings = PgFindingRepository(sessions)
@@ -253,11 +250,6 @@ class StoreBridge:
     def eval_jobs(self) -> SyncEvalJobRepository:
         """A synchronous repository of dispatched eval jobs."""
         return SyncEvalJobRepository(self._portal, self._eval_jobs)
-
-    @property
-    def github_installs(self) -> SyncGithubInstallRepository:
-        """A synchronous repository of what a GitHub App installation covers."""
-        return SyncGithubInstallRepository(self._portal, self._github_installs)
 
     @property
     def eval_recommendations(self) -> SyncEvalRecommendationRepository:
@@ -500,10 +492,6 @@ class SyncEvalRepoBindingRepository(EvalRepoBindingRepository):
     def get_for_call_site(self, tenant_id: TenantId, call_site_id: str) -> EvalRepoBinding | None:
         return self._portal.call(self._repo.get_for_call_site, tenant_id, call_site_id)
 
-    def resolve_by_repository_id(self, repository_id: str) -> EvalRepoBinding | None:
-        """Resolve a GitHub repository id to its binding, across tenants."""
-        return self._portal.call(self._repo.resolve_by_repository_id, repository_id)
-
 
 class SyncEvalJobRepository(EvalJobRepository):
     """Sync facade over the async eval-job repo, via the portal."""
@@ -531,27 +519,6 @@ class SyncEvalJobRepository(EvalJobRepository):
     def resolve_by_token_hash(self, token_hash: str) -> EvalJobRecord | None:
         """Resolve a presented token's hash to its job, across tenants."""
         return self._portal.call(self._repo.resolve_by_token_hash, token_hash)
-
-
-class SyncGithubInstallRepository(GithubInstallRepository):
-    """Sync facade over the async GitHub-installation repo, via the portal."""
-
-    def __init__(self, portal: BlockingPortal, repo: PgGithubInstallRepository) -> None:
-        self._portal = portal
-        self._repo = repo
-
-    @override
-    def upsert(self, tenant_id: TenantId, repo: GithubInstalledRepo) -> None:
-        self._portal.call(self._repo.upsert, tenant_id, repo)
-
-    @override
-    def get_by_name(self, tenant_id: TenantId, repository: str) -> GithubInstalledRepo | None:
-        return self._portal.call(self._repo.get_by_name, tenant_id, repository)
-
-    def resolve_tenant(self, installation_id: str) -> TenantId | None:
-        """Find the tenant that linked an installation. Not on the core port: it
-        establishes the tenant, so it cannot take one."""
-        return self._portal.call(self._repo.resolve_tenant, installation_id)
 
 
 class SyncEvalRecommendationRepository(EvalRecommendationRepository):

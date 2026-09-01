@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
 from uuid import uuid4
 
 import pytest
@@ -18,34 +17,20 @@ from valuemaxx.core.eval import (
     EvalRunnerSpec,
 )
 from valuemaxx.core.ids import TenantId
-from valuemaxx.eval.dispatch_auth import EvalDispatchDeniedError
+from valuemaxx.eval.errors import EvalRunUnavailableError
 from valuemaxx.eval.job_token import derive_job_token, job_token_hash
-from valuemaxx.server.eval_runs import OidcEvalRunStarter, TokenEvalResultReporter
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping
+from valuemaxx.server.eval_runs import EvalRunStarter, TokenEvalResultReporter
 
 _TENANT = TenantId(uuid4())
 _NOW = datetime(2026, 8, 31, 12, 0, tzinfo=UTC)
 _SECRET = "s" * 40
-
-_CLAIMS: dict[str, object] = {
-    "iss": "https://token.actions.githubusercontent.com",
-    "aud": "valuemaxx-eval",
-    "repository": "acme/app",
-    "repository_id": "12345",
-    "workflow_ref": "acme/app/.github/workflows/valuemaxx-eval.yml@refs/heads/main",
-    "ref": "refs/heads/main",
-}
 
 
 def _binding() -> EvalRepoBinding:
     return EvalRepoBinding(
         tenant_id=_TENANT,
         call_site_id="cs_1",
-        repository="acme/app",
-        repository_id="12345",
-        default_branch="main",
+        source="acme/app",
         spec=EvalRunnerSpec(
             command=("bun", "run", "eval"),
             output_path="out.json",
@@ -76,8 +61,9 @@ def _job() -> EvalJobRecord:
 
 
 class _Bindings:
-    def resolve_by_repository_id(self, repository_id: str) -> EvalRepoBinding | None:
-        return _binding() if repository_id == "12345" else None
+    def get_for_call_site(self, tenant_id: TenantId, call_site_id: str) -> EvalRepoBinding | None:
+        del tenant_id
+        return _binding() if call_site_id == "cs_1" else None
 
 
 class _Jobs:
@@ -98,31 +84,28 @@ class _Jobs:
         self.closed.append(job_id)
 
 
-def _starter(jobs: _Jobs, *, claims: Mapping[str, object] | None = None) -> OidcEvalRunStarter:
-    starter = OidcEvalRunStarter(
+def _starter(jobs: _Jobs) -> EvalRunStarter:
+    return EvalRunStarter(
         bindings=_Bindings(),  # type: ignore[arg-type]
         jobs=jobs,  # type: ignore[arg-type]
         secret=_SECRET,
         gateway_url="https://gw.valuemaxx.com",
         result_url="https://api.valuemaxx.com/record_eval_run",
     )
-    # Signature verification is exercised in packages/auth; here we pin the wiring, so
-    # the verified-claims step is replaced rather than re-tested.
-    starter._verified_claims = lambda _oidc, *, now: dict(claims or _CLAIMS)  # type: ignore[assignment, method-assign]
-    return starter
 
 
-def test_a_verified_workflow_is_handed_the_job_and_a_derived_token() -> None:
-    payload = _starter(_Jobs()).start(oidc="jwt", experiment_id="exp_1")
+def test_a_runner_is_handed_the_job_and_a_derived_token() -> None:
+    payload = _starter(_Jobs()).start(tenant_id=_TENANT, call_site_id="cs_1", experiment_id="exp_1")
     assert payload.spec.command == ("bun", "run", "eval")
     assert payload.job_token == derive_job_token(secret=_SECRET, job_id="job_1")
     assert payload.job.gateway_url == "https://gw.valuemaxx.com"
 
 
-def test_a_repository_with_no_binding_is_refused() -> None:
-    starter = _starter(_Jobs(), claims={**_CLAIMS, "repository_id": "99999"})
-    with pytest.raises(EvalDispatchDeniedError):
-        starter.start(oidc="jwt", experiment_id="exp_1")
+def test_a_call_site_with_no_confirmed_suite_is_refused() -> None:
+    with pytest.raises(EvalRunUnavailableError):
+        _starter(_Jobs()).start(
+            tenant_id=_TENANT, call_site_id="never_confirmed", experiment_id="exp_1"
+        )
 
 
 def test_reporting_resolves_the_tenant_from_the_token_not_the_body() -> None:
@@ -146,7 +129,7 @@ def test_reporting_resolves_the_tenant_from_the_token_not_the_body() -> None:
 
 def test_an_unknown_token_reports_nothing() -> None:
     jobs = _Jobs()
-    with pytest.raises(EvalDispatchDeniedError):
+    with pytest.raises(EvalRunUnavailableError):
         TokenEvalResultReporter(jobs=jobs).report(job_token="wrong", payload={})  # type: ignore[arg-type]
     assert jobs.closed == []
 

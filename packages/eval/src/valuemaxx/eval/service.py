@@ -65,7 +65,6 @@ if TYPE_CHECKING:
         EvalDatasetRepository,
         EvalRecommendationRepository,
         EvalRepoBindingRepository,
-        GithubInstallRepository,
     )
     from valuemaxx.core.pricing import PriceBook, PriceCard
     from valuemaxx.core.repositories import (
@@ -107,10 +106,6 @@ class EvalService:
     # constructible without a store; absent, `confirm_eval_suite` refuses rather than
     # accepting a confirmation it would silently drop.
     repo_binding_repo: EvalRepoBindingRepository | None = None
-    # What the GitHub App installation reported. Confirming a suite resolves the
-    # repository's numeric id and default branch through this rather than trusting a
-    # caller to know either.
-    github_installs: GithubInstallRepository | None = None
     outcome_repo: OutcomeEventRepository | None = None
     # The replay corpus: captured prompts + the incumbent's real responses. With it the
     # funnel RE-RUNS those prompts against the candidate instead of comparing text the
