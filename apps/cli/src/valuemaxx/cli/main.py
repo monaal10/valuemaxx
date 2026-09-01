@@ -391,6 +391,12 @@ _BUILD_API_OPTION = typer.Option(
     "http://localhost:8080", "--api", help="The valuemaxx API to upload to."
 )
 _BUILD_TENANT_OPTION = typer.Option(..., "--tenant", help="Your tenant id.")
+_BUILD_KEY_OPTION = typer.Option(
+    "",
+    "--api-key",
+    envvar="VALUEMAXX_API_KEY",
+    help="Your valuemaxx ingest key. Reads VALUEMAXX_API_KEY if unset.",
+)
 _BUILD_CALL_SITE_OPTION = typer.Option(
     ..., "--call-site", help="The call site this suite measures."
 )
@@ -417,6 +423,7 @@ _BUILD_NO_CHECK_OPTION = typer.Option(
 def eval_build(
     suite: Path = _BUILD_SUITE_ARGUMENT,
     tenant: str = _BUILD_TENANT_OPTION,
+    api_key: str = _BUILD_KEY_OPTION,
     call_site: str = _BUILD_CALL_SITE_OPTION,
     command: str = _BUILD_COMMAND_OPTION,
     api: str = _BUILD_API_OPTION,
@@ -489,10 +496,10 @@ def eval_build(
         "check": not no_check,
     }
     request = urllib.request.Request(
-        f"{api.rstrip('/')}/v1/upload_eval_bundle",
+        f"{api.rstrip('/')}/upload_eval_bundle",
         data=_json.dumps(payload).encode(),
         method="POST",
-        headers={"content-type": "application/json"},
+        headers={"content-type": "application/json", "x-api-key": api_key},
     )
     try:
         with urllib.request.urlopen(request, timeout=1200) as response:

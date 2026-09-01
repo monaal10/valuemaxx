@@ -63,6 +63,14 @@ class ServerSettings(BaseSettings):
             "endpoints unmounted rather than deriving tokens from a guessable value."
         ),
     )
+    sprites_base_url: str = Field(
+        default="https://api.sprites.dev",
+        description=(
+            "The Sprites API to run eval sandboxes against. Configurable so a "
+            "self-hosted deployment can point at its own, and so the upload path can be "
+            "exercised end to end against a stub without reaching the real API."
+        ),
+    )
     sprites_token: str = Field(
         default="",
         description=(

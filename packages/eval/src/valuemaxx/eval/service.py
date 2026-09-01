@@ -37,7 +37,7 @@ from valuemaxx.eval.costgate import (
 )
 from valuemaxx.eval.criteria import EvalCriterion, compile_criteria, compile_criterion
 from valuemaxx.eval.discover import discover_clusters
-from valuemaxx.eval.errors import EvalError
+from valuemaxx.eval.errors import EvalNotWiredError
 from valuemaxx.eval.grade import CaseGrade, GradeInputs, grade_case
 from valuemaxx.eval.replay import (
     DEFAULT_REPLAY_CASES,
@@ -185,8 +185,9 @@ class EvalService:
             EvalError: no loader is configured, so there is nowhere to put the suite.
         """
         if self.bundle_loader is None:
-            raise EvalError(
-                "no bundle loader is configured; refusing an upload we have nowhere to put"
+            raise EvalNotWiredError(
+                "no bundle loader is configured in this deployment; refusing an upload "
+                "we have nowhere to put"
             )
 
         sprite, checkpoint = self.bundle_loader.load_bundle(
