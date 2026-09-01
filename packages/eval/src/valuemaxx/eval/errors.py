@@ -19,6 +19,17 @@ class EvalError(AtmError):
     """Base error for the eval-backed model-recommendation funnel (§8)."""
 
 
+class EvalNotWiredError(EvalError):
+    """A seam this capability needs was never injected in this deployment.
+
+    Distinct from a caller error, and mapped to 503 rather than 4xx or 500: nothing
+    about the request was wrong, and valuemaxx is not broken — the feature is simply
+    not configured here. Follows the precedent set by ``IngestNotWiredError``, which
+    exists so a collector with no persistence bound says so instead of acking spans it
+    silently dropped.
+    """
+
+
 class BudgetExceededError(EvalError):
     """A cost gate refused to start because the estimate exceeded the budget (§8.5).
 
@@ -54,6 +65,7 @@ class JudgeNotValidatedError(EvalError):
 __all__ = [
     "BudgetExceededError",
     "EvalError",
+    "EvalNotWiredError",
     "GateNotApprovedError",
     "GroundTruthUnavailableError",
     "JudgeNotValidatedError",

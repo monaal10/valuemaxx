@@ -22,15 +22,21 @@ needs egress to wherever the suite lives — exactly what the egress tier forbid
 
 from __future__ import annotations
 
+import base64
 import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, cast
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, unquote, urlencode
 
 from valuemaxx.core import AtmError
+from valuemaxx.eval.bundle_load import sprite_name_for, verify_bundle_contents
 from valuemaxx.eval.runner import LaunchResult
+from valuemaxx.eval.sandbox import build_network_policy
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+    from valuemaxx.core.eval import EvalBundleManifest
     from valuemaxx.eval.sandbox import SandboxLaunchRequest
 
 
@@ -81,6 +87,81 @@ class SpritesClient:
         # becomes a typed reason upstream rather than an exception here.
         output = self._read_output(sprite)
         return LaunchResult(exit_code=exit_code, output=output, timed_out=timed_out)
+
+    def load_bundle(
+        self,
+        manifest: EvalBundleManifest,
+        contents: Mapping[str, bytes],
+        *,
+        install_command: Sequence[str] | None = None,
+    ) -> tuple[str, str]:
+        """Load an uploaded suite into its sprite and freeze it. Returns (sprite, checkpoint).
+
+        The order matters as much as it does in :meth:`run`, for a different reason:
+
+        1. **Verify the bytes against the manifest first**, before a sprite exists. A
+           bundle that fails verification should cost nothing and leave nothing behind.
+        2. **Create or reuse the call site's sprite.** One per call site, derived from
+           the tenant and the call site so two tenants can never share one.
+        3. **Write the files**, each at the manifest's own path. Those paths were
+           validated as plain relative paths when the manifest was parsed, which is
+           what stops a write landing outside the working directory.
+        4. **Install under the build policy** — the one moment package registries are
+           reachable. Skipped entirely when no install command was given.
+        5. **Checkpoint.** Everything after this point restores this filesystem with the
+           registries gone, which is what makes ``gateway_only`` true rather than
+           aspirational.
+
+        Raises:
+            BundleVerificationError: the bytes are not what the manifest described.
+            SpritesError: any API call failed; nothing is checkpointed.
+        """
+        verify_bundle_contents(manifest, contents)
+
+        sprite = sprite_name_for(manifest.tenant_id, manifest.call_site_id)
+        quoted = quote(sprite, safe="")
+        self._ensure_sprite(quoted)
+
+        for file in manifest.files:
+            self.http.request(
+                "PUT",
+                f"/v1/sprites/{quoted}/fs/{quote(file.path, safe='/')}",
+                {
+                    "contents": base64.b64encode(contents[file.path]).decode("ascii"),
+                    "encoding": "base64",
+                },
+            )
+
+        if install_command:
+            # The only call with registries reachable, and it happens before the
+            # checkpoint so its results are frozen into every later run.
+            self.http.request(
+                "POST", f"/v1/sprites/{quoted}/policy/network", build_network_policy()
+            )
+            query = urlencode([("cmd", part) for part in install_command])
+            raw = self.http.request("POST", f"/v1/sprites/{quoted}/exec?{query}")
+            exit_code, _ = _exit_of(raw)
+            if exit_code != 0:
+                raise SpritesError(
+                    f"installing dependencies failed with exit {exit_code}; refusing to "
+                    "checkpoint a half-built suite"
+                )
+
+        raw = self.http.request("POST", f"/v1/sprites/{quoted}/checkpoints")
+        checkpoint = _object(raw).get("version")
+        if not isinstance(checkpoint, str) or not checkpoint:
+            raise SpritesError(
+                "the checkpoint call returned no version; without one there is nothing "
+                "to pin an artifact to"
+            )
+        return sprite, checkpoint
+
+    def _ensure_sprite(self, quoted: str) -> None:
+        """Create the sprite if this call site has never been loaded before."""
+        try:
+            self.http.request("GET", f"/v1/sprites/{quoted}")
+        except SpritesError:
+            self.http.request("POST", "/v1/sprites", {"name": unquote(quoted)})
 
     def _read_output(self, sprite: str) -> str | None:
         try:

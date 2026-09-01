@@ -19,6 +19,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from valuemaxx.core import (
+    AtmError,
     BindingTier,
     EvalCandidateDisposition,
     EvalCandidateTrial,
@@ -27,6 +28,7 @@ from valuemaxx.core import (
     ProviderKeyRef,
     SignalClass,
 )
+from valuemaxx.core.eval import EvalArtifact
 from valuemaxx.eval.cases import CaseSet, build_case_set
 from valuemaxx.eval.costgate import (
     Phase1Approval,
@@ -35,6 +37,7 @@ from valuemaxx.eval.costgate import (
 )
 from valuemaxx.eval.criteria import EvalCriterion, compile_criteria, compile_criterion
 from valuemaxx.eval.discover import discover_clusters
+from valuemaxx.eval.errors import EvalNotWiredError
 from valuemaxx.eval.grade import CaseGrade, GradeInputs, grade_case
 from valuemaxx.eval.replay import (
     DEFAULT_REPLAY_CASES,
@@ -42,6 +45,8 @@ from valuemaxx.eval.replay import (
     parse_samples,
 )
 from valuemaxx.eval.report import RecommendationInputs, build_recommendation
+from valuemaxx.eval.runner import cache_disabling_env
+from valuemaxx.eval.sandbox import SandboxClient, SandboxLauncher
 from valuemaxx.eval.savings import (
     SwitchEstimate,
     SwitchEstimateResult,
@@ -61,6 +66,7 @@ if TYPE_CHECKING:
         LlmJudge,
         TenantId,
     )
+    from valuemaxx.core.eval import EvalBundleManifest
     from valuemaxx.core.eval.repositories import (
         EvalDatasetRepository,
         EvalRecommendationRepository,
@@ -72,6 +78,7 @@ if TYPE_CHECKING:
         OutcomeEventRepository,
         RawRecordRepository,
     )
+    from valuemaxx.eval.bundle_load import BundleLoader
     from valuemaxx.eval.costgate import ProviderTokenizer
     from valuemaxx.eval.replay import CandidateRunnerFactory
     from valuemaxx.eval.savings import CostPricer
@@ -80,6 +87,29 @@ from valuemaxx.eval.types import (
     ClusterCandidate,
     ReconstructibilityValidator,
 )
+
+
+@dataclass(frozen=True, slots=True)
+class _CheckOutcome:
+    """Whether the check ran and what it found. ``passed=None`` means we could not tell."""
+
+    passed: bool | None
+    detail: str
+
+
+@dataclass(frozen=True, slots=True)
+class UploadedBundle:
+    """A loaded suite, and what happened when we tried to run it.
+
+    ``checked=False`` means we did not try. ``check_passed=None`` means we tried and
+    could not tell — a different fact from a pass, and the one that must never be
+    reported as readiness.
+    """
+
+    artifact: EvalArtifact
+    checked: bool
+    check_passed: bool | None = None
+    check_detail: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,6 +149,114 @@ class EvalService:
     pricebook: PriceBook | None = None
     price: CostPricer | None = None
     candidate_runner_factory: CandidateRunnerFactory | None = None
+    # Loads an uploaded suite into its sandbox. Optional so the pure service stays
+    # constructible without one; absent, an upload refuses rather than silently
+    # accepting a suite it has nowhere to put.
+    bundle_loader: BundleLoader | None = None
+    # Runs a loaded suite once, to check it can run at all. Separate from the loader
+    # because loading and running are different permissions and different failures.
+    sandbox_client: SandboxClient | None = None
+    gateway_url: str = ""
+
+    def upload_eval_bundle(
+        self,
+        manifest: EvalBundleManifest,
+        contents: Mapping[str, bytes],
+        *,
+        install_command: Sequence[str] = (),
+        check: bool = True,
+    ) -> UploadedBundle:
+        """Load an uploaded suite into its sandbox, freeze it, and optionally run it once.
+
+        The check is the point of the command, not a flourish. A suite that works on a
+        laptop very often will not work under ``gateway_only``, because on a laptop
+        everything is reachable — the install it does at run time, the fixture it fetches,
+        the internal API it calls. Without a check those surface during the first
+        unattended experiment, in a sandbox that no longer exists, as a non-result the
+        customer cannot debug. Running once here moves that failure in front of the
+        person who can fix it.
+
+        A failed check does NOT discard the artifact. The suite is loaded and pinned
+        either way; what the check decides is whether we tell the customer it is ready.
+        Throwing away a correctly-loaded suite because its first run failed would make
+        every fix a full re-upload.
+
+        Raises:
+            EvalError: no loader is configured, so there is nowhere to put the suite.
+        """
+        if self.bundle_loader is None:
+            raise EvalNotWiredError(
+                "no bundle loader is configured in this deployment; refusing an upload "
+                "we have nowhere to put"
+            )
+
+        sprite, checkpoint = self.bundle_loader.load_bundle(
+            manifest, contents, install_command=install_command or None
+        )
+        artifact = EvalArtifact(
+            tenant_id=manifest.tenant_id,
+            call_site_id=manifest.call_site_id,
+            sprite=sprite,
+            checkpoint=checkpoint,
+            egress=manifest.egress,
+            allowed_hosts=manifest.allowed_hosts,
+            spec=manifest.spec,
+            built_at=datetime.now(UTC),
+        )
+        if not check:
+            return UploadedBundle(artifact=artifact, checked=False)
+        outcome = self._check_run(artifact)
+        return UploadedBundle(
+            artifact=artifact,
+            checked=True,
+            check_passed=outcome.passed,
+            check_detail=outcome.detail,
+        )
+
+    def _check_run(self, artifact: EvalArtifact) -> _CheckOutcome:
+        """Run the loaded suite once under the real policy and report what happened."""
+        if self.sandbox_client is None or not self.gateway_url:
+            # Honest non-answer rather than a pass. "We could not check" and "it passed"
+            # are different facts, and only one of them means the suite is ready.
+            return _CheckOutcome(
+                None, "no sandbox client or gateway configured, so nothing was run"
+            )
+
+        launcher = SandboxLauncher(
+            artifact=artifact, gateway_url=self.gateway_url, client=self.sandbox_client
+        )
+        env = {
+            base.env_var: f"{self.gateway_url.rstrip('/')}/x/check/incumbent/{base.provider}"
+            for base in artifact.spec.base_urls
+        }
+        env.update(cache_disabling_env(artifact.spec.output_format))
+        try:
+            result = launcher(
+                command=artifact.spec.command,
+                env=env,
+                timeout_seconds=artifact.spec.timeout_seconds,
+            )
+        except AtmError as exc:
+            return _CheckOutcome(False, f"the suite could not be run: {exc}")
+
+        if result.timed_out:
+            return _CheckOutcome(
+                False, f"the suite did not finish within {artifact.spec.timeout_seconds}s"
+            )
+        if result.exit_code != 0:
+            return _CheckOutcome(
+                False,
+                f"the suite exited {result.exit_code}. Under this egress tier it can "
+                "reach the valuemaxx gateway and nothing else, so a network call to "
+                "anything undeclared will fail here and succeed on your machine",
+            )
+        if result.output is None:
+            return _CheckOutcome(
+                False,
+                f"the suite ran but wrote nothing to {artifact.spec.output_path!r}; "
+                "that path is where we read the verdict from",
+            )
+        return _CheckOutcome(True, "the suite ran and wrote its results")
 
     def discover_agents(self, calls: Sequence[CapturedCall]) -> tuple[ClusterCandidate, ...]:
         """Cluster captured calls into agent/prompt clusters (every cluster unconfirmed)."""

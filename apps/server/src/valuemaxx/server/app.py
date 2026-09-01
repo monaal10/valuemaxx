@@ -76,6 +76,7 @@ from valuemaxx.server.credentials import CredentialRuntime, register_credential_
 from valuemaxx.server.eval_runs import EvalRunStarter, TokenEvalResultReporter
 from valuemaxx.server.provider_keys import StoredKeyResolver
 from valuemaxx.server.settings import DEV_TENANT_ID, ServerSettings
+from valuemaxx.server.sprites import SpritesClient, UrllibSpritesHttp
 from valuemaxx.server.store_bridge import StoreBridge, SyncConnectionStore
 
 if TYPE_CHECKING:
@@ -197,6 +198,15 @@ def _wire_runtimes(
     # the CANDIDATE's key rides each request (`candidate_secret_ref`) so a user
     # evaluates with their own key and it is never persisted with the recommendation.
     eval_http = UrllibHttpPost()
+    # One client serves as both loader and sandbox executor — it is the same API and
+    # the same sprite, and splitting it would mean two tokens for one thing.
+    sprites = (
+        SpritesClient(
+            http=UrllibSpritesHttp(token=settings.sprites_token, base_url=settings.sprites_base_url)
+        )
+        if settings.sprites_token
+        else None
+    )
     eval_provider = AnthropicEvalProvider(http=eval_http, api_key=settings.eval_judge_api_key or "")
     eval_service = EvalService(
         dataset_repo=bridge.eval_datasets,
@@ -221,6 +231,13 @@ def _wire_runtimes(
         pricebook=pricebook,
         price=compute_cost_usd,
         candidate_runner_factory=ProviderCandidateRunnerFactory(http=eval_http),
+        # The hosted-sandbox executor. Both are None without a Sprites token, and that
+        # is a working state rather than a broken one: an upload then refuses outright
+        # instead of accepting a suite it has nowhere to put, and nothing silently
+        # reports a suite as ready when it was never run.
+        bundle_loader=sprites,
+        sandbox_client=sprites,
+        gateway_url=settings.gateway_url,
     )
     bind_eval_runtime(
         registry,

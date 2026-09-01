@@ -45,6 +45,7 @@ _EXPECTED = {
     "get_recommendation",
     "approve_gate",
     "confirm_eval_suite",
+    "upload_eval_bundle",
 }
 
 

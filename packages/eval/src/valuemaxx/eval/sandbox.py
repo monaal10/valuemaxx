@@ -18,7 +18,7 @@ silently running unrestricted because a stored policy was wrong or missing.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Final, Protocol
 from urllib.parse import urlsplit
 
 from valuemaxx.core.eval import EvalEgressTier
@@ -31,6 +31,40 @@ if TYPE_CHECKING:
 
 # The rule that makes an allowlist an allowlist. Emitted last, always.
 _DENY_ALL: Mapping[str, str] = {"domain": "*", "action": "deny"}
+
+# The package registries a suite may reach WHILE BEING LOADED, and only then.
+#
+# This list is the reason the checkpoint model works at all. An eval suite has
+# dependencies, and installing them needs the network — but a suite that reached npm on
+# every run would be neither sealed nor reproducible, and `gateway_only` would be a
+# label rather than a fact. So the install happens once, here, with registries reachable
+# and under our control; the checkpoint freezes the result; and every run afterwards
+# restores that filesystem with the registries gone.
+#
+# It is ours, not the customer's: `allowed_hosts` is what a customer may declare for
+# their RUN, and letting a declaration widen the build would move the boundary between
+# what they asked for and what we permitted.
+BUILD_ALLOWED_HOSTS: Final[tuple[str, ...]] = (
+    "registry.npmjs.org",
+    "registry.yarnpkg.com",
+    "registry.bun.sh",
+    "pypi.org",
+    "files.pythonhosted.org",
+)
+
+
+def build_network_policy() -> dict[str, object]:
+    """The egress policy for loading a bundle: registries, then deny.
+
+    Deliberately not parameterised. A build policy that could be widened per call is a
+    build policy that will eventually be widened by a caller who needed one more host,
+    and the whole value of this list is that it is short and fixed.
+    """
+    rules: list[Mapping[str, str]] = [
+        {"domain": host, "action": "allow"} for host in BUILD_ALLOWED_HOSTS
+    ]
+    rules.append(_DENY_ALL)
+    return {"rules": rules}
 
 
 def network_policy_for(artifact: EvalArtifact, *, gateway_url: str) -> dict[str, object]:
@@ -124,8 +158,10 @@ class SandboxLauncher:
 
 
 __all__ = [
+    "BUILD_ALLOWED_HOSTS",
     "SandboxClient",
     "SandboxLaunchRequest",
     "SandboxLauncher",
+    "build_network_policy",
     "network_policy_for",
 ]

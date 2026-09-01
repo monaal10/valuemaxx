@@ -40,7 +40,7 @@ from valuemaxx.capture.capabilities import IngestNotWiredError, ingest_attribute
 from valuemaxx.capture.otlp.collector import otlp_json_to_attribute_maps
 from valuemaxx.core.alias import EntityAlias
 from valuemaxx.core.ids import TenantId
-from valuemaxx.eval.errors import EvalRunUnavailableError
+from valuemaxx.eval.errors import EvalNotWiredError, EvalRunUnavailableError
 from valuemaxx.metrics.capabilities import metric_tenant_scope
 
 if TYPE_CHECKING:
@@ -167,6 +167,11 @@ def _mount_request_response(app: FastAPI, cap: AnyCapability, auth: PrincipalRes
             else:
                 with scope:
                     result = cap.handler(validated)
+        except EvalNotWiredError as exc:
+            # The capability is mounted but a seam it needs was never injected here.
+            # 503 with the reason, not a bare 500: nothing about the request was wrong
+            # and the caller cannot fix it by changing one.
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
         except ValueError as exc:
             # A handler rejecting its input is the CALLER being wrong, not us. These
             # surfaced as unhandled exceptions — a 500 — which reads as "valuemaxx is
