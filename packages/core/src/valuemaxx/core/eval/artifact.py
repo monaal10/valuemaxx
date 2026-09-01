@@ -1,17 +1,23 @@
 """The artifact contract — what a customer pushes for us to run in a sandbox.
 
 A sandbox runs customer code on our infrastructure. The whole design rests on the
-customer pushing a SELF-CONTAINED artifact rather than us reading their repository:
-that is what lets hosted execution happen without repo access, without a build, and
-without their production credentials. See
+customer's suite living in a sandbox we can restore to a known state, rather than us
+reading their repository: that is what lets hosted execution happen without repo
+access, without a build, and without their production credentials. See
 ``docs/plans/2026-09-01-hosted-eval-sandbox-design.md``.
+
+An artifact is a **sprite plus a pinned checkpoint**. A checkpoint is scoped to its
+sprite and is not portable between them, so the pair is the identity — not one or the
+other. Each run restores that checkpoint before executing, so a suite that scribbled on
+its own filesystem last time starts clean this time.
 
 Four things are made unrepresentable rather than validated later, because each is a
 way a run could look configured and be unsafe:
 
-* **Pinned by digest, never a tag.** A tag can be repointed after we approved what it
-  named. A digest is the only form under which "the artifact we ran is the artifact
-  they built" is a fact rather than a hope.
+* **Pinned to a checkpoint version, never a floating pointer.** ``v7`` names bytes we
+  approved; "the latest one" can move underneath us between approving a suite and
+  running it. Pinning is the only form under which "the suite we ran is the suite they
+  built" is a fact rather than a hope.
 * **A declared test mode is mandatory.** ``test_mode`` is ``Literal[True]``, so an
   artifact that has not declared one cannot be constructed at all. A loop that books
   two hundred real meetings while measuring cost per meeting booked is the worst
@@ -40,9 +46,12 @@ from valuemaxx.core.eval.customer_eval import EvalRunnerSpec
 # a Lambda sandbox at 15 minutes, which is about the right shape.
 MAX_SANDBOX_SECONDS: Final[int] = 900
 
-# `sha256:` plus 64 hex. Deliberately not accepting a bare hex string: the algorithm
-# prefix is what makes the digest self-describing when a second one is ever supported.
-_DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
+# Sprite names are org-unique DNS-ish labels.
+_SPRITE = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
+
+# Sprites version checkpoints sequentially: v1, v5, v7. A bare number or a word like
+# `latest` is refused - the point of pinning is that it cannot move.
+_CHECKPOINT = re.compile(r"^v[1-9][0-9]*$")
 
 # A DNS hostname and nothing cleverer. No scheme, no path, no port, no wildcard.
 _HOSTNAME = re.compile(
@@ -68,10 +77,13 @@ class EvalArtifact(TenantScopedModel):
     """A pushed, self-contained eval suite we may invoke on this call site's behalf."""
 
     call_site_id: str = Field(min_length=1)
-    digest: str = Field(pattern=_DIGEST.pattern)
-    #: Where the artifact lives, for a human to recognise. Descriptive: the digest is
-    #: what identifies it, and a reference cannot change which bytes run.
-    reference: str = Field(min_length=1)
+    #: The sandbox holding this call site's suite. One per call site: loading a suite
+    #: costs a load, and reloading it every run would need egress to wherever it lives -
+    #: which is exactly what the egress tier is meant to forbid.
+    sprite: str = Field(pattern=_SPRITE.pattern)
+    #: The checkpoint restored before every run. Pinned, because a floating pointer can
+    #: move between approving a suite and running it.
+    checkpoint: str = Field(pattern=_CHECKPOINT.pattern)
     egress: EvalEgressTier
     allowed_hosts: tuple[str, ...] = ()
     #: The customer's assertion that running this suite has no external side effects.

@@ -18,7 +18,6 @@ from valuemaxx.core.ids import TenantId
 
 _TENANT = TenantId(uuid4())
 _NOW = datetime(2026, 9, 1, 12, 0, tzinfo=UTC)
-_DIGEST = "sha256:" + "a" * 64
 
 
 def _spec(**over: object) -> EvalRunnerSpec:
@@ -37,8 +36,8 @@ def _artifact(**over: object) -> EvalArtifact:
     kwargs: dict[str, object] = {
         "tenant_id": _TENANT,
         "call_site_id": "cs_1",
-        "digest": _DIGEST,
-        "reference": "ghcr.io/acme/evals",
+        "sprite": "acme-filter-content",
+        "checkpoint": "v7",
         "egress": EvalEgressTier.GATEWAY_ONLY,
         "allowed_hosts": (),
         "spec": _spec(),
@@ -48,16 +47,23 @@ def _artifact(**over: object) -> EvalArtifact:
     return EvalArtifact(**kwargs)  # type: ignore[arg-type]
 
 
-def test_an_artifact_is_pinned_by_digest_not_by_tag() -> None:
-    """A tag can be repointed after we approved what it named.
+def test_an_artifact_is_pinned_to_a_checkpoint_that_cannot_move() -> None:
+    """A floating pointer can move between approving a suite and running it.
 
-    The whole reason we take a digest is that the artifact we run is provably the one
-    they built and we agreed to.
+    Pinning is what makes "the suite we ran is the suite they built" a fact.
     """
-    assert _artifact().digest == _DIGEST
-    for bad in ("latest", "v1.2.3", "sha256:short", "a" * 64, "md5:" + "a" * 32):
+    assert _artifact().checkpoint == "v7"
+    for bad in ("latest", "v0", "7", "v1.2.3", "", "head"):
         with pytest.raises(ValidationError):
-            _artifact(digest=bad)
+            _artifact(checkpoint=bad)
+
+
+def test_a_checkpoint_belongs_to_its_sprite_so_both_identify_the_artifact() -> None:
+    """A checkpoint is not portable between sprites, so the pair is the identity."""
+    assert _artifact().sprite == "acme-filter-content"
+    for bad in ("Acme", "has_underscore", "-leading", "trailing-", ""):
+        with pytest.raises(ValidationError):
+            _artifact(sprite=bad)
 
 
 def test_declaring_a_test_mode_is_not_optional() -> None:
