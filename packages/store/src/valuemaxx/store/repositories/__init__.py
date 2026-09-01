@@ -15,6 +15,7 @@ from valuemaxx.store.repositories.cost_event import PgCostEventRepository
 from valuemaxx.store.repositories.entity_alias import PgEntityAliasRepository
 from valuemaxx.store.repositories.eval_dataset import PgEvalDatasetRepository
 from valuemaxx.store.repositories.eval_job import (
+    PgEvalArtifactRepository,
     PgEvalJobRepository,
     PgEvalRepoBindingRepository,
 )
@@ -44,6 +45,7 @@ __all__ = [
     "PgCostEventRepository",
     "PgDeploymentRepository",
     "PgEntityAliasRepository",
+    "PgEvalArtifactRepository",
     "PgEvalDatasetRepository",
     "PgEvalJobRepository",
     "PgEvalRecommendationRepository",

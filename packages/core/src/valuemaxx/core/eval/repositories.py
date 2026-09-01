@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from valuemaxx.core.eval.artifact import EvalArtifact
     from valuemaxx.core.eval.customer_eval import EvalJobRecord, EvalRepoBinding
     from valuemaxx.core.eval.models import EvalDataset, EvalRecommendation
     from valuemaxx.core.ids import TenantId
@@ -39,7 +40,11 @@ class EvalRecommendationRepository(ABC):
         """List recommendations evaluated against an incumbent model."""
 
 
-__all__ = ["EvalDatasetRepository", "EvalRecommendationRepository"]
+__all__ = [
+    "EvalArtifactRepository",
+    "EvalDatasetRepository",
+    "EvalRecommendationRepository",
+]
 
 
 class EvalRepoBindingRepository(ABC):
@@ -85,3 +90,30 @@ class EvalJobRepository(ABC):
     @abstractmethod
     def mark_reported(self, tenant_id: TenantId, job_id: str) -> None:
         """Close a job. A job may be reported exactly once."""
+
+
+class EvalArtifactRepository(ABC):
+    """Persistence for the loaded, pinned suite a call site's evals run from.
+
+    One artifact per call site, replaced on every upload. There is no history here on
+    purpose: an artifact names a sprite and a checkpoint, and a superseded checkpoint is
+    a filesystem we will never restore again. Keeping rows that point at state nobody
+    will use would make "which suite runs for this call site" a question with several
+    answers.
+    """
+
+    @abstractmethod
+    def upsert(self, tenant_id: TenantId, artifact: EvalArtifact) -> None:
+        """Insert or replace the artifact for one call site."""
+
+    @abstractmethod
+    def get_for_call_site(self, tenant_id: TenantId, call_site_id: str) -> EvalArtifact | None:
+        """Fetch the artifact for one call site, or None when no suite was uploaded."""
+
+    @abstractmethod
+    def list_for_tenant(self, tenant_id: TenantId) -> Sequence[EvalArtifact]:
+        """Every call site in this tenant with an uploaded suite.
+
+        The control loop's entry point: it asks which call sites have an eval substrate
+        at all, rather than being told and hoping.
+        """

@@ -571,6 +571,27 @@ eval_repo_binding = Table(
 )
 
 
+eval_artifact = Table(
+    "valuemaxx_eval_artifact",
+    metadata,
+    # One artifact per call site, like the binding above and for the same reason: "which
+    # suite runs for this call site" must have exactly one answer. An upload replaces.
+    Column("call_site_id", String(), primary_key=True),
+    _tenant_id_column(),
+    # The sandbox and the exact checkpoint restored before every run. Stored as the pair
+    # because a checkpoint is scoped to its sprite and means nothing without it.
+    Column("sprite", String(), nullable=False),
+    Column("checkpoint", String(), nullable=False),
+    Column("egress", String(), nullable=False),
+    # Empty for gateway_only. Stored rather than recomputed so what a run was permitted
+    # is a recorded fact and not a re-derivation from whatever the tier means today.
+    Column("allowed_hosts", jsonb(), nullable=False),
+    Column("spec", jsonb(), nullable=False),
+    Column("built_at", DateTime(timezone=True), nullable=False),
+    Index("ix_valuemaxx_eval_artifact_tenant", "tenant_id"),
+)
+
+
 eval_job = Table(
     "valuemaxx_eval_job",
     metadata,
@@ -599,6 +620,7 @@ __all__ = [
     "attribution_result",
     "connection",
     "cost_event",
+    "eval_artifact",
     "eval_dataset",
     "eval_job",
     "eval_recommendation",
