@@ -9,6 +9,7 @@ from uuid import UUID
 
 from typing_extensions import override
 from valuemaxx.core import EvalGrade, LabelSource, ProviderKeyRef, TenantId
+from valuemaxx.core.eval import EvalGateOutcome
 from valuemaxx.core.eval.models import EvalRecommendation
 from valuemaxx.core.optimization import (
     ApplicationMode,
@@ -316,7 +317,7 @@ def test_pricebook_change_is_a_distinct_trigger_after_cooldown() -> None:
 def _eval_service(
     *,
     evals_on: bool,
-    dispatch: Callable[[OptimizationControlPolicy, str], None] | None = None,
+    gate: Callable[[OptimizationControlPolicy, str, str], EvalGateOutcome] | None = None,
 ) -> tuple[OptimizationService, Cycles]:
     policies, cycles = Policies(), Cycles()
     service = OptimizationService(
@@ -326,8 +327,8 @@ def _eval_service(
         policies=policies,
         cycles=cycles,
         observe=lambda _tenant, _policy, _at: _observation(50),
-        run_automatic=lambda _policy: _recommendation(),
-        dispatch_eval=dispatch,
+        run_automatic=lambda _policy: _recommended(),
+        run_customer_eval=gate,
         catalog_revision="catalog-1",
         clock=lambda: NOW,
         cycle_id=lambda: "cycle-1",
@@ -337,47 +338,108 @@ def _eval_service(
     return service, cycles
 
 
-def test_a_triggered_cycle_dispatches_the_eval_gate_when_it_is_on() -> None:
-    seen: list[tuple[str, str]] = []
-    service, _ = _eval_service(
-        evals_on=True,
-        dispatch=lambda policy, cycle_id: seen.append((policy.call_site_id, cycle_id)),
+def _recommended() -> EvalRecommendation:
+    """A candidate prod replay actually cleared. The shared `_recommendation` fixture
+    is a REJECTED one (`recommended_model=None`), and the eval gate deliberately never
+    runs on those — there is no point spending a suite run on a config the first gate
+    already turned down."""
+    return _recommendation().model_copy(
+        update={"recommended_model": "deepseek-v4-flash", "latency_constraint_met": True}
     )
+
+
+def _passed() -> EvalGateOutcome:
+    return EvalGateOutcome(evaluated=True, passed=True, reason="within_margin", paired_cases=4)
+
+
+def test_a_triggered_cycle_asks_the_customer_suite_about_the_candidate() -> None:
+    """The gate is asked about a SPECIFIC candidate, which is why it runs after the
+    prod-replay pass that produces one rather than before it."""
+    seen: list[tuple[str, str, str]] = []
+
+    def gate(policy: OptimizationControlPolicy, candidate: str, cycle_id: str) -> EvalGateOutcome:
+        seen.append((policy.call_site_id, candidate, cycle_id))
+        return _passed()
+
+    service, _ = _eval_service(evals_on=True, gate=gate)
     cycle = service.tick(tenant_id=TENANT, call_site_id="agent.form")
 
-    assert seen == [("agent.form", "cycle-1")]
+    assert len(seen) == 1
+    call_site, candidate, cycle_id = seen[0]
+    assert (call_site, cycle_id) == ("agent.form", "cycle-1")
+    assert candidate  # the model prod replay recommended, not the incumbent
     assert cycle.state is OptimizationCycleState.COMPLETED
+    assert cycle.eval_gate is not None
+    assert cycle.eval_gate.passed is True
+    assert cycle.recommended_model is not None
 
 
-def test_nothing_is_dispatched_when_the_gate_is_off() -> None:
-    seen: list[tuple[str, str]] = []
+def test_the_suite_is_not_consulted_when_the_gate_is_off() -> None:
+    seen: list[str] = []
     service, _ = _eval_service(
         evals_on=False,
-        dispatch=lambda policy, cycle_id: seen.append((policy.call_site_id, cycle_id)),
+        gate=lambda _policy, candidate, _cycle: seen.append(candidate) or _passed(),
     )
-    service.tick(tenant_id=TENANT, call_site_id="agent.form")
+    cycle = service.tick(tenant_id=TENANT, call_site_id="agent.form")
     assert seen == []
+    assert cycle.eval_gate is None
+    assert cycle.recommended_model is not None
 
 
-def test_a_failed_dispatch_does_not_fail_the_cycle() -> None:
-    """The eval gate is an ADDITION. A dispatch that fails is not_evaluated.
-
-    If a CI outage failed the whole cycle, turning evals on could only ever lose a
-    team savings the prod-replay gate had already earned - so enabling a second gate
-    would be a downgrade.
-    """
-
-    def explode(_policy: OptimizationControlPolicy, _cycle_id: str) -> None:
-        raise RuntimeError("github is down")
-
-    service, _ = _eval_service(evals_on=True, dispatch=explode)
+def test_a_candidate_the_suite_rejects_is_not_recommended() -> None:
+    """A cheaper model prod replay liked and the customer's own tests did not is not a
+    model to recommend. Both gates, or neither."""
+    rejected = EvalGateOutcome(evaluated=True, passed=False, reason="below_margin", paired_cases=10)
+    service, _ = _eval_service(evals_on=True, gate=lambda _p, _c, _i: rejected)
     cycle = service.tick(tenant_id=TENANT, call_site_id="agent.form")
 
+    assert cycle.recommended_model is None
+    assert cycle.decision_reason == "customer_eval_gate: below_margin"
+    # The cycle still COMPLETED and still carries what prod replay found: the candidate
+    # was evaluated, it just did not clear the second gate.
     assert cycle.state is OptimizationCycleState.COMPLETED
     assert cycle.recommendation is not None
 
 
-def test_an_unconfigured_dispatcher_is_not_a_failure_either() -> None:
-    service, _ = _eval_service(evals_on=True, dispatch=None)
+def test_a_gate_that_could_not_run_blocks_rather_than_passes() -> None:
+    """ "We could not check your suite" is not grounds to switch a customer's model."""
+    unknown = EvalGateOutcome(evaluated=False, passed=None, reason="timed_out")
+    service, _ = _eval_service(evals_on=True, gate=lambda _p, _c, _i: unknown)
+    cycle = service.tick(tenant_id=TENANT, call_site_id="agent.form")
+
+    assert cycle.recommended_model is None
+    assert cycle.decision_reason == "customer_eval_gate: timed_out"
+
+
+def test_a_raising_gate_does_not_fail_the_cycle() -> None:
+    """The eval gate is an ADDITION. If its infrastructure failure failed the whole
+    cycle, turning evals on could only ever lose a team the savings the prod-replay
+    gate had already earned - so enabling a second gate would be a downgrade.
+
+    It still blocks the recommendation: a suite we could not run cleared nothing.
+    """
+
+    def explode(
+        _policy: OptimizationControlPolicy, _candidate: str, _cycle_id: str
+    ) -> EvalGateOutcome:
+        raise RuntimeError("the sandbox is down")
+
+    service, _ = _eval_service(evals_on=True, gate=explode)
+    cycle = service.tick(tenant_id=TENANT, call_site_id="agent.form")
+
+    assert cycle.state is OptimizationCycleState.COMPLETED
+    assert cycle.recommendation is not None
+    assert cycle.eval_gate is not None
+    assert cycle.eval_gate.passed is None
+    assert "gate_error" in cycle.decision_reason
+    assert cycle.recommended_model is None
+
+
+def test_an_unconfigured_gate_is_not_consulted_at_all() -> None:
+    """Distinct from a gate that ran and said nothing: nothing was asked, so nothing
+    is withheld. A deployment without a sandbox executor still gets prod replay."""
+    service, _ = _eval_service(evals_on=True, gate=None)
     cycle = service.tick(tenant_id=TENANT, call_site_id="agent.form")
     assert cycle.state is OptimizationCycleState.COMPLETED
+    assert cycle.eval_gate is None
+    assert cycle.recommended_model is not None

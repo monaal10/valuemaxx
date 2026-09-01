@@ -63,6 +63,25 @@ class ServerSettings(BaseSettings):
             "endpoints unmounted rather than deriving tokens from a guessable value."
         ),
     )
+    gateway_control_key: str = Field(
+        default="",
+        description=(
+            "Shared secret for telling the gateway which arms to serve during an "
+            "autonomous eval run. Must match the gateway's own `control_key`. Empty "
+            "means the eval gate cannot publish arms and refuses to run rather than "
+            "measuring a candidate the gateway would serve the incumbent for."
+        ),
+    )
+    eval_gate_margin: str = Field(
+        default="0.05",
+        description=(
+            "How far below the incumbent's pass rate a candidate may sit on the "
+            "customer's own suite and still clear the gate. An eval suite is a sample, "
+            "so demanding an exact match would reject candidates on noise alone. A "
+            "string, parsed as Decimal: a float default would bake a binary "
+            "approximation into a threshold people reason about in percent."
+        ),
+    )
     sprites_base_url: str = Field(
         default="https://api.sprites.dev",
         description=(

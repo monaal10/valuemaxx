@@ -30,6 +30,7 @@ import json
 import logging
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -73,6 +74,7 @@ from valuemaxx.outcomes.webhook import bind_and_emit, verified_by
 from valuemaxx.server.auth_bridge import make_session_fetcher, neon_auth_engine, utc_now
 from valuemaxx.server.auth_sender import httpx_auth_sender
 from valuemaxx.server.credentials import CredentialRuntime, register_credential_capabilities
+from valuemaxx.server.eval_gate import HttpPolicyPublisher, SandboxEvalGate
 from valuemaxx.server.eval_runs import EvalRunStarter, TokenEvalResultReporter
 from valuemaxx.server.provider_keys import StoredKeyResolver
 from valuemaxx.server.settings import DEV_TENANT_ID, ServerSettings
@@ -281,6 +283,29 @@ def _wire_runtimes(
         price_revision=price_revision,
         clock=clock.now,
         cycle_id=lambda: str(uuid4()),
+        # The SECOND gate. None without a sandbox executor, which is a working state:
+        # the loop then runs prod replay alone rather than withholding every
+        # recommendation for a suite it has no way to run.
+        run_customer_eval=(
+            SandboxEvalGate(
+                artifacts=bridge.eval_artifacts,
+                sandbox=sprites,
+                policies=(
+                    HttpPolicyPublisher(
+                        gateway_url=settings.gateway_url,
+                        control_key=settings.gateway_control_key,
+                    )
+                    if settings.gateway_control_key
+                    else None
+                ),
+                gateway_url=settings.gateway_url,
+                result_url=settings.eval_result_url,
+                job_secret=settings.eval_job_token_secret,
+                margin=Decimal(settings.eval_gate_margin),
+            )
+            if sprites is not None and settings.eval_job_token_secret
+            else None
+        ),
     )
     bind_optimization_runtime(
         registry,

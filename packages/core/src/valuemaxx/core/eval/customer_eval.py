@@ -26,6 +26,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import datetime
+from decimal import Decimal
 from enum import StrEnum
 from typing import Final
 
@@ -269,6 +270,36 @@ class EvalArmResult(StrictModel):
         if len(set(ids)) != len(ids):
             raise ValueError("a case id appears twice in one arm; 'did it pass' is then ambiguous")
         return self
+
+
+class EvalGateOutcome(StrictModel):
+    """What a customer's own eval suite said about a candidate.
+
+    Lives in core because an optimization cycle records it, and the decision that
+    produces it lives in the eval package. ``passed is None`` is the load-bearing
+    state: the gate reached no verdict, which is neither a pass nor a failing
+    candidate, and must never be reported as either.
+    """
+
+    evaluated: bool
+    passed: bool | None = None
+    reason: str = Field(min_length=1)
+    paired_cases: int = Field(default=0, ge=0)
+    incumbent_pass_rate: Decimal | None = None
+    candidate_pass_rate: Decimal | None = None
+    #: Whether the gateway confirmed BOTH arms actually served traffic. False means the
+    #: false-parity guard did not run: a harness whose cache we did not know to switch
+    #: off returns two identical-looking arms while the candidate was never called.
+    arms_verified: bool = False
+
+    @property
+    def blocks_recommendation(self) -> bool:
+        """True unless the suite affirmatively cleared the candidate.
+
+        Both a failure and a non-result block. With evals enabled, "we could not check
+        your suite" is not grounds to switch a customer's model.
+        """
+        return self.passed is not True
 
 
 class CustomerEvalRunResult(TenantScopedModel):

@@ -24,6 +24,7 @@ of the capture branch to apply backpressure to the client.
 
 from __future__ import annotations
 
+import hmac
 import json
 import time
 import uuid
@@ -44,7 +45,7 @@ from valuemaxx.gateway.capture import (
     read_inline_cost,
     requested_stream_usage,
 )
-from valuemaxx.gateway.config import prepare_request_body
+from valuemaxx.gateway.config import parse_experiment_policy, prepare_request_body
 from valuemaxx.gateway.headers import (
     H_KEY,
     H_RUN_ID_ECHO,
@@ -129,6 +130,7 @@ def build_gateway(
     routes: tuple[ProviderRoute, ...] = ROUTES,
     experiment_policy: str | None = None,
     enforcement_enabled: bool = False,
+    control_key: str = "",
 ) -> Starlette:
     """Build the gateway app.
 
@@ -138,10 +140,61 @@ def build_gateway(
     ``experiment_policy`` and ``enforcement_enabled`` are the only way this gateway is
     ever allowed to change a request. Both absent means a pure proxy, which is what a
     deployment that has never configured an experiment gets.
+
+    ``control_key`` enables ``PUT /v1/experiment_policy``, which lets the control plane
+    replace the in-memory policy while the gateway runs. Without it that route is NOT
+    MOUNTED AT ALL, rather than mounted and refusing: an endpoint that can change what
+    a proxy forwards should not exist on a deployment that never intended to have one.
+
+    The policy is PUSHED here rather than pulled from the backend on demand. A pull
+    would put the backend on the customer's request path, which is the one thing this
+    app exists to avoid — a bad backend deploy must not be able to take the gateway
+    down. Pushed, the gateway keeps serving the last policy it was given even if the
+    control plane is unreachable.
     """
+    # Mutable so the control plane can replace it between experiments. A one-element
+    # list rather than `nonlocal`, because the proxy closure reads it on every request
+    # and must see the current value, not the one captured at build time.
+    current_policy: list[str | None] = [experiment_policy]
 
     async def healthz(_request: Request) -> JSONResponse:
         return JSONResponse({"ok": True})
+
+    async def set_experiment_policy(request: Request) -> JSONResponse:
+        """Replace (PUT) or clear (DELETE) the arms this gateway may serve.
+
+        The single most dangerous route in this app: it decides what the proxy is
+        allowed to rewrite. Three things guard it, and none is redundant.
+
+        1. **The route does not exist without a control key.** See ``build_gateway``.
+        2. **The key is compared in constant time.** A timing oracle on a secret that
+           controls request rewriting is worth closing even though it is a stretch.
+        3. **The body must parse as a policy before it is accepted.** A malformed
+           policy is refused with 400 rather than stored, because
+           ``parse_experiment_policy`` returns ``None`` for anything it dislikes — so
+           storing it unchecked would silently turn the gateway into a pure proxy and
+           every arm would quietly serve the incumbent. That is the false-parity
+           failure this product exists to prevent, arriving through the control plane.
+        """
+        presented = request.headers.get("x-valuemaxx-control-key", "")
+        if not hmac.compare_digest(presented, control_key):
+            return JSONResponse({"error": "forbidden"}, status_code=403)
+
+        if request.method == "DELETE":
+            current_policy[0] = experiment_policy
+            return JSONResponse({"ok": True, "policy": "reverted_to_configured"})
+
+        raw = (await request.body()).decode("utf-8", errors="replace")
+        if parse_experiment_policy(raw) is None:
+            return JSONResponse(
+                {
+                    "error": "policy did not parse; refusing to store one that would serve "
+                    "every arm the incumbent"
+                },
+                status_code=400,
+            )
+        current_policy[0] = raw
+        return JSONResponse({"ok": True, "policy": "accepted"})
 
     async def outcome(request: Request) -> Response:
         """The outcome floor.
@@ -216,7 +269,7 @@ def build_gateway(
             body=body,
             job_token=arm.job_token if arm is not None else None,
             variant=arm.variant if arm is not None else None,
-            policy_raw=experiment_policy,
+            policy_raw=current_policy[0],
             enforcement_enabled=enforcement_enabled,
             bypass=intent is None or intent.bypass_optimization,
         )
@@ -285,6 +338,11 @@ def build_gateway(
 
     http_routes = [
         Route("/healthz", healthz, methods=["GET"]),
+        *(
+            [Route("/v1/experiment_policy", set_experiment_policy, methods=["PUT", "DELETE"])]
+            if control_key
+            else []
+        ),
         Route("/v1/outcome", outcome, methods=["POST"]),
         Route("/{path:path}", proxy, methods=["GET", "POST", "PUT", "PATCH", "DELETE"]),
     ]

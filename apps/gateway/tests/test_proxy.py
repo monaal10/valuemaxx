@@ -34,6 +34,10 @@ class _Client(Protocol):
         self, url: str, *, content: bytes | None = ..., headers: dict[str, str] | None = ...
     ) -> httpx.Response: ...
     def get(self, url: str) -> httpx.Response: ...
+    def put(
+        self, url: str, *, content: bytes | str | None = ..., headers: dict[str, str] | None = ...
+    ) -> httpx.Response: ...
+    def delete(self, url: str, *, headers: dict[str, str] | None = ...) -> httpx.Response: ...
 
 
 class _Upstream:
@@ -672,5 +676,125 @@ def test_the_hosts_bypass_header_beats_an_arm() -> None:
         "/x/jt_a1b2/candidate/anthropic/v1/messages",
         content=_messages(),
         headers={**_KEYED, "x-vmx-bypass": "1"},
+    )
+    assert json.loads(upstream.seen_body)["model"] == "claude-opus-4-6"
+
+
+# ------------------------------------------------- publishing a policy at runtime
+
+
+def _control_client(upstream: _Upstream, *, key: str = "ck_secret") -> _Client:
+    app = build_gateway(
+        backend="https://api.test",
+        send_upstream=upstream,
+        send_report=_Reports(),
+        mint_id=lambda: "run_minted",
+        now_ms=lambda: 1_000,
+        experiment_policy=None,
+        enforcement_enabled=True,
+        control_key=key,
+    )
+    return cast("_Client", TestClient(app))
+
+
+def test_the_policy_route_does_not_exist_without_a_control_key() -> None:
+    """Not mounted, rather than mounted and refusing. An endpoint that can change what
+    a proxy forwards should not exist on a deployment that never intended one."""
+    response = _arm_client(_Upstream()).put("/v1/experiment_policy", content=_ARM_POLICY)
+    # The catch-all proxy route claims it instead, so it is anything but a 200/403.
+    assert response.status_code != 200
+
+
+def test_a_published_policy_starts_serving_its_arms() -> None:
+    """The whole point: a gateway that was a pure proxy can be told about an
+    experiment while it runs, without a redeploy."""
+    upstream = _Upstream()
+    client = _control_client(upstream)
+
+    accepted = client.put(
+        "/v1/experiment_policy",
+        content=_ARM_POLICY,
+        headers={"x-valuemaxx-control-key": "ck_secret"},
+    )
+    assert accepted.status_code == 200
+
+    client.post(
+        "/x/jt_a1b2/candidate/anthropic/v1/messages",
+        content=_messages(),
+        headers=_KEYED,
+    )
+    assert json.loads(upstream.seen_body)["model"] == "claude-haiku-4-5-20251001"
+
+
+def test_the_wrong_control_key_changes_nothing() -> None:
+    upstream = _Upstream()
+    client = _control_client(upstream)
+    refused = client.put(
+        "/v1/experiment_policy", content=_ARM_POLICY, headers={"x-valuemaxx-control-key": "wrong"}
+    )
+    assert refused.status_code == 403
+
+    client.post(
+        "/x/jt_a1b2/candidate/anthropic/v1/messages",
+        content=_messages(),
+        headers=_KEYED,
+    )
+    # Still the incumbent: nothing was published, so nothing is rewritten.
+    assert json.loads(upstream.seen_body)["model"] == "claude-opus-4-6"
+
+
+def test_a_missing_control_key_header_is_refused() -> None:
+    assert (
+        _control_client(_Upstream()).put("/v1/experiment_policy", content=_ARM_POLICY).status_code
+        == 403
+    )
+
+
+def test_a_malformed_policy_is_refused_rather_than_stored() -> None:
+    """Storing one unchecked would silently turn the gateway into a pure proxy, and
+    every arm would quietly serve the incumbent — a false parity arriving through the
+    control plane, which is exactly the failure this product exists to prevent."""
+    upstream = _Upstream()
+    client = _control_client(upstream)
+    client.put(
+        "/v1/experiment_policy",
+        content=_ARM_POLICY,
+        headers={"x-valuemaxx-control-key": "ck_secret"},
+    )
+    rejected = client.put(
+        "/v1/experiment_policy",
+        content='{"experimentId": "exp_1"}',
+        headers={"x-valuemaxx-control-key": "ck_secret"},
+    )
+    assert rejected.status_code == 400
+
+    # The good policy is still in force.
+    client.post(
+        "/x/jt_a1b2/candidate/anthropic/v1/messages",
+        content=_messages(),
+        headers=_KEYED,
+    )
+    assert json.loads(upstream.seen_body)["model"] == "claude-haiku-4-5-20251001"
+
+
+def test_deleting_the_policy_reverts_to_the_configured_one() -> None:
+    """A published policy is for one experiment. Clearing it must return the gateway to
+    what it was deployed with, not to nothing."""
+    upstream = _Upstream()
+    client = _control_client(upstream)
+    client.put(
+        "/v1/experiment_policy",
+        content=_ARM_POLICY,
+        headers={"x-valuemaxx-control-key": "ck_secret"},
+    )
+    cleared = client.delete(
+        "/v1/experiment_policy", headers={"x-valuemaxx-control-key": "ck_secret"}
+    )
+    assert cleared.status_code == 200
+
+    client.post(
+        "/x/jt_a1b2/candidate/anthropic/v1/messages",
+        content=_messages(),
+        headers=_KEYED,
     )
     assert json.loads(upstream.seen_body)["model"] == "claude-opus-4-6"
