@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Self
 from anyio.from_thread import BlockingPortal, start_blocking_portal
 from typing_extensions import override
 from valuemaxx.core.eval.repositories import (
+    EvalArtifactRepository,
     EvalDatasetRepository,
     EvalJobRepository,
     EvalRecommendationRepository,
@@ -52,6 +53,7 @@ from valuemaxx.store.repositories import (
     PgCostEventRepository,
     PgDeploymentRepository,
     PgEntityAliasRepository,
+    PgEvalArtifactRepository,
     PgEvalDatasetRepository,
     PgEvalJobRepository,
     PgEvalRecommendationRepository,
@@ -79,7 +81,7 @@ if TYPE_CHECKING:
     from valuemaxx.core.alias import EntityAlias
     from valuemaxx.core.connection import ConnectionRecord
     from valuemaxx.core.cost import CostEvent
-    from valuemaxx.core.eval import EvalJobRecord, EvalRepoBinding
+    from valuemaxx.core.eval import EvalArtifact, EvalJobRecord, EvalRepoBinding
     from valuemaxx.core.eval.models import EvalDataset, EvalRecommendation
     from valuemaxx.core.ids import OutcomeEventId, RunId, TenantId
     from valuemaxx.core.optimization import (
@@ -127,6 +129,7 @@ class StoreBridge:
         self._raw_records = PgRawRecordRepository(sessions)
         self._eval_datasets = PgEvalDatasetRepository(sessions)
         self._eval_bindings = PgEvalRepoBindingRepository(sessions)
+        self._eval_artifacts = PgEvalArtifactRepository(sessions)
         self._eval_jobs = PgEvalJobRepository(sessions)
         self._eval_recommendations = PgEvalRecommendationRepository(sessions)
         self._optimization_baselines = PgBaselineRepository(sessions)
@@ -245,6 +248,11 @@ class StoreBridge:
     def eval_bindings(self) -> SyncEvalRepoBindingRepository:
         """A synchronous repository of which repo a call site's evals run from."""
         return SyncEvalRepoBindingRepository(self._portal, self._eval_bindings)
+
+    @property
+    def eval_artifacts(self) -> SyncEvalArtifactRepository:
+        """A synchronous repository of uploaded, pinned eval suites."""
+        return SyncEvalArtifactRepository(self._portal, self._eval_artifacts)
 
     @property
     def eval_jobs(self) -> SyncEvalJobRepository:
@@ -491,6 +499,26 @@ class SyncEvalRepoBindingRepository(EvalRepoBindingRepository):
     @override
     def get_for_call_site(self, tenant_id: TenantId, call_site_id: str) -> EvalRepoBinding | None:
         return self._portal.call(self._repo.get_for_call_site, tenant_id, call_site_id)
+
+
+class SyncEvalArtifactRepository(EvalArtifactRepository):
+    """Sync facade over the async eval-artifact repo, via the portal."""
+
+    def __init__(self, portal: BlockingPortal, repo: PgEvalArtifactRepository) -> None:
+        self._portal = portal
+        self._repo = repo
+
+    @override
+    def upsert(self, tenant_id: TenantId, artifact: EvalArtifact) -> None:
+        self._portal.call(self._repo.upsert, tenant_id, artifact)
+
+    @override
+    def get_for_call_site(self, tenant_id: TenantId, call_site_id: str) -> EvalArtifact | None:
+        return self._portal.call(self._repo.get_for_call_site, tenant_id, call_site_id)
+
+    @override
+    def list_for_tenant(self, tenant_id: TenantId) -> Sequence[EvalArtifact]:
+        return self._portal.call(self._repo.list_for_tenant, tenant_id)
 
 
 class SyncEvalJobRepository(EvalJobRepository):

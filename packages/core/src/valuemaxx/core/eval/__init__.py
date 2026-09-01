@@ -45,6 +45,7 @@ from valuemaxx.core.eval.models import (
 )
 from valuemaxx.core.eval.paths import ensure_safe_relative_path, is_safe_relative_path
 from valuemaxx.core.eval.repositories import (
+    EvalArtifactRepository,
     EvalDatasetRepository,
     EvalJobRepository,
     EvalRecommendationRepository,
@@ -64,6 +65,7 @@ __all__ = [
     "CustomerEvalRunResult",
     "EvalArmResult",
     "EvalArtifact",
+    "EvalArtifactRepository",
     "EvalAssertionKind",
     "EvalAssertionResult",
     "EvalBaseUrlEnv",

@@ -66,7 +66,7 @@ if TYPE_CHECKING:
         LlmJudge,
         TenantId,
     )
-    from valuemaxx.core.eval import EvalBundleManifest
+    from valuemaxx.core.eval import EvalArtifactRepository, EvalBundleManifest
     from valuemaxx.core.eval.repositories import (
         EvalDatasetRepository,
         EvalRecommendationRepository,
@@ -157,6 +157,10 @@ class EvalService:
     # because loading and running are different permissions and different failures.
     sandbox_client: SandboxClient | None = None
     gateway_url: str = ""
+    # Where a loaded artifact is recorded. Optional so the pure service stays
+    # constructible; absent, an upload still loads and checks but nothing can find the
+    # suite afterwards, so the control loop would never see it.
+    artifact_repo: EvalArtifactRepository | None = None
 
     def upload_eval_bundle(
         self,
@@ -203,6 +207,13 @@ class EvalService:
             spec=manifest.spec,
             built_at=datetime.now(UTC),
         )
+        # Persisted BEFORE the check runs. The suite is loaded and the checkpoint is
+        # pinned by this point, and those are facts whether or not it runs cleanly —
+        # losing the record because a first run failed would strand a real sprite that
+        # nothing references and make every fix a full re-upload.
+        if self.artifact_repo is not None:
+            self.artifact_repo.upsert(manifest.tenant_id, artifact)
+
         if not check:
             return UploadedBundle(artifact=artifact, checked=False)
         outcome = self._check_run(artifact)

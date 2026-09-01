@@ -16,18 +16,26 @@ configuration, so only its SHA-256 lives here.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from sqlalchemy import select, update
+from valuemaxx.core.eval.artifact import EvalArtifact
 from valuemaxx.core.eval.customer_eval import EvalJobRecord, EvalJobStatus, EvalRepoBinding
-from valuemaxx.core.eval.repositories import EvalJobRepository, EvalRepoBindingRepository
+from valuemaxx.core.eval.repositories import (
+    EvalArtifactRepository,
+    EvalJobRepository,
+    EvalRepoBindingRepository,
+)
 from valuemaxx.store.mappers import as_utc
 from valuemaxx.store.repositories._base import BaseRepository, as_row, upsert_stmt
+from valuemaxx.store.tables import eval_artifact as artifact_table
 from valuemaxx.store.tables import eval_job as job_table
 from valuemaxx.store.tables import eval_repo_binding as binding_table
 from valuemaxx.store.tenant_guard import require_tenant
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from valuemaxx.core.ids import TenantId
 
 
@@ -80,6 +88,67 @@ class PgEvalRepoBindingRepository(BaseRepository):
         async with self._sessions() as session:
             row = (await session.execute(stmt)).mappings().one_or_none()
         return None if row is None else _load_binding(row)
+
+
+def _load_artifact(raw: object) -> EvalArtifact:
+    row = as_row(raw)  # type: ignore[arg-type]
+    hosts: object = row["allowed_hosts"]
+    return EvalArtifact.model_validate(
+        {
+            **row,
+            # Round-trips as a JSON list; the model wants a tuple. Defensive about the
+            # shape rather than trusting it, because a column that came back as
+            # something else should fail here and not deep inside a policy build.
+            "allowed_hosts": tuple(cast("list[str]", hosts)) if isinstance(hosts, list) else (),
+            "built_at": as_utc(row["built_at"]),
+        },
+        strict=False,
+    )
+
+
+class PgEvalArtifactRepository(BaseRepository):
+    """Async persistence for the loaded, pinned suite a call site's evals run from."""
+
+    async def upsert(self, tenant_id: TenantId, artifact: EvalArtifact) -> None:
+        """Insert or replace the artifact for one call site.
+
+        Replace, not append. A superseded checkpoint names a filesystem we will never
+        restore again, so keeping it would only make "which suite runs here" ambiguous.
+        """
+        values: dict[str, object] = {
+            "call_site_id": artifact.call_site_id,
+            "tenant_id": tenant_id,
+            "sprite": artifact.sprite,
+            "checkpoint": artifact.checkpoint,
+            "egress": artifact.egress.value,
+            "allowed_hosts": list(artifact.allowed_hosts),
+            "spec": artifact.spec.model_dump(mode="json"),
+            "built_at": artifact.built_at,
+        }
+        async with self._sessions.begin() as session:
+            await session.execute(
+                upsert_stmt(session, artifact_table, values, ["tenant_id", "call_site_id"])
+            )
+
+    async def get_for_call_site(
+        self, tenant_id: TenantId, call_site_id: str
+    ) -> EvalArtifact | None:
+        """Fetch the artifact for one call site, or None when no suite was uploaded."""
+        stmt = require_tenant(select(artifact_table), tenant_id, artifact_table).where(
+            artifact_table.c.call_site_id == call_site_id
+        )
+        async with self._sessions() as session:
+            row = (await session.execute(stmt)).mappings().one_or_none()
+        return None if row is None else _load_artifact(row)
+
+    async def list_for_tenant(self, tenant_id: TenantId) -> Sequence[EvalArtifact]:
+        """Every call site in this tenant with an uploaded suite."""
+        stmt = require_tenant(select(artifact_table), tenant_id, artifact_table).order_by(
+            artifact_table.c.call_site_id
+        )
+        async with self._sessions() as session:
+            rows = (await session.execute(stmt)).mappings().all()
+        return [_load_artifact(row) for row in rows]
 
 
 class PgEvalJobRepository(BaseRepository):
@@ -156,5 +225,6 @@ class PgEvalJobRepository(BaseRepository):
             await session.execute(stmt)
 
 
+EvalArtifactRepository.register(PgEvalArtifactRepository)
 EvalRepoBindingRepository.register(PgEvalRepoBindingRepository)
 EvalJobRepository.register(PgEvalJobRepository)

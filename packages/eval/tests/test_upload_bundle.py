@@ -264,3 +264,49 @@ def test_the_check_runs_under_the_artifacts_own_policy() -> None:
         {"domain": "gw.example.com", "action": "allow"},
         {"domain": "*", "action": "deny"},
     ]
+
+
+class _ArtifactRepo:
+    """Records what was stored, so the test can assert the loop could find it."""
+
+    def __init__(self) -> None:
+        self.stored: list[tuple[object, object]] = []
+
+    def upsert(self, tenant_id: object, artifact: object) -> None:
+        self.stored.append((tenant_id, artifact))
+
+    def get_for_call_site(self, tenant_id: object, call_site_id: str) -> object:
+        del tenant_id, call_site_id
+        return None
+
+    def list_for_tenant(self, tenant_id: object) -> list[object]:
+        del tenant_id
+        return []
+
+
+def test_a_loaded_artifact_is_recorded_so_the_loop_can_find_it() -> None:
+    """Loading a suite that nothing records leaves a real sprite nobody references and
+    an eval gate that never runs."""
+    repo = _ArtifactRepo()
+    _service(bundle_loader=_Loader(), artifact_repo=repo).upload_eval_bundle(
+        _manifest(), _CONTENTS, check=False
+    )
+    assert len(repo.stored) == 1
+    tenant, artifact = repo.stored[0]
+    assert tenant == _TENANT
+    assert getattr(artifact, "checkpoint", None) == "v4"
+
+
+def test_the_artifact_is_recorded_even_when_the_check_fails() -> None:
+    """The suite is loaded and the checkpoint pinned by then; those are facts whether
+    or not the first run was clean. Dropping the record would strand the sprite."""
+    repo = _ArtifactRepo()
+    service = _service(
+        bundle_loader=_Loader(),
+        artifact_repo=repo,
+        sandbox_client=_Sandbox(LaunchResult(exit_code=1, output=None, timed_out=False)),
+        gateway_url="https://gw.example.com",
+    )
+    outcome = service.upload_eval_bundle(_manifest(), _CONTENTS)
+    assert outcome.check_passed is False
+    assert len(repo.stored) == 1

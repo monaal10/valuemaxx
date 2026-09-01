@@ -238,6 +238,8 @@ def _wire_runtimes(
         bundle_loader=sprites,
         sandbox_client=sprites,
         gateway_url=settings.gateway_url,
+        # Without this an upload loads a suite that nothing can find afterwards.
+        artifact_repo=bridge.eval_artifacts,
     )
     bind_eval_runtime(
         registry,
