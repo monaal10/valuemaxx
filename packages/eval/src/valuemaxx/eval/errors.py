@@ -71,10 +71,9 @@ class UnsupportedEvalFormatError(EvalError):
     """
 
 
-class EvalSuiteNotInstalledError(EvalError):
-    """A suite was confirmed for a repository the GitHub App is not installed on.
+class EvalRunUnavailableError(EvalError):
+    """There is nothing to run: no confirmed suite, or no open job for the experiment.
 
-    Refused rather than stored. The binding would carry no numeric repository id and no
-    default branch, so no OIDC token could ever be checked against it and no workflow
-    could ever be dispatched to it — a row that looks configured and can never run.
+    One shape for both, deliberately. A caller must not be able to learn whether an
+    experiment exists by watching which refusal it gets back.
     """

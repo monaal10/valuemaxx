@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import ast
 import json
-from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -13,8 +12,6 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 from valuemaxx.capabilities import Mode, Registry, Surface
-from valuemaxx.core.eval import GithubInstalledRepo
-from valuemaxx.core.ids import TenantId
 from valuemaxx.eval.capabilities import (
     ConfirmEvalSuiteInput,
     DiscoverAgentsInput,
@@ -30,10 +27,10 @@ from valuemaxx.eval.capabilities import (
     record_eval_run_handler,
     register,
 )
-from valuemaxx.eval.errors import EvalSuiteNotInstalledError
 
 if TYPE_CHECKING:
     from valuemaxx.core.eval import EvalRepoBinding
+    from valuemaxx.core.ids import TenantId
     from valuemaxx.eval.service import EvalService
 
 
@@ -48,7 +45,6 @@ _EXPECTED = {
     "get_recommendation",
     "approve_gate",
     "confirm_eval_suite",
-    "link_github_installation",
 }
 
 
@@ -446,26 +442,6 @@ def test_a_rubric_graded_suite_reports_the_judge_rung() -> None:
 # ------------------------------------------------- confirm_eval_suite
 
 
-class _Installs:
-    """What the GitHub App installation reported for one repository."""
-
-    def __init__(self, *, installed: bool = True) -> None:
-        self.installed = installed
-
-    def get_by_name(self, tenant_id: TenantId, repository: str) -> GithubInstalledRepo | None:
-        del tenant_id
-        if not self.installed:
-            return None
-        return GithubInstalledRepo(
-            tenant_id=TenantId(uuid4()),
-            repository=repository,
-            repository_id="12345",
-            default_branch="trunk",
-            installation_id="77",
-            installed_at=datetime(2026, 9, 1, tzinfo=UTC),
-        )
-
-
 class _Bindings:
     def __init__(self) -> None:
         self.written: list[EvalRepoBinding] = []
@@ -479,21 +455,18 @@ class _Bindings:
         return next((b for b in self.written if b.call_site_id == call_site_id), None)
 
 
-def _service_with(bindings: _Bindings | None, *, installed: bool = True) -> EvalService:
-    """A service wired with just the two seams the confirm reads and writes."""
+def _service_with(bindings: _Bindings | None) -> EvalService:
+    """A service whose only wired seam is the binding store the confirm writes to."""
     from unittest.mock import Mock
 
-    return cast(
-        "EvalService",
-        Mock(repo_binding_repo=bindings, github_installs=_Installs(installed=installed)),
-    )
+    return cast("EvalService", Mock(repo_binding_repo=bindings))
 
 
 def _confirm_body(**over: object) -> dict[str, object]:
     body: dict[str, object] = {
         "tenant_id": str(uuid4()),
         "call_site_id": "cs_1",
-        "repository": "acme/app",
+        "source": "acme/app",
         "command": ["bun", "run", "eval"],
         "output_path": "out.json",
         "output_format": "promptfoo",
@@ -504,9 +477,9 @@ def _confirm_body(**over: object) -> dict[str, object]:
     return body
 
 
-def _confirm(bindings: _Bindings, *, installed: bool = True, **over: object) -> object:
+def _confirm(bindings: _Bindings, **over: object) -> object:
     registry = _registry()
-    service = _service_with(bindings, installed=installed)
+    service = _service_with(bindings)
     bind_runtime(registry, service)
     cap = next(c for c in registry.all() if c.name == "confirm_eval_suite")
     return cap.handler(ConfirmEvalSuiteInput.model_validate_json(json.dumps(_confirm_body(**over))))
@@ -517,17 +490,15 @@ def test_confirming_a_suite_writes_the_binding_a_dispatch_needs() -> None:
     bindings = _Bindings()
     _confirm(bindings)
     (written,) = bindings.written
-    # Both resolved from the installation, not taken from the caller.
-    assert written.repository_id == "12345"
-    assert written.default_branch == "trunk"
+    assert written.source == "acme/app"
     assert written.spec.command == ("bun", "run", "eval")
     assert written.spec.base_urls[0].env_var == "ANTHROPIC_BASE_URL"
 
 
-def test_a_repository_must_be_owner_slash_name() -> None:
-    """Dispatch and the OIDC check both parse it; a bare name matches neither."""
+def test_a_suite_needs_a_source_label() -> None:
+    """Shown back to the customer, so an empty one tells them nothing."""
     with pytest.raises(ValidationError):
-        _confirm(_Bindings(), repository="app")
+        _confirm(_Bindings(), source="")
 
 
 def test_confirming_without_a_store_refuses_rather_than_dropping_it() -> None:
@@ -537,47 +508,3 @@ def test_confirming_without_a_store_refuses_rather_than_dropping_it() -> None:
     cap = next(c for c in registry.all() if c.name == "confirm_eval_suite")
     with pytest.raises(EvalNotWiredError):
         cap.handler(ConfirmEvalSuiteInput.model_validate_json(json.dumps(_confirm_body())))
-
-
-def test_a_repository_the_app_is_not_installed_on_cannot_be_confirmed() -> None:
-    """That binding could never be dispatched to, so storing it would be a lie."""
-    with pytest.raises(EvalSuiteNotInstalledError):
-        _confirm(_Bindings(), installed=False)
-
-
-def test_linking_an_installation_records_every_repository_it_covers() -> None:
-    """The only place the tenant link is made; a webhook cannot make it."""
-    from valuemaxx.eval.capabilities import LinkGithubInstallationInput
-
-    class _Store:
-        def __init__(self) -> None:
-            self.written: list[GithubInstalledRepo] = []
-
-        def upsert(self, tenant_id: TenantId, repo: GithubInstalledRepo) -> None:
-            del tenant_id
-            self.written.append(repo)
-
-        def get_by_name(self, tenant_id: TenantId, repository: str) -> None:
-            del tenant_id, repository
-            return None
-
-    from unittest.mock import Mock
-
-    store = _Store()
-    registry = _registry()
-    bind_runtime(registry, cast("EvalService", Mock(github_installs=store)))
-    cap = next(c for c in registry.all() if c.name == "link_github_installation")
-    out = cap.handler(
-        LinkGithubInstallationInput(
-            tenant_id=str(uuid4()),
-            event=json.dumps(
-                {
-                    "action": "created",
-                    "installation": {"id": 77},
-                    "repositories": [{"id": 12345, "full_name": "acme/app"}],
-                }
-            ),
-        )
-    )
-    assert [r.repository_id for r in store.written] == ["12345"]
-    assert out.repositories == ("acme/app",)  # type: ignore[attr-defined]

@@ -36,9 +36,7 @@ def _binding(**over: object) -> EvalRepoBinding:
     kwargs: dict[str, object] = {
         "tenant_id": _TENANT,
         "call_site_id": "cs_1",
-        "repository": "acme/app",
-        "repository_id": "12345",
-        "default_branch": "main",
+        "source": "acme/app",
         "spec": _spec(),
         "confirmed_at": _NOW,
     }
@@ -65,14 +63,9 @@ def _job(**over: object) -> EvalJobRecord:
     return EvalJobRecord(**kwargs)  # type: ignore[arg-type]
 
 
-def test_a_binding_records_the_numeric_repo_id_not_just_its_name() -> None:
-    """A repository name can be renamed, freed and re-registered by someone else.
-
-    The OIDC check compares the numeric id, so it has to be what was stored.
-    """
-    binding = _binding()
-    assert binding.repository_id == "12345"
-    assert binding.repository == "acme/app"
+def test_a_binding_records_where_the_suite_came_from() -> None:
+    """Descriptive only: shown back to the customer, never used to authorize a run."""
+    assert _binding().source == "acme/app"
 
 
 def test_a_binding_carries_the_command_a_human_confirmed() -> None:

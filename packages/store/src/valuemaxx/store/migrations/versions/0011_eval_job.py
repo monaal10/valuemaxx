@@ -48,11 +48,9 @@ def upgrade() -> None:
             sa.Column("call_site_id", sa.String(), primary_key=True),
             # PART OF THE PRIMARY KEY, like every other tenant-scoped table (§3.2).
             sa.Column("tenant_id", sa.Uuid(), nullable=False, primary_key=True),
-            sa.Column("repository", sa.String(), nullable=False),
-            # The NUMERIC id is what the OIDC check compares. A repository name can be
-            # renamed, freed and re-registered by someone else; this cannot.
-            sa.Column("repository_id", sa.String(), nullable=False),
-            sa.Column("default_branch", sa.String(), nullable=False),
+            # Descriptive only - a repo name, an artifact digest, whatever the
+            # customer recognises. Never used to authorize a run.
+            sa.Column("source", sa.String(), nullable=False),
             sa.Column("spec", sa.JSON(), nullable=False),
             sa.Column("confirmed_at", sa.DateTime(timezone=True), nullable=False),
         )

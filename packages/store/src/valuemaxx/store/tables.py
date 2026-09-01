@@ -561,35 +561,13 @@ eval_repo_binding = Table(
     # in" has exactly one answer, and a second row would make dispatch ambiguous.
     Column("call_site_id", String(), primary_key=True),
     _tenant_id_column(),
-    Column("repository", String(), nullable=False),
-    # The NUMERIC id is what the OIDC check compares. A repository name can be renamed,
-    # freed and re-registered by someone else; this cannot.
-    Column("repository_id", String(), nullable=False),
-    Column("default_branch", String(), nullable=False),
+    # Descriptive only - a repo name, an artifact digest, whatever the customer
+    # recognises. Never used to authorize a run.
+    Column("source", String(), nullable=False),
     # The runner spec a human confirmed: argv, output file, format, base-url variables.
     Column("spec", jsonb(), nullable=False),
     Column("confirmed_at", DateTime(timezone=True), nullable=False),
     Index("ix_valuemaxx_eval_repo_binding_tenant", "tenant_id"),
-)
-
-
-github_installed_repo = Table(
-    "valuemaxx_github_installed_repo",
-    metadata,
-    # Keyed by NAME because that is what a human confirming a suite types; the numeric
-    # id is the payload, not the key.
-    Column("repository", String(), primary_key=True),
-    _tenant_id_column(),
-    Column("repository_id", String(), nullable=False),
-    # NULLABLE: GitHub's installation payload carries id and full_name and nothing
-    # else useful, so the default branch is genuinely unknown until someone says.
-    # Storing a plausible "main" here would be indistinguishable from a real answer.
-    Column("default_branch", String(), nullable=True),
-    Column("installation_id", String(), nullable=False),
-    Column("installed_at", DateTime(timezone=True), nullable=False),
-    Index("ix_valuemaxx_github_installed_repo_tenant", "tenant_id"),
-    # An inbound webhook has no tenant; this is the index it acquires one through.
-    Index("ix_valuemaxx_github_installed_repo_installation", "installation_id"),
 )
 
 
@@ -625,7 +603,6 @@ __all__ = [
     "eval_job",
     "eval_recommendation",
     "eval_repo_binding",
-    "github_installed_repo",
     "metadata",
     "optimization_baseline",
     "optimization_cycle",

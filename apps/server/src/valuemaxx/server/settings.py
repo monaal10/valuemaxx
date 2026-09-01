@@ -63,29 +63,6 @@ class ServerSettings(BaseSettings):
             "endpoints unmounted rather than deriving tokens from a guessable value."
         ),
     )
-    github_client_id: str = Field(
-        default="",
-        description=(
-            "The GitHub App's client id. With the client secret it exchanges the setup "
-            "redirect's code for a USER token, which is how we prove the person linking "
-            "an installation actually owns it. Empty leaves the setup route unmounted."
-        ),
-    )
-    github_client_secret: str = Field(
-        default="",
-        description=(
-            "The GitHub App's client secret. Pairs with the client id above. Not used "
-            "for sign-in - Neon Auth owns that - only to prove installation ownership."
-        ),
-    )
-    github_webhook_secret: str = Field(
-        default="",
-        description=(
-            "The GitHub App's webhook secret. Empty leaves the installation webhook "
-            "unmounted: verifying nothing would make it an unauthenticated write of "
-            "which repositories a workspace has."
-        ),
-    )
     eval_result_url: str = Field(
         default="",
         description=(
@@ -166,14 +143,6 @@ class ServerSettings(BaseSettings):
     def webhook_secret_bytes(self) -> bytes:
         """The webhook secret as bytes (the signature verifier takes bytes)."""
         return self.webhook_secret.encode("utf-8")
-
-    def github_webhook_secret_bytes(self) -> bytes | None:
-        """The GitHub App webhook secret as bytes, or None when unconfigured.
-
-        None leaves the installation webhook unmounted rather than mounted with an empty
-        secret, which would verify every forged signature equally well.
-        """
-        return self.github_webhook_secret.encode("utf-8") if self.github_webhook_secret else None
 
     def is_using_dev_fallback(self) -> bool:
         """True iff no ingest key is configured, so the dev key->tenant is synthesized."""

@@ -18,7 +18,6 @@ from valuemaxx.core.eval.customer_eval import (
     EvalRepoBinding,
     EvalRunnerSpec,
     EvalRunPayload,
-    GithubInstalledRepo,
 )
 from valuemaxx.core.eval.models import (
     CostEstimate,
@@ -36,7 +35,6 @@ from valuemaxx.core.eval.repositories import (
     EvalJobRepository,
     EvalRecommendationRepository,
     EvalRepoBindingRepository,
-    GithubInstallRepository,
 )
 from valuemaxx.core.eval.workflow import EVAL_WORKFLOW_FILENAME
 
@@ -68,8 +66,6 @@ __all__ = [
     "EvalRepoBindingRepository",
     "EvalRunPayload",
     "EvalRunnerSpec",
-    "GithubInstallRepository",
-    "GithubInstalledRepo",
     "ModelCandidate",
     "ProviderKeyRef",
 ]

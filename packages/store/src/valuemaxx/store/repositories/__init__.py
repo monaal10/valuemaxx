@@ -19,7 +19,6 @@ from valuemaxx.store.repositories.eval_job import (
     PgEvalRepoBindingRepository,
 )
 from valuemaxx.store.repositories.eval_recommendation import PgEvalRecommendationRepository
-from valuemaxx.store.repositories.github_install import PgGithubInstallRepository
 from valuemaxx.store.repositories.ingest_key import PgIngestKeyRepository
 from valuemaxx.store.repositories.optimization import (
     PgBaselineRepository,
@@ -52,7 +51,6 @@ __all__ = [
     "PgExperimentRepository",
     "PgFindingRepository",
     "PgFrontierRepository",
-    "PgGithubInstallRepository",
     "PgIngestKeyRepository",
     "PgOptimizationCycleRepository",
     "PgOptimizationPolicyRepository",
