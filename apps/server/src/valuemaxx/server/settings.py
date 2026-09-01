@@ -63,6 +63,14 @@ class ServerSettings(BaseSettings):
             "endpoints unmounted rather than deriving tokens from a guessable value."
         ),
     )
+    sprites_token: str = Field(
+        default="",
+        description=(
+            "Sprites API token, for running a customer's eval suite in a sandbox. Empty "
+            "means no sandbox executor is available and the eval gate falls back to a "
+            "runner in the customer's own CI."
+        ),
+    )
     eval_result_url: str = Field(
         default="",
         description=(

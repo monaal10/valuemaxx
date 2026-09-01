@@ -65,10 +65,15 @@ def network_policy_for(artifact: EvalArtifact, *, gateway_url: str) -> dict[str,
 
 @dataclass(frozen=True, slots=True)
 class SandboxLaunchRequest:
-    """One sandbox invocation: what to run, from which bytes, and what it may reach."""
+    """One sandbox invocation: where to run, from which state, and what it may reach.
 
-    digest: str
-    reference: str
+    The client must apply ``network_policy`` and restore ``checkpoint`` BEFORE running
+    the command. Restoring afterwards would run the suite against whatever the last run
+    left behind; applying the policy afterwards would run it unrestricted.
+    """
+
+    sprite: str
+    checkpoint: str
     command: tuple[str, ...]
     env: Mapping[str, str]
     network_policy: Mapping[str, object]
@@ -108,8 +113,8 @@ class SandboxLauncher:
         """
         return self.client.run(
             SandboxLaunchRequest(
-                digest=self.artifact.digest,
-                reference=self.artifact.reference,
+                sprite=self.artifact.sprite,
+                checkpoint=self.artifact.checkpoint,
                 command=command,
                 env=dict(env),
                 network_policy=network_policy_for(self.artifact, gateway_url=self.gateway_url),

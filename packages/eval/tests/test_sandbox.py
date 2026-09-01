@@ -30,8 +30,8 @@ def _artifact(**over: object) -> EvalArtifact:
     kwargs: dict[str, object] = {
         "tenant_id": _TENANT,
         "call_site_id": "cs_1",
-        "digest": "sha256:" + "a" * 64,
-        "reference": "ghcr.io/acme/evals",
+        "sprite": "acme-filter-content",
+        "checkpoint": "v7",
         "egress": EvalEgressTier.GATEWAY_ONLY,
         "allowed_hosts": (),
         "spec": EvalRunnerSpec(
@@ -131,7 +131,7 @@ def test_the_executor_satisfies_the_same_shape_as_the_ci_runner() -> None:
     assert result.exit_code == 0
     (request,) = client.requests
     assert request.command == ("bun", "run", "eval")
-    assert request.digest == "sha256:" + "a" * 64
+    assert (request.sprite, request.checkpoint) == ("acme-filter-content", "v7")
 
 
 def test_every_invocation_carries_its_egress_policy() -> None:

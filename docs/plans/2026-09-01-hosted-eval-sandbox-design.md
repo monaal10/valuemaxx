@@ -37,16 +37,31 @@ all.
 
 ## What an artifact is
 
-A container image or a code bundle the customer builds, containing their eval suite and
-everything it needs to run *except* the model. It is opaque to us. We store a digest,
-not source.
+**A sprite plus a pinned checkpoint**, one per call site.
 
-    valuemaxx eval build          # produces + pushes the artifact
-    valuemaxx eval build --check  # runs it locally first, same sandbox constraints
+This is not what the first draft said, and the correction came from reading the API
+rather than assuming it. Sprites take no image at creation, and a checkpoint is scoped
+to its sprite — `/v1/sprites/{name}/checkpoints/{id}` — with no documented way to create
+a new sprite from an existing one. So a checkpoint is rollback-within-a-sandbox, not a
+portable artifact, and the Braintrust-style "push a snapshot, we invoke it" shape does
+not map onto Sprites.
 
-Building it is their step, and deliberately so: an artifact that will not run locally
-under the sandbox's constraints must fail on their machine, where they can fix it, not
-on ours where the failure is a support ticket.
+What does map: the customer's suite is loaded into a sprite once and checkpointed. Each
+run restores that checkpoint, executes, and lets the sprite hibernate. Restoring first
+matters — a suite that scribbled on its own filesystem last time starts clean this time.
+
+    valuemaxx eval build          # loads the suite into its sprite and checkpoints it
+    valuemaxx eval build --check  # runs it there first, under the real egress policy
+
+Building is their step, and deliberately so: a suite that will not run under the
+sandbox's constraints must fail while they are watching, not later as a support ticket.
+
+**The alternative was a fresh sprite per experiment**, deleted after, which bills
+nothing when idle. It was rejected because loading the suite every run needs egress to
+wherever the suite lives, which is precisely what the egress tier forbids — you would
+load under a wide policy and narrow afterwards, and a two-state security posture goes
+wrong quietly. One hibernating sprite per call site costs cents a month in cold storage,
+and cents are not the constraint.
 
 ## Egress: the decision that decides everything else
 
