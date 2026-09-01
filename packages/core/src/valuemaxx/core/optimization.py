@@ -15,6 +15,7 @@ from typing import Final
 
 from pydantic import Field, computed_field, model_validator
 from valuemaxx.core.base import StrictModel, TenantScopedModel
+from valuemaxx.core.eval.customer_eval import EvalGateOutcome
 from valuemaxx.core.eval.models import EvalRecommendation, ProviderKeyRef
 
 _Hash = str
@@ -375,6 +376,11 @@ class OptimizationCycle(TenantScopedModel):
     experiment_cost_usd: Decimal | None = Field(default=None, ge=Decimal(0))
     observation: OptimizationObservation | None = None
     recommendation: EvalRecommendation | None = None
+    #: What the customer's own suite said about this cycle's candidate, when that
+    #: second gate is enabled. ``None`` means it was never consulted — a different
+    #: fact from "it was consulted and said nothing", which is an outcome with
+    #: ``evaluated=False``.
+    eval_gate: EvalGateOutcome | None = None
 
     @model_validator(mode="after")
     def _state_matches_completion(self) -> OptimizationCycle:

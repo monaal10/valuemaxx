@@ -58,6 +58,16 @@ class GatewaySettings(BaseSettings):
             "pure proxy, which is what a deployment with no experiment configured gets."
         ),
     )
+    control_key: str = Field(
+        default="",
+        description=(
+            "Shared secret that lets the control plane replace this gateway's "
+            "experiment policy at runtime. EMPTY MEANS THE ROUTE IS NOT MOUNTED: an "
+            "endpoint that can change what a proxy forwards should not exist on a "
+            "deployment that never intended to have one. Set it wherever a database "
+            "password goes, and only where autonomous eval runs are wanted."
+        ),
+    )
     enforcement_enabled: bool = Field(
         default=False,
         description=(

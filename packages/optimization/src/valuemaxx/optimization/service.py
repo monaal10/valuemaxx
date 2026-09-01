@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
+from valuemaxx.core.eval import EvalGateOutcome
 from valuemaxx.optimization.frontier import build_frontier
 from valuemaxx.optimization.linter import lint_traffic
 from valuemaxx.optimization.ramp import next_ramp_percentage, ramp_stage_is_complete
@@ -59,7 +60,12 @@ class OptimizationService:
         Callable[[TenantId, OptimizationControlPolicy, datetime], OptimizationObservation] | None
     ) = None
     run_automatic: Callable[[OptimizationControlPolicy], EvalRecommendation | None] | None = None
-    dispatch_eval: Callable[[OptimizationControlPolicy, str], None] | None = None
+    #: Runs the customer's own suite against one candidate and returns the verdict.
+    #: Injected, because it needs a sandbox executor the pure service must not import.
+    #: Takes the candidate model because the suite is asked about a specific config.
+    run_customer_eval: Callable[[OptimizationControlPolicy, str, str], EvalGateOutcome] | None = (
+        None
+    )
     """Start the customer's own eval suite in THEIR CI for this cycle.
 
     Injected, and allowed to be absent. The suite runs where their code and secrets
@@ -316,6 +322,42 @@ class OptimizationService:
             raise RuntimeError("optimization cycle repository is not configured")
         return tuple(self.cycles.list_for_call_site(tenant_id, call_site_id))
 
+    def _customer_eval_gate(
+        self,
+        policy: OptimizationControlPolicy,
+        recommendation: EvalRecommendation | None,
+        *,
+        cycle_id: str,
+    ) -> EvalGateOutcome | None:
+        """Ask the customer's own suite about this cycle's candidate.
+
+        Returns ``None`` when the gate was never consulted — evals off, or no candidate
+        to ask about — which is a different fact from a gate that ran and said nothing.
+
+        A raising runner becomes a non-result rather than an exception. The gate is an
+        ADDITION to prod replay, and letting its infrastructure failure crash the whole
+        cycle would mean turning evals on could only ever lose a team the savings the
+        first gate had already earned. It still BLOCKS the recommendation, because a
+        suite we could not run has not cleared anything.
+        """
+        if not policy.customer_evals_enabled or self.run_customer_eval is None:
+            return None
+        candidate = recommendation.recommended_model if recommendation is not None else None
+        if candidate is None:
+            return None
+        try:
+            return self.run_customer_eval(policy, candidate, cycle_id)
+        except Exception as exc:
+            _LOG.warning(
+                "customer eval gate failed for call site %s; reporting a non-result "
+                "rather than failing the candidate",
+                policy.call_site_id,
+                exc_info=True,
+            )
+            return EvalGateOutcome(
+                evaluated=False, passed=None, reason=f"gate_error: {type(exc).__name__}: {exc}"
+            )
+
     def tick(
         self, *, tenant_id: TenantId, call_site_id: str, force: bool = False
     ) -> OptimizationCycle:
@@ -444,22 +486,6 @@ class OptimizationService:
         )
         self.cycles.upsert(tenant_id, running)
 
-        # The customer's own eval suite runs in THEIR CI, so it cannot be awaited here;
-        # its verdict arrives later through `record_eval_run`. Dispatch is deliberately
-        # best-effort: the eval gate is an ADDITION, and a CI outage that failed the
-        # whole cycle would mean turning evals on could only ever lose a team the
-        # savings the prod-replay gate had already earned.
-        if policy.customer_evals_enabled and self.dispatch_eval is not None:
-            try:
-                self.dispatch_eval(policy, current_cycle_id)
-            except Exception:
-                _LOG.warning(
-                    "eval dispatch failed for call site %s; the gate will report "
-                    "not_evaluated rather than failing the candidate",
-                    call_site_id,
-                    exc_info=True,
-                )
-
         if self.run_automatic is None:
             failed = running.model_copy(
                 update={
@@ -484,6 +510,14 @@ class OptimizationService:
             self.cycles.upsert(tenant_id, failed)
             return failed
 
+        # The SECOND gate. It runs here, after prod replay has produced a candidate,
+        # because it needs to know WHICH config to test — the customer's suite is asked
+        # about a specific candidate, not about the call site in general.
+        #
+        # It runs on our own sandbox now rather than in the customer's CI, so unlike the
+        # dispatch this replaced, its verdict is available before the cycle closes.
+        gate = self._customer_eval_gate(policy, recommendation, cycle_id=current_cycle_id)
+
         completed = running.model_copy(
             update={
                 "state": OptimizationCycleState.COMPLETED,
@@ -491,14 +525,17 @@ class OptimizationService:
                 "candidate_model": (
                     recommendation.candidate_model if recommendation is not None else None
                 ),
+                # Withheld when the customer's suite did not affirmatively clear the
+                # candidate. A cheaper model that prod replay liked and their own tests
+                # did not is not a model to recommend, and neither is one whose suite we
+                # could not run at all.
                 "recommended_model": (
-                    recommendation.recommended_model if recommendation is not None else None
+                    None
+                    if gate is not None and gate.blocks_recommendation
+                    else (recommendation.recommended_model if recommendation is not None else None)
                 ),
-                "decision_reason": (
-                    recommendation.decision_reason
-                    if recommendation is not None
-                    else "no_eligible_candidate"
-                ),
+                "decision_reason": _decision_reason(recommendation, gate),
+                "eval_gate": gate,
                 "experiment_cost_usd": (
                     recommendation.experiment_cost_usd if recommendation is not None else None
                 ),
@@ -547,3 +584,19 @@ def _policy_revision(policy: OptimizationControlPolicy) -> str:
 
 
 __all__ = ["OptimizationService"]
+
+
+def _decision_reason(
+    recommendation: EvalRecommendation | None, gate: EvalGateOutcome | None
+) -> str:
+    """Why this cycle ended as it did, naming the gate that decided it.
+
+    The eval gate's word comes first when it blocked, because "your own suite did not
+    clear this" is the more useful thing to read than the prod-replay reason for a
+    candidate that is not being recommended anyway.
+    """
+    if gate is not None and gate.blocks_recommendation:
+        return f"customer_eval_gate: {gate.reason}"
+    if recommendation is None:
+        return "no_eligible_candidate"
+    return recommendation.decision_reason
