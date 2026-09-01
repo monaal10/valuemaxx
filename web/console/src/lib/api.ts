@@ -410,6 +410,7 @@ export function configureOptimization(input: {
   readonly maxLatencyFactor: string;
   readonly mode: string;
   readonly customerEvalsEnabled: boolean;
+  readonly criterion: string;
 }): Promise<unknown> {
   return capability("configure_continuous_optimization", {
     call_site_id: input.callSiteId,
@@ -423,6 +424,10 @@ export function configureOptimization(input: {
     // An ADDITION, never a replacement: replaying the customer's real traffic is not
     // a setting, so there is no way to spell "evals instead of production".
     customer_evals_enabled: input.customerEvalsEnabled,
+    // What the judge scores an open-ended output against. Empty means it falls back to
+    // "does the candidate agree with the incumbent", which is a question about two
+    // models rather than about the job.
+    criterion: input.criterion,
   });
 }
 

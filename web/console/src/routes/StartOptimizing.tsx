@@ -45,6 +45,7 @@ export function StartOptimizing(props: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [useEvals, setUseEvals] = useState(false);
+  const [criterion, setCriterion] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -83,6 +84,7 @@ export function StartOptimizing(props: {
           maxLatencyFactor: (1 + Number(latency) / 100).toFixed(4),
           mode: "approve",
           customerEvalsEnabled: useEvals,
+          criterion: criterion.trim(),
         });
         onConfigured();
       } catch {
@@ -91,7 +93,7 @@ export function StartOptimizing(props: {
         setBusy(false);
       }
     },
-    [busy, incumbent, chosen, latency, callSiteId, onConfigured, useEvals],
+    [busy, incumbent, chosen, latency, callSiteId, onConfigured, useEvals, criterion],
   );
 
   if (keys !== null && keys.length === 0) {
@@ -145,6 +147,22 @@ export function StartOptimizing(props: {
             ))}
           </div>
         </fieldset>
+
+        <label className="field">
+          <span className="lab">What must stay true</span>
+          <input
+            className="input"
+            type="text"
+            value={criterion}
+            onChange={(event) => setCriterion(event.target.value)}
+            placeholder="never invent a job title"
+          />
+          <span className="hint">
+            {criterion.trim() === ""
+              ? "Optional. Without it we check the candidate against today's model, not against what you need."
+              : "Judged against this, not against whether two models agree."}
+          </span>
+        </label>
 
         <label className="field">
           <span className="lab">No slower than (% at p95)</span>
