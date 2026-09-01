@@ -23,8 +23,8 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol, cast
 from uuid import UUID, uuid4
 
-from fastapi import Cookie, Depends, Header, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi import Cookie, Depends, Header, HTTPException, Request, Response
+from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel, ValidationError
 from valuemaxx.api.errors import AuthError, JobNotFoundError, WebhookSignatureError
 from valuemaxx.api.principal import (
@@ -42,6 +42,7 @@ from valuemaxx.capture.otlp.collector import otlp_json_to_attribute_maps
 from valuemaxx.core.alias import EntityAlias
 from valuemaxx.core.ids import TenantId
 from valuemaxx.eval.dispatch_auth import EvalDispatchDeniedError
+from valuemaxx.eval.github_setup import GithubInstallNotOwnedError
 from valuemaxx.metrics.capabilities import metric_tenant_scope
 
 if TYPE_CHECKING:
@@ -52,7 +53,7 @@ if TYPE_CHECKING:
     from valuemaxx.api.jobs import JobStore
     from valuemaxx.capabilities import AnyCapability, Registry
     from valuemaxx.eval.capabilities import EvalResultReporter, EvalRunStarter
-    from valuemaxx.server.eval_runs import GithubInstallLinker
+    from valuemaxx.server.eval_runs import GithubInstallLinker, GithubSetupLinker
 
     NowFn = Callable[[], datetime]
 
@@ -395,6 +396,55 @@ def mount_eval_result_route(app: FastAPI) -> None:
         return result.model_dump(mode="json")
 
     app.post("/record_eval_run", name="record_eval_run")(handler)
+
+
+def mount_github_setup_route(app: FastAPI, auth: PrincipalResolver, console_path: str) -> None:
+    """`GET /v1/github/setup` — where GitHub sends someone after they install the App.
+
+    The tenant comes from the CONSOLE SESSION, never from the query string: the person
+    linking is whoever is signed in, and they may only link to their own workspace.
+
+    The `installation_id` in that query string is not authenticated, so it is proved
+    rather than trusted. GitHub sends a `code` beside it; the linker exchanges that for
+    a user token and checks the installation against what that user can actually see.
+    Without it anyone could attach another company's repositories to their own
+    workspace and dispatch workflows into repositories they do not own.
+
+    Answers with a redirect rather than JSON, because a person's browser lands here.
+    """
+
+    async def handler(
+        request: Request,
+        installation_id: str = "",
+        code: str = "",
+        setup_action: str = "",
+        x_api_key: str | None = Header(default=None),
+        session_token: str | None = Depends(read_session_token),
+    ) -> Response:
+        del setup_action
+        tenant_id = await _resolve(auth, x_api_key, session_token)
+        linker: GithubSetupLinker | None = getattr(request.app.state, "github_setup_linker", None)
+        if linker is None:
+            raise HTTPException(status_code=404, detail="github installs are not configured")
+        if not installation_id or not code:
+            # Without the code there is no way to prove ownership, and linking on the
+            # id alone is the exact hole this route exists to close.
+            return RedirectResponse(f"{console_path}?github=missing_code", status_code=303)
+        try:
+            linker.link(
+                tenant_id=TenantId(UUID(tenant_id)),
+                installation_id=installation_id,
+                code=code,
+            )
+        except ValueError:
+            # A resolved tenant that is not a UUID is a misconfigured key map, not a
+            # caller error; it must not read as "that installation is not yours".
+            raise HTTPException(status_code=500, detail="tenant is not a valid id") from None
+        except GithubInstallNotOwnedError:
+            return RedirectResponse(f"{console_path}?github=not_yours", status_code=303)
+        return RedirectResponse(f"{console_path}?github=linked", status_code=303)
+
+    app.get("/v1/github/setup", name="github_setup")(handler)
 
 
 def mount_github_install_route(app: FastAPI, secret: bytes | None) -> None:

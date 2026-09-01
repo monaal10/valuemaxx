@@ -8,7 +8,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-from _api_helpers import post
+from _api_helpers import get, post
 from fastapi.testclient import TestClient
 from valuemaxx.api.app import build_app
 from valuemaxx.capabilities import Registry
@@ -23,6 +23,7 @@ from valuemaxx.core.eval import (
 from valuemaxx.core.ids import TenantId
 from valuemaxx.eval.capabilities import RecordEvalRunOutput
 from valuemaxx.eval.dispatch_auth import EvalDispatchDeniedError
+from valuemaxx.eval.github_setup import GithubInstallNotOwnedError
 
 _NOW = datetime(2026, 8, 31, 12, 0, tzinfo=UTC)
 
@@ -292,3 +293,81 @@ def test_without_a_secret_the_webhook_is_not_mounted_at_all() -> None:
         headers={"content-type": "application/json", "x-hub-signature-256": _signed(body)},
     )
     assert response.status_code == 404
+
+
+# ---- the setup redirect --------------------------------------------------------------
+
+
+class _SetupLinker:
+    def __init__(self, *, owned: bool = True) -> None:
+        self.owned = owned
+        self.calls: list[tuple[str, str]] = []
+
+    def link(self, *, tenant_id: object, installation_id: str, code: str) -> list[str]:
+        del tenant_id
+        self.calls.append((installation_id, code))
+        if not self.owned:
+            raise GithubInstallNotOwnedError("not one of this user's installations")
+        return ["acme/app"]
+
+
+def _setup_client(linker: _SetupLinker | None) -> TestClient:
+    app = build_app(
+        Registry(),
+        api_keys={"key-a": "11111111-1111-1111-1111-111111111111"},
+        webhook_secret=b"secret",
+        dashboard=False,
+        github_console_path="/settings",
+    )
+    app.state.github_setup_linker = linker
+    return TestClient(app)
+
+
+def test_a_signed_in_user_linking_their_own_installation_is_recorded() -> None:
+    linker = _SetupLinker()
+    response = get(
+        _setup_client(linker),
+        "/v1/github/setup?installation_id=77&code=abc",
+        headers={"x-api-key": "key-a"},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    assert response.headers["location"] == "/settings?github=linked"
+    assert linker.calls == [("77", "abc")]
+
+
+def test_linking_someone_elses_installation_is_refused() -> None:
+    """The reason this route needs user-to-server auth at all."""
+    linker = _SetupLinker(owned=False)
+    response = get(
+        _setup_client(linker),
+        "/v1/github/setup?installation_id=77&code=abc",
+        headers={"x-api-key": "key-a"},
+        follow_redirects=False,
+    )
+    assert response.headers["location"] == "/settings?github=not_yours"
+
+
+def test_without_a_code_nothing_is_linked() -> None:
+    """The id alone is unauthenticated; linking on it is the hole this route closes."""
+    linker = _SetupLinker()
+    response = get(
+        _setup_client(linker),
+        "/v1/github/setup?installation_id=77",
+        headers={"x-api-key": "key-a"},
+        follow_redirects=False,
+    )
+    assert response.headers["location"] == "/settings?github=missing_code"
+    assert linker.calls == []
+
+
+def test_an_anonymous_visitor_cannot_link_anything() -> None:
+    """The tenant comes from the session, so there is no workspace to link to."""
+    linker = _SetupLinker()
+    response = get(
+        _setup_client(linker),
+        "/v1/github/setup?installation_id=77&code=abc",
+        follow_redirects=False,
+    )
+    assert response.status_code == 401
+    assert linker.calls == []

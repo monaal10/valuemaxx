@@ -27,7 +27,8 @@ import time
 import urllib.request
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Final, cast
+from typing import TYPE_CHECKING, Final, Protocol, cast
+from urllib.parse import urlencode
 
 from valuemaxx.auth.github_oidc import verify_github_oidc
 from valuemaxx.core.eval import CustomerEvalRunResult
@@ -40,6 +41,11 @@ from valuemaxx.eval.dispatch_auth import GITHUB_OIDC_ISSUER, EvalDispatchDeniedE
 from valuemaxx.eval.github_install import (
     GithubInstallEventError,
     repos_from_installation_event,
+)
+from valuemaxx.eval.github_setup import (
+    GithubInstallNotOwnedError,
+    assert_installation_owned,
+    repos_from_user_installation,
 )
 from valuemaxx.eval.job_token import job_token_hash
 from valuemaxx.eval.start_run import build_eval_run_payload
@@ -236,3 +242,111 @@ def _installation_id(event: str) -> str:
     if identifier is None or isinstance(identifier, bool):
         raise GithubInstallEventError("event carries no installation id")
     return str(identifier)
+
+
+GITHUB_TOKEN_URL: Final[str] = "https://github.com/login/oauth/access_token"
+GITHUB_API: Final[str] = "https://api.github.com"
+
+
+class GithubHttp(Protocol):
+    """The two GitHub reads the setup link needs, injected rather than imported."""
+
+    def post_form(self, url: str, data: Mapping[str, str]) -> str: ...
+
+    def get(self, url: str, token: str) -> str: ...
+
+
+@dataclass
+class UrllibGithubHttp:
+    """The production implementation of :class:`GithubHttp`."""
+
+    timeout: float = 10.0
+
+    def post_form(self, url: str, data: Mapping[str, str]) -> str:
+        body = urlencode(dict(data)).encode()
+        request = urllib.request.Request(
+            url, data=body, headers={"accept": "application/json"}, method="POST"
+        )
+        with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            return response.read().decode("utf-8")
+
+    def get(self, url: str, token: str) -> str:
+        request = urllib.request.Request(
+            url,
+            headers={
+                "accept": "application/vnd.github+json",
+                "authorization": f"Bearer {token}",
+            },
+        )
+        with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            return response.read().decode("utf-8")
+
+
+@dataclass
+class GithubSetupLinker:
+    """Links an installation to a workspace, after proving the user owns it.
+
+    The Setup URL carries ``installation_id`` in a query string, which is not
+    authenticated. So the ``code`` beside it is exchanged for a USER token, and the
+    installation is checked against what that user can actually see. Without that step
+    anyone could attach another company's repositories to their own workspace and then
+    dispatch workflows into repositories they do not own.
+
+    The tenant comes from the console session, never from the request body: the person
+    linking is whoever is signed in, and they may only link to their own workspace.
+    """
+
+    client_id: str
+    client_secret: str
+    installs: SyncGithubInstallRepository
+    http: GithubHttp = field(default_factory=UrllibGithubHttp)
+    now: Callable[[], datetime] = _utc_now
+
+    def link(self, *, tenant_id: TenantId, installation_id: str, code: str) -> list[str]:
+        """Record the installation's repositories, or refuse.
+
+        Returns:
+            The repositories recorded, for the console to show back.
+
+        Raises:
+            GithubInstallNotOwnedError: the user cannot see this installation, or
+                GitHub's answer could not be read — an unreadable answer is a refusal,
+                never a silent yes.
+        """
+        token = self._user_token(code)
+        assert_installation_owned(
+            self.http.get(f"{GITHUB_API}/user/installations", token), installation_id
+        )
+        repositories = self.http.get(
+            f"{GITHUB_API}/user/installations/{installation_id}/repositories", token
+        )
+        repos = repos_from_user_installation(
+            repositories,
+            tenant_id=tenant_id,
+            installation_id=installation_id,
+            now=self.now(),
+        )
+        for repo in repos:
+            self.installs.upsert(tenant_id, repo)
+        return [repo.repository for repo in repos]
+
+    def _user_token(self, code: str) -> str:
+        """Exchange the setup redirect's code for a user-to-server token."""
+        raw = self.http.post_form(
+            GITHUB_TOKEN_URL,
+            {"client_id": self.client_id, "client_secret": self.client_secret, "code": code},
+        )
+        try:
+            payload: object = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise GithubInstallNotOwnedError("GitHub's token response was not JSON") from exc
+        token = (
+            cast("dict[str, object]", payload).get("access_token")
+            if isinstance(payload, dict)
+            else None
+        )
+        if not isinstance(token, str) or not token:
+            # GitHub answers a bad code with 200 and an `error` field, so an absent
+            # token is the failure signal rather than a status code.
+            raise GithubInstallNotOwnedError("GitHub did not return a user token for that code")
+        return token

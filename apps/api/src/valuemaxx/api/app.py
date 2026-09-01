@@ -23,6 +23,7 @@ from valuemaxx.api.projection import (
     mount_eval_result_route,
     mount_eval_run_route,
     mount_github_install_route,
+    mount_github_setup_route,
 )
 
 if TYPE_CHECKING:
@@ -62,6 +63,7 @@ def build_app(
     eval_run_starter: EvalRunStarter | None = None,
     eval_result_reporter: EvalResultReporter | None = None,
     github_webhook_secret: bytes | None = None,
+    github_console_path: str = "/",
 ) -> FastAPI:
     """Build the API app: project every ``Surface.API`` capability onto a route.
 
@@ -125,6 +127,7 @@ def build_app(
     mount_eval_run_route(app)
     mount_eval_result_route(app)
     mount_github_install_route(app, github_webhook_secret)
+    mount_github_setup_route(app, auth, github_console_path)
     mount_mcp_route(app, registry, auth)
     # The local dashboard at GET / — `valuemaxx view`'s destination. Mounted last so a
     # capability named `/` could never be shadowed by it, and skipped entirely when a

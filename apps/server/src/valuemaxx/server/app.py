@@ -75,6 +75,7 @@ from valuemaxx.server.auth_sender import httpx_auth_sender
 from valuemaxx.server.credentials import CredentialRuntime, register_credential_capabilities
 from valuemaxx.server.eval_runs import (
     GithubInstallLinker,
+    GithubSetupLinker,
     OidcEvalRunStarter,
     TokenEvalResultReporter,
 )
@@ -415,6 +416,18 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
             return cost_events.count_by_variant(tenant_id, experiment_id)
 
         app.state.github_install_linker = GithubInstallLinker(installs=bridge.github_installs)
+        # Unmounted without BOTH halves of the client credential: with only one there is
+        # no way to exchange the setup code, and linking on an unauthenticated
+        # installation id is the hole the route exists to close.
+        app.state.github_setup_linker = (
+            GithubSetupLinker(
+                client_id=resolved.github_client_id,
+                client_secret=resolved.github_client_secret,
+                installs=bridge.github_installs,
+            )
+            if resolved.github_client_id and resolved.github_client_secret
+            else None
+        )
         app.state.eval_result_reporter = (
             TokenEvalResultReporter(jobs=bridge.eval_jobs, served_counts=served_counts)
             if resolved.eval_job_token_secret
