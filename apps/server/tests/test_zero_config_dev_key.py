@@ -46,3 +46,38 @@ def test_is_using_dev_fallback_flag() -> None:
         ).is_using_dev_fallback()
         is False
     )
+
+
+# --- and it must never reach a real deployment ------------------------------------------
+
+
+def test_the_dev_key_is_not_synthesized_against_a_real_database() -> None:
+    """FOUND IN PRODUCTION: `x-api-key: dev` authenticated against the live app.
+
+    The fallback fires whenever no keys are CONFIGURED, and nobody had configured any —
+    so a deployment on Postgres, reachable from the internet, accepted a key printed in
+    this repository and served the dev tenant to anyone who sent it.
+
+    The database tells local dev from a deployment better than anything else available:
+    the sqlite default is the zero-config path this convenience exists for, and nobody
+    points a real deployment at it. A Postgres deployment with no keys now resolves NO
+    keys at all, which locks it down rather than opening a known one — and the console
+    session path still works, so an operator can sign in and issue real keys.
+    """
+    prod = ServerSettings(
+        ingest_keys={}, database_url="postgresql+asyncpg://user:pw@db.example.com/valuemaxx"
+    )
+    assert prod.resolved_ingest_keys() == {}
+    assert prod.is_using_dev_fallback() is False
+
+
+def test_the_dev_key_still_works_on_the_local_default() -> None:
+    """The convenience it exists for is untouched: `valuemaxx up` with no config."""
+    local = ServerSettings(ingest_keys={})
+    assert local.resolved_ingest_keys() == {DEV_INGEST_KEY: DEV_TENANT_ID}
+
+
+def test_an_explicit_local_sqlite_file_still_gets_the_dev_key() -> None:
+    """Pointing at a different sqlite file is still local dev, not a deployment."""
+    local = ServerSettings(ingest_keys={}, database_url="sqlite+aiosqlite:///./scratch.db")
+    assert local.resolved_ingest_keys() == {DEV_INGEST_KEY: DEV_TENANT_ID}

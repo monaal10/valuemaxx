@@ -180,20 +180,46 @@ class ServerSettings(BaseSettings):
         return self.webhook_secret.encode("utf-8")
 
     def is_using_dev_fallback(self) -> bool:
-        """True iff no ingest key is configured, so the dev key->tenant is synthesized."""
-        return not self.ingest_keys
+        """True iff the dev key->tenant is actually synthesized.
+
+        Follows :meth:`resolved_ingest_keys` exactly rather than re-deriving the rule:
+        the CLI prints the dev key when this is true, and printing one a deployment
+        will not accept is worse than printing nothing.
+        """
+        return not self.ingest_keys and self._is_local_database()
 
     def resolved_ingest_keys(self) -> dict[str, str]:
         """The effective ingest-key -> tenant map the app authenticates against.
 
-        Returns the configured ``ingest_keys`` as-is, or — when none are configured — a
-        single deterministic dev key (:data:`DEV_INGEST_KEY` -> :data:`DEV_TENANT_ID`) so
-        ``valuemaxx up`` is usable zero-config. There is still NO anonymous tenant: every
-        request resolves a tenant from a key; the dev fallback just supplies a known one.
+        Returns the configured ``ingest_keys`` as-is, or — when none are configured AND
+        this is the local sqlite default — a single deterministic dev key
+        (:data:`DEV_INGEST_KEY` -> :data:`DEV_TENANT_ID`) so ``valuemaxx up`` is usable
+        zero-config. There is still NO anonymous tenant: every request resolves a tenant
+        from a key; the dev fallback just supplies a known one.
+
+        A real deployment with no configured keys gets NONE. See the comment below.
         """
         if self.ingest_keys:
             return dict(self.ingest_keys)
+        if not self._is_local_database():
+            # FOUND IN PRODUCTION: `x-api-key: dev` authenticated against the live app,
+            # because the fallback fired whenever no keys were CONFIGURED and nobody had
+            # configured any. A deployment then accepted a key printed in this
+            # repository and served the dev tenant to anyone who sent it.
+            #
+            # No keys at all is the safe answer for a real deployment: it locks the key
+            # path down rather than opening a known one, and the console session path
+            # still works, so an operator can sign in and issue real ones.
+            return {}
         return {DEV_INGEST_KEY: DEV_TENANT_ID}
+
+    def _is_local_database(self) -> bool:
+        """Whether this looks like the zero-config local path the dev key exists for.
+
+        The database is the best signal available: sqlite is what `valuemaxx up` uses
+        with no configuration, and nobody points a real deployment at it.
+        """
+        return self.database_url.startswith("sqlite")
 
 
 __all__ = ["DEV_INGEST_KEY", "DEV_TENANT_ID", "ServerSettings"]
