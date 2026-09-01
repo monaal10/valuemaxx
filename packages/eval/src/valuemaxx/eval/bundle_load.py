@@ -13,12 +13,12 @@ definite. Without it, an artifact records a suite whose contents nobody ever che
 from __future__ import annotations
 
 import hashlib
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from valuemaxx.core import AtmError
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
 
     from valuemaxx.core.eval import EvalBundleManifest
     from valuemaxx.core.ids import TenantId
@@ -26,6 +26,23 @@ if TYPE_CHECKING:
 # Long enough that two call sites will not collide, short enough to stay inside the
 # 63-character label limit with the prefix.
 _DIGEST_CHARS = 32
+
+
+class BundleLoader(Protocol):
+    """Loads a verified bundle into a sandbox and freezes it.
+
+    Injected, like every other impure seam here: the implementation talks to Sprites and
+    lives in the server app, so the eval package never imports a surface. Returns the
+    ``(sprite, checkpoint)`` pair that identifies what was loaded.
+    """
+
+    def load_bundle(
+        self,
+        manifest: EvalBundleManifest,
+        contents: Mapping[str, bytes],
+        *,
+        install_command: Sequence[str] | None = None,
+    ) -> tuple[str, str]: ...
 
 
 class BundleVerificationError(AtmError):
@@ -85,4 +102,4 @@ def verify_bundle_contents(manifest: EvalBundleManifest, contents: Mapping[str, 
             )
 
 
-__all__ = ["BundleVerificationError", "sprite_name_for", "verify_bundle_contents"]
+__all__ = ["BundleLoader", "BundleVerificationError", "sprite_name_for", "verify_bundle_contents"]

@@ -44,6 +44,7 @@ from valuemaxx.core.eval import (
     EvalRunPayload,
 )
 from valuemaxx.core.ids import TenantId
+from valuemaxx.eval.errors import EvalError
 from valuemaxx.eval.grade import grade_for_label_source
 from valuemaxx.eval.optimization import evaluate_switch
 from valuemaxx.eval.promptfoo import (
@@ -444,6 +445,77 @@ _APPROVE_EXAMPLE = ApproveGateInput(
 )
 
 
+class UploadedBundleFile(BaseModel):
+    """One file of an uploaded suite: its path and its bytes, base64-encoded.
+
+    Content, never a path on the caller's disk — the backend must never read the
+    caller's filesystem, and a path would be both unreadable here and an invitation to
+    traverse. Base64 rather than a string because an eval suite legitimately contains
+    binary fixtures.
+    """
+
+    path: str
+    contents_base64: str
+    sha256: str
+
+
+class UploadEvalBundleInput(BaseModel):
+    """A packed eval suite, on its way to the sandbox that will run it."""
+
+    tenant_id: str
+    call_site_id: str
+    files: tuple[UploadedBundleFile, ...]
+    command: tuple[str, ...]
+    output_path: str
+    output_format: str
+    base_url_env_vars: tuple[str, ...]
+    base_url_providers: tuple[str, ...]
+    timeout_seconds: int = 900
+    egress: str = "gateway_only"
+    allowed_hosts: tuple[str, ...] = ()
+    """Run once after loading, under the real policy, and report what happened.
+
+    Default TRUE, deliberately. A suite that cannot run under the sandbox's constraints
+    is the common case on the first attempt — on a laptop everything is reachable — and
+    the alternative to finding out here is finding out during an unattended experiment,
+    in a sandbox that no longer exists, reported as a non-result the customer cannot
+    debug.
+    """
+    check: bool = True
+    """Installed once while registries are reachable, then frozen by the checkpoint."""
+    install_command: tuple[str, ...] = ()
+
+
+class UploadEvalBundleOutput(BaseModel):
+    """What the suite became, and whether it actually ran."""
+
+    sprite: str
+    checkpoint: str
+    file_count: int
+    total_bytes: int
+    checked: bool
+    """None when ``check`` was false. False means the suite loaded but did not run."""
+    check_passed: bool | None = None
+    check_detail: str = ""
+
+
+_UPLOAD_BUNDLE_EXAMPLE = UploadEvalBundleInput(
+    tenant_id="00000000-0000-0000-0000-000000000000",
+    call_site_id="cs_checkout",
+    files=(
+        UploadedBundleFile(
+            path="promptfooconfig.yaml", contents_base64="cHJvdmlkZXJzOiBbXQo=", sha256="0" * 64
+        ),
+    ),
+    command=("bun", "run", "eval"),
+    output_path="out.json",
+    output_format="promptfoo",
+    base_url_env_vars=("ANTHROPIC_BASE_URL",),
+    base_url_providers=("anthropic",),
+    install_command=("bun", "install"),
+)
+
+
 class StartEvalRunInput(BaseModel):
     """A workflow claiming the job it was dispatched to run.
 
@@ -651,6 +723,76 @@ def register(registry: Registry) -> None:
             judge_count=sum(1 for c in suite.criteria if c.judge_required),
             deterministic_count=sum(1 for c in suite.criteria if not c.judge_required),
             unsupported=suite.unsupported,
+        )
+
+    def upload_eval_bundle_handler(request: UploadEvalBundleInput) -> UploadEvalBundleOutput:
+        import base64
+        import binascii
+        from datetime import UTC, datetime
+        from uuid import UUID
+
+        from valuemaxx.core import TenantId
+        from valuemaxx.core.eval import (
+            EvalBaseUrlEnv,
+            EvalBundleFile,
+            EvalBundleManifest,
+            EvalEgressTier,
+            EvalOutputFormat,
+            EvalRunnerSpec,
+        )
+
+        if len(request.base_url_env_vars) != len(request.base_url_providers):
+            raise EvalError(
+                "base_url_env_vars and base_url_providers must line up; a mismatched "
+                "pair would point an arm at the wrong provider route"
+            )
+
+        contents: dict[str, bytes] = {}
+        for file in request.files:
+            try:
+                contents[file.path] = base64.b64decode(file.contents_base64, validate=True)
+            except (binascii.Error, ValueError) as exc:
+                raise EvalError(f"{file.path} is not valid base64: {exc}") from exc
+
+        # Built here, so every path rule and cap in the contract is applied to what
+        # actually arrived rather than to what the caller claims about it.
+        manifest = EvalBundleManifest(
+            tenant_id=TenantId(UUID(request.tenant_id)),
+            call_site_id=request.call_site_id,
+            files=tuple(
+                EvalBundleFile(path=f.path, size_bytes=len(contents[f.path]), sha256=f.sha256)
+                for f in request.files
+            ),
+            spec=EvalRunnerSpec(
+                command=request.command,
+                output_path=request.output_path,
+                output_format=EvalOutputFormat(request.output_format),
+                base_urls=tuple(
+                    EvalBaseUrlEnv(env_var=env, provider=provider)
+                    for env, provider in zip(
+                        request.base_url_env_vars, request.base_url_providers, strict=True
+                    )
+                ),
+                timeout_seconds=request.timeout_seconds,
+            ),
+            egress=EvalEgressTier(request.egress),
+            allowed_hosts=request.allowed_hosts,
+            packed_at=datetime.now(UTC),
+        )
+        loaded = holder.require().upload_eval_bundle(
+            manifest,
+            contents,
+            install_command=request.install_command,
+            check=request.check,
+        )
+        return UploadEvalBundleOutput(
+            sprite=loaded.artifact.sprite,
+            checkpoint=loaded.artifact.checkpoint,
+            file_count=len(manifest.files),
+            total_bytes=manifest.total_bytes,
+            checked=loaded.checked,
+            check_passed=loaded.check_passed,
+            check_detail=loaded.check_detail,
         )
 
     def evaluate_switch_handler(request: EvaluateSwitchInput) -> EvaluateSwitchOutput:
@@ -1049,6 +1191,24 @@ def register(registry: Registry) -> None:
             examples=(_AUTO_RUN_EXAMPLE,),
         )
     )
+    registry.register(
+        capability(
+            name="upload_eval_bundle",
+            input_model=UploadEvalBundleInput,
+            output_model=UploadEvalBundleOutput,
+            handler=upload_eval_bundle_handler,
+            description=(
+                "Upload a packed eval suite, load it into this call site's sandbox and "
+                "pin a checkpoint. With check=true (the default) the suite is also run "
+                "once under the real egress policy, so a suite that cannot run sealed "
+                "fails here rather than during an unattended experiment."
+            ),
+            surfaces=_RR_SURFACES,
+            mode=Mode.REQUEST_RESPONSE,
+            examples=(_UPLOAD_BUNDLE_EXAMPLE,),
+        )
+    )
+
     registry.register(
         capability(
             name="get_recommendation",

@@ -384,6 +384,142 @@ def find_evals(
     typer.echo("\nfind-evals: UNCONFIRMED until you confirm the suite and its command.")
 
 
+_BUILD_SUITE_ARGUMENT = typer.Argument(
+    ..., help="Path to the eval suite directory to pack and upload."
+)
+_BUILD_API_OPTION = typer.Option(
+    "http://localhost:8080", "--api", help="The valuemaxx API to upload to."
+)
+_BUILD_TENANT_OPTION = typer.Option(..., "--tenant", help="Your tenant id.")
+_BUILD_CALL_SITE_OPTION = typer.Option(
+    ..., "--call-site", help="The call site this suite measures."
+)
+_BUILD_COMMAND_OPTION = typer.Option(
+    ..., "--command", help="The command that runs the suite, e.g. 'bun run eval'."
+)
+_BUILD_OUTPUT_OPTION = typer.Option(
+    "out.json", "--output-path", help="Where the suite writes its results, inside the suite dir."
+)
+_BUILD_INSTALL_OPTION = typer.Option(
+    "", "--install", help="Command that installs dependencies, e.g. 'bun install'."
+)
+_BUILD_HOST_OPTION = typer.Option(
+    None, "--allow-host", help="A hostname the suite must reach. Repeatable."
+)
+_BUILD_DRY_RUN_OPTION = typer.Option(
+    False, "--dry-run", help="Show what would be uploaded and stop."
+)
+_BUILD_NO_CHECK_OPTION = typer.Option(
+    False, "--no-check", help="Load the suite without running it once. Not recommended."
+)
+
+
+def eval_build(
+    suite: Path = _BUILD_SUITE_ARGUMENT,
+    tenant: str = _BUILD_TENANT_OPTION,
+    call_site: str = _BUILD_CALL_SITE_OPTION,
+    command: str = _BUILD_COMMAND_OPTION,
+    api: str = _BUILD_API_OPTION,
+    output_path: str = _BUILD_OUTPUT_OPTION,
+    install: str = _BUILD_INSTALL_OPTION,
+    allow_host: list[str] | None = _BUILD_HOST_OPTION,
+    dry_run: bool = _BUILD_DRY_RUN_OPTION,
+    no_check: bool = _BUILD_NO_CHECK_OPTION,
+) -> None:
+    """Pack an eval suite, upload it, and run it once in its sandbox.
+
+    Packing happens HERE and uploading is explicit, because this is the step where a
+    copy of your suite reaches us. Only the directory you name is sent - not your
+    repository - and the packer refuses rather than redacts: if it finds something
+    secret-shaped it names the file and stops, because a suite we quietly edited is not
+    the suite you wrote. Credential-shaped filenames (.env, *.pem, id_rsa) are skipped
+    before they are read at all.
+
+    `--dry-run` prints exactly what would be sent without sending it.
+
+    After loading, the suite RUNS ONCE under the same egress policy it will run under
+    later. That check is the point of the command. Your suite reaches the valuemaxx
+    gateway and nothing else by default, so anything it fetches at run time - packages,
+    fixtures, an internal API - works on your machine and fails here. Better to see
+    that now than during an unattended experiment, in a sandbox that no longer exists.
+    """
+    import json as _json
+    import urllib.error
+    import urllib.request
+    from base64 import b64encode
+
+    from valuemaxx.onboarding.eval_pack import BundlePackError, pack_suite
+
+    try:
+        bundle = pack_suite(suite)
+    except BundlePackError as exc:
+        typer.echo(f"eval build: {exc}")
+        raise typer.Exit(code=1) from exc
+
+    total = sum(f.size_bytes for f in bundle.manifest_files)
+    typer.echo(
+        f"eval build: packed {len(bundle.manifest_files)} files ({total} bytes) from {suite}"
+    )
+    if dry_run:
+        for file in bundle.manifest_files:
+            typer.echo(f"  {file.path} ({file.size_bytes} bytes)")
+        typer.echo("eval build: --dry-run, nothing was uploaded.")
+        return
+
+    hosts = tuple(allow_host or ())
+    payload = {
+        "tenant_id": tenant,
+        "call_site_id": call_site,
+        "files": [
+            {
+                "path": f.path,
+                "contents_base64": b64encode(bundle.contents[f.path]).decode("ascii"),
+                "sha256": f.sha256,
+            }
+            for f in bundle.manifest_files
+        ],
+        "command": command.split(),
+        "output_path": output_path,
+        "output_format": "promptfoo",
+        "base_url_env_vars": [env for env, _ in base_url_envs_for(("anthropic",))],
+        "base_url_providers": ["anthropic"],
+        "egress": "declared_hosts" if hosts else "gateway_only",
+        "allowed_hosts": list(hosts),
+        "install_command": install.split(),
+        "check": not no_check,
+    }
+    request = urllib.request.Request(
+        f"{api.rstrip('/')}/v1/upload_eval_bundle",
+        data=_json.dumps(payload).encode(),
+        method="POST",
+        headers={"content-type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=1200) as response:
+            body = _json.loads(response.read().decode())
+    except urllib.error.HTTPError as exc:
+        typer.echo(f"eval build: upload failed ({exc.code}): {exc.read().decode()[:400]}")
+        raise typer.Exit(code=1) from exc
+    except OSError as exc:
+        typer.echo(f"eval build: could not reach {api}: {exc}")
+        raise typer.Exit(code=1) from exc
+
+    typer.echo(f"eval build: loaded as {body['sprite']} @ {body['checkpoint']}")
+    if not body.get("checked"):
+        typer.echo("eval build: NOT CHECKED - the suite was loaded but never run.")
+        return
+    passed = body.get("check_passed")
+    detail = body.get("check_detail", "")
+    if passed is True:
+        typer.echo(f"eval build: check passed - {detail}")
+        return
+    # An unknown check is reported as unknown, never as a pass: "we could not tell" and
+    # "it works" are different facts and only one means it is ready to run unattended.
+    label = "check FAILED" if passed is False else "check INCONCLUSIVE"
+    typer.echo(f"eval build: {label} - {detail}")
+    raise typer.Exit(code=1)
+
+
 _SUITE_ARGUMENT = typer.Argument(
     ..., help="Path to a promptfoo test file (JSONL), or a directory to search."
 )
@@ -483,6 +619,7 @@ def build_app() -> typer.Typer:
     app.command(name="onboard")(onboard)
     app.command(name="import-evals")(import_evals)
     app.command(name="find-evals")(find_evals)
+    app.command(name="eval-build")(eval_build)
     try:
         from valuemaxx.agent_integrability.discovery import build_default_registry
         from valuemaxx.cli.projection import mount_capabilities

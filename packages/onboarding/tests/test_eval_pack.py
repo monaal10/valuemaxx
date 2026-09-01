@@ -141,3 +141,69 @@ def test_a_binary_fixture_is_packed_without_being_scanned(tmp_path: Path) -> Non
         "fixtures/audio.bin",
         "promptfooconfig.yaml",
     ]
+
+
+def test_build_output_is_not_packed(tmp_path: Path) -> None:
+    """Build output is never an input to a suite, and packing it is how a seven-file
+    suite turns into a repository."""
+    root = _suite(
+        tmp_path,
+        {
+            "promptfooconfig.yaml": "x: 1\n",
+            "artifacts/test/build.log": "built dist/assets/x.woff2\n",
+            "out/bundle.js": "console.log(1)\n",
+            "app.tsbuildinfo": "{}",
+        },
+    )
+    assert [f.path for f in pack_suite(root).manifest_files] == ["promptfooconfig.yaml"]
+
+
+def test_a_build_log_full_of_hashed_filenames_does_not_block_the_upload(tmp_path: Path) -> None:
+    """A real regression. Content-hashed asset names are long, mixed-case and
+    high-entropy, so they look exactly like credentials to the scanner — and a real
+    repository was refused because of one. Build logs are pure output, so the fix is
+    not to pack them rather than to weaken the scanner."""
+    root = _suite(
+        tmp_path,
+        {
+            "promptfooconfig.yaml": "x: 1\n",
+            "artifacts/test/build.log": (
+                "public-web build: dist/assets/"
+                "space-grotesk-B1Vu9kQ2xLmNpQ4rT7wYzA3sD.woff2 4.20 kB\n"
+            ),
+        },
+    )
+    assert [f.path for f in pack_suite(root).manifest_files] == ["promptfooconfig.yaml"]
+
+
+def test_a_lockfile_is_packed_but_not_scanned(tmp_path: Path) -> None:
+    """A real regression, and a deliberate trade. A lockfile belongs in the suite —
+    it is what makes the install reproducible — but it is wall-to-wall integrity
+    digests, which no entropy heuristic can tell from credentials. Dropping it would
+    change what runs; scanning it refused a real repository."""
+    root = _suite(
+        tmp_path,
+        {
+            "promptfooconfig.yaml": "x: 1\n",
+            "bun.lock": '"sha512-B1Vu9kQ2xLmNpQ4rT7wYzA3sDfGhJkLmNpQrStUvWxYz01234567=="\n',
+        },
+    )
+    assert sorted(f.path for f in pack_suite(root).manifest_files) == [
+        "bun.lock",
+        "promptfooconfig.yaml",
+    ]
+
+
+def test_a_secret_outside_a_lockfile_is_still_caught(tmp_path: Path) -> None:
+    """The lockfile exemption is narrow: it is keyed on the filename, so it cannot be
+    used to smuggle a key through any other file."""
+    root = _suite(
+        tmp_path,
+        {
+            "promptfooconfig.yaml": "x: 1\n",
+            "bun.lock": '"sha512-B1Vu9kQ2xLmNpQ4rT7wYzA3sDfGhJkLmNpQrStUvWxYz01234567=="\n',
+            "setup.ts": 'const k = "sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"\n',
+        },
+    )
+    with pytest.raises(BundlePackError, match=r"setup\.ts"):
+        pack_suite(root)
