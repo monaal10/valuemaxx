@@ -74,6 +74,39 @@ mounted into one sandbox invocation rather than stored on the artifact.
 running on our account is a blast radius we cannot bound, and the tier above covers the
 real cases.
 
+### How the tiers are actually enforced
+
+Verified against Fly, because the answer decided whether this design was buildable.
+
+**Fly Machines cannot enforce it.** Network policies there are layer 4 — ports and
+protocols, no destination. "Allow TCP 443" permits every host on 443, which is the
+internet. Default-deny exists but has nothing to deny *against*.
+
+**Sprites can.** A Sprite network policy is a DNS-based domain allowlist, applied
+through the Sprites API and **not modifiable from inside the Sprite** — customer code
+cannot widen its own allowlist, which is the property that matters for untrusted
+execution. Two more that close the obvious holes: a raw IP connection is blocked unless
+that IP was resolved from an allowed domain, so hardcoding an address does not bypass
+DNS; and private networks are blocked regardless of policy, so a sandbox cannot reach
+our own internal services even if we misconfigure it. A blocked request gets DNS
+`REFUSED` and fails fast rather than hanging into the invocation cap.
+
+**The sharp edge: there is no default-deny.** Unrestricted egress is the Sprites
+default, and an empty rules array means *no enforcement at all*. So `gateway_only` is
+not the absence of rules — it is an explicitly emitted terminal `{"domain": "*",
+"action": "deny"}`. Forgetting that rule produces a silently unrestricted sandbox, which
+is precisely what the tier exists to prevent. The policy is therefore **constructed from
+the artifact, never configured**, and a test asserts the deny-all is always present.
+
+**We emit no wildcards, though Sprites accepts them.** A customer declaring
+`*.acme.com` grants far more than they picture. Our contract takes hostnames only; that
+composes onto the more permissive upstream and can be widened later if a real case needs
+it.
+
+Sprites' *connectors* are a different feature — credential brokering through their own
+gateway — and deliberately not used here. They do not restrict broader egress, and our
+credential story is unchanged.
+
 ## Side effects, which are the real risk
 
 Running a customer's agent for real can send email, charge a card, write to production.
