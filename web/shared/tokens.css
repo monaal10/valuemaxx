@@ -16,6 +16,13 @@
  */
 
 :root {
+  /* Declare the scheme, or the browser picks one. Chrome on Android applies its
+   * own Auto Dark Theme to pages that do not opt out — it darkens the ground and
+   * inverts text algorithmically, so the same page is a different colour on a
+   * phone than on a laptop. Saying "light" is also what keeps form controls and
+   * scrollbars from rendering in the OS's dark styling on a device set to dark. */
+  color-scheme: light;
+
   /* ---- surfaces --------------------------------------------------------
    * Ground is the page. Panels sit ON the ground and are lighter, which is
    * what makes them read as raised without a border doing the work. */

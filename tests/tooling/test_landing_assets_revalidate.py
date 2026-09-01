@@ -48,6 +48,28 @@ def test_only_the_served_files_are_copied_into_the_image() -> None:
         assert f"web/landing/{private}" not in dockerfile, f"{private} would be served"
 
 
+def test_both_surfaces_declare_a_colour_scheme() -> None:
+    """Undeclared, a browser picks one — and Chrome on Android picks dark.
+
+    Auto Dark Theme rewrites the background of a page that has not opted out, so
+    the same page is a different colour on a phone than on a laptop. The token
+    file is shared, so one declaration covers both surfaces.
+    """
+    tokens = (Path(__file__).resolve().parents[2] / "web" / "shared" / "tokens.css").read_text(
+        encoding="utf-8"
+    )
+    assert "color-scheme: light;" in tokens
+
+
+def test_both_surfaces_tint_the_phone_toolbar() -> None:
+    """Without theme-color the strip above the page is a default grey."""
+    root = Path(__file__).resolve().parents[2] / "web"
+    for page in (root / "landing" / "index.html", root / "console" / "index.html"):
+        html = page.read_text(encoding="utf-8")
+        assert 'name="theme-color"' in html, f"{page.name} does not tint the toolbar"
+        assert "#d7d7d0" in html, f"{page.name}'s toolbar colour is not the page's ground"
+
+
 def test_every_module_the_page_loads_is_shipped() -> None:
     """A module imported but not copied is a blank page, and only in production."""
     dockerfile = DOCKERFILE.read_text(encoding="utf-8")
