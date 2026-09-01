@@ -34,7 +34,13 @@ class _HttpClient(Protocol):
         headers: dict[str, str] | None = ...,
     ) -> httpx.Response: ...
 
-    def get(self, url: str, *, headers: dict[str, str] | None = ...) -> httpx.Response: ...
+    def get(
+        self,
+        url: str,
+        *,
+        headers: dict[str, str] | None = ...,
+        follow_redirects: bool = ...,
+    ) -> httpx.Response: ...
 
 
 # An in-memory per-tenant store: tenant_id -> list of note strings.
@@ -196,9 +202,19 @@ def post(
     return cast("_HttpClient", client).post(path, json=json, content=content, headers=headers)
 
 
-def get(client: TestClient, path: str, *, headers: dict[str, str] | None = None) -> httpx.Response:
-    """GET via the TestClient, returning a typed ``httpx.Response`` (see :func:`post`)."""
-    return cast("_HttpClient", client).get(path, headers=headers)
+def get(
+    client: TestClient,
+    path: str,
+    *,
+    headers: dict[str, str] | None = None,
+    follow_redirects: bool = True,
+) -> httpx.Response:
+    """GET via the TestClient, returning a typed ``httpx.Response`` (see :func:`post`).
+
+    ``follow_redirects=False`` is what a route answering with a redirect must be asserted
+    through: followed, the assertion would be about wherever it landed instead.
+    """
+    return cast("_HttpClient", client).get(path, headers=headers, follow_redirects=follow_redirects)
 
 
 def route_paths(app: object) -> set[str]:

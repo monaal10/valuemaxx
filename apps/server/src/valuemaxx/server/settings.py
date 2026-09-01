@@ -63,6 +63,21 @@ class ServerSettings(BaseSettings):
             "endpoints unmounted rather than deriving tokens from a guessable value."
         ),
     )
+    github_client_id: str = Field(
+        default="",
+        description=(
+            "The GitHub App's client id. With the client secret it exchanges the setup "
+            "redirect's code for a USER token, which is how we prove the person linking "
+            "an installation actually owns it. Empty leaves the setup route unmounted."
+        ),
+    )
+    github_client_secret: str = Field(
+        default="",
+        description=(
+            "The GitHub App's client secret. Pairs with the client id above. Not used "
+            "for sign-in - Neon Auth owns that - only to prove installation ownership."
+        ),
+    )
     github_webhook_secret: str = Field(
         default="",
         description=(
