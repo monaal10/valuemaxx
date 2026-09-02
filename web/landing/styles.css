@@ -525,3 +525,18 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* The three emphasis devices, and the rule for choosing between them.
+   .hl-win and .hl-lose are the status colours used on prose that STATES that
+   status — a saving, a waste — which is the same meaning the grid and the hero
+   already carry. .hl is for a phrase that carries the argument but has no
+   verdict ("two calls", "on your own key"); colouring those would claim a
+   verdict the sentence does not make. */
+.hl {
+  background-image: linear-gradient(var(--vmx-emph-wash), var(--vmx-emph-wash));
+  background-repeat: no-repeat;
+  background-size: 100% 0.40em;
+  background-position: 0 86%;
+}
+.hl-win { color: var(--vmx-pass); }
+.hl-lose { color: var(--vmx-fail); }

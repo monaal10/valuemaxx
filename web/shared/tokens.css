@@ -48,6 +48,12 @@
   --vmx-rule-soft: rgba(22, 22, 26, 0.09);
   --vmx-rule-hairline: rgba(22, 22, 26, 0.06);
 
+  /* Emphasis that carries NO verdict. A marker band behind the baseline, not a
+     colour, because on the landing page green and rust are already spoken for:
+     the hero animation teaches them as earned/wasted in the first ten seconds,
+     so a green sentence reads "this went well" rather than "read this". */
+  --vmx-emph-wash: rgba(22, 22, 26, 0.14);
+
   /* ---- status: DATA ONLY. Never a button, never a link. ---------------- */
   --vmx-pass: #1f7a52;
   --vmx-advisory: #8a6d1f;
