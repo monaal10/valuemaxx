@@ -435,11 +435,29 @@ def test_a_raising_gate_does_not_fail_the_cycle() -> None:
     assert cycle.recommended_model is None
 
 
-def test_an_unconfigured_gate_is_not_consulted_at_all() -> None:
-    """Distinct from a gate that ran and said nothing: nothing was asked, so nothing
-    is withheld. A deployment without a sandbox executor still gets prod replay."""
+def test_a_gate_that_was_asked_for_but_cannot_run_still_blocks() -> None:
+    """The customer turned evals ON and this deployment has no executor. Recommending
+    on prod replay alone would change someone's model after they asked us to check
+    their own tests first, with nothing saying we never did.
+
+    This used to return None and proceed, which disagreed with the "no suite was
+    uploaded" path about the identical intent.
+    """
     service, _ = _eval_service(evals_on=True, gate=None)
     cycle = service.tick(tenant_id=TENANT, call_site_id="agent.form")
+
     assert cycle.state is OptimizationCycleState.COMPLETED
+    assert cycle.recommended_model is None
+    assert cycle.eval_gate is not None
+    assert cycle.eval_gate.passed is None
+    assert cycle.decision_reason == (
+        "customer_eval_gate: eval_gate_not_configured_in_this_deployment"
+    )
+
+
+def test_evals_off_means_the_gate_is_never_consulted() -> None:
+    """The one case that still returns None: nobody asked, so nothing is withheld."""
+    service, _ = _eval_service(evals_on=False, gate=None)
+    cycle = service.tick(tenant_id=TENANT, call_site_id="agent.form")
     assert cycle.eval_gate is None
     assert cycle.recommended_model is not None

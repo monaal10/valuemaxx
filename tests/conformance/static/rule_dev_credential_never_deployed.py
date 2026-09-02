@@ -63,9 +63,10 @@ def _flags(subject: object) -> bool:
     assert isinstance(subject, str)
     tree = ast.parse(subject)
     for node in ast.walk(tree):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            if _returns_a_dev_credential(node) and not _consults_locality(node):
-                return True
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and (
+            _returns_a_dev_credential(node) and not _consults_locality(node)
+        ):
+            return True
     return False
 
 
