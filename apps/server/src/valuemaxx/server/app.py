@@ -51,6 +51,7 @@ from valuemaxx.capture import IngestRuntime, bind_ingest_runtime, default_priceb
 from valuemaxx.capture.pricing import compute_cost_usd
 from valuemaxx.core import LabelSource, PriceBook
 from valuemaxx.core.enums import Provenance
+from valuemaxx.domain.eval import ProviderKeyRef
 from valuemaxx.core.ids import TenantId
 from valuemaxx.eval import EvalService
 from valuemaxx.eval import bind_runtime as bind_eval_runtime
@@ -76,7 +77,7 @@ from valuemaxx.server.auth_sender import httpx_auth_sender
 from valuemaxx.server.credentials import CredentialRuntime, register_credential_capabilities
 from valuemaxx.server.eval_gate import HttpPolicyPublisher, SandboxEvalGate
 from valuemaxx.server.eval_runs import EvalRunStarter, TokenEvalResultReporter
-from valuemaxx.server.provider_keys import StoredKeyResolver
+from valuemaxx.server.provider_keys import StoredKeyResolver, stored_key_ref
 from valuemaxx.server.settings import DEV_TENANT_ID, ServerSettings
 from valuemaxx.server.sprites import SpritesClient, UrllibSpritesHttp
 from valuemaxx.server.store_bridge import StoreBridge, SyncConnectionStore
@@ -88,7 +89,6 @@ if TYPE_CHECKING:
     from valuemaxx.capabilities import Registry
     from valuemaxx.domain import EvalRecommendation
     from valuemaxx.domain.connection import ConnectionRecord
-    from valuemaxx.domain.eval import ProviderKeyRef
     from valuemaxx.domain.optimization import OptimizationControlPolicy, OptimizationObservation
 
 
@@ -205,6 +205,30 @@ def _wire_runtimes(
     # the CANDIDATE's key rides each request (`candidate_secret_ref`) so a user
     # evaluates with their own key and it is never persisted with the recommendation.
     eval_http = UrllibHttpPost()
+    policy_publisher = (
+        HttpPolicyPublisher(
+            gateway_url=settings.gateway_url, control_key=settings.gateway_control_key
+        )
+        if settings.gateway_control_key
+        else None
+    )
+
+    def check_key(tenant_id: TenantId, provider: str) -> str | None:
+        """The tenant's own key for one provider, or None if they have not saved one.
+
+        None rather than an exception: a missing key is a normal state for someone who
+        has not finished setting up, and the check says so plainly instead of failing
+        as though something broke.
+        """
+        if resolve_key is None:
+            return None
+        try:
+            return resolve_key(
+                ProviderKeyRef(provider=provider, secret_ref=stored_key_ref(tenant_id, provider))
+            )
+        except (KeyError, ValueError):
+            return None
+
     # One client serves as both loader and sandbox executor — it is the same API and
     # the same sprite, and splitting it would mean two tokens for one thing.
     sprites = (
@@ -245,6 +269,12 @@ def _wire_runtimes(
         bundle_loader=sprites,
         sandbox_client=sprites,
         gateway_url=settings.gateway_url,
+        # `eval build --check` publishes its own one-armed policy so the gateway
+        # attaches the customer's key. Without this the check runs uncredentialed and
+        # can only ever report an authentication failure, which reads as "your suite is
+        # broken" for a suite that is fine.
+        check_policies=policy_publisher,
+        resolve_provider_key=check_key,
         # Without this an upload loads a suite that nothing can find afterwards.
         artifact_repo=bridge.eval_artifacts,
     )
@@ -295,14 +325,7 @@ def _wire_runtimes(
             SandboxEvalGate(
                 artifacts=bridge.eval_artifacts,
                 sandbox=sprites,
-                policies=(
-                    HttpPolicyPublisher(
-                        gateway_url=settings.gateway_url,
-                        control_key=settings.gateway_control_key,
-                    )
-                    if settings.gateway_control_key
-                    else None
-                ),
+                policies=policy_publisher,
                 gateway_url=settings.gateway_url,
                 result_url=settings.eval_result_url,
                 job_secret=settings.eval_job_token_secret,

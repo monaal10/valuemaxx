@@ -114,6 +114,20 @@ class SandboxLaunchRequest:
     timeout_seconds: int
 
 
+class ExperimentPolicyPublisher(Protocol):
+    """Tells the gateway which arms it may serve, and withdraws them afterwards.
+
+    Injected. The implementation talks HTTP to a separate deployment, so the decision
+    logic here stays testable without one. Both the autonomous gate and the build-time
+    check publish through this: an arm the gateway was never told about is served the
+    incumbent, and a sandbox holding no credential cannot authenticate at all.
+    """
+
+    def publish(self, policy: Mapping[str, object]) -> None: ...
+
+    def withdraw(self) -> None: ...
+
+
 class SandboxClient(Protocol):
     """Starts a sandbox, runs one command in it, and destroys it.
 
@@ -159,6 +173,7 @@ class SandboxLauncher:
 
 __all__ = [
     "BUILD_ALLOWED_HOSTS",
+    "ExperimentPolicyPublisher",
     "SandboxClient",
     "SandboxLaunchRequest",
     "SandboxLauncher",

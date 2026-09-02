@@ -13,10 +13,11 @@ registry; it carries no surface knowledge of its own.
 
 from __future__ import annotations
 
+import secrets
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from valuemaxx.core import AtmError, BindingTier, EvalGrade, LabelSource, SignalClass
 from valuemaxx.domain import EvalCandidateDisposition, EvalCandidateTrial, ProviderKeyRef
@@ -37,8 +38,12 @@ from valuemaxx.eval.replay import (
     parse_samples,
 )
 from valuemaxx.eval.report import RecommendationInputs, build_recommendation
-from valuemaxx.eval.runner import cache_disabling_env
-from valuemaxx.eval.sandbox import SandboxClient, SandboxLauncher
+from valuemaxx.eval.runner import arm_base_url, cache_disabling_env
+from valuemaxx.eval.sandbox import (
+    ExperimentPolicyPublisher,
+    SandboxClient,
+    SandboxLauncher,
+)
 from valuemaxx.eval.savings import (
     SwitchEstimate,
     SwitchEstimateResult,
@@ -49,7 +54,7 @@ from valuemaxx.eval.stats import Percentiles, percentiles
 from valuemaxx.eval.types import TaskType
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
     from valuemaxx.core import Embedder, LlmJudge, TenantId
     from valuemaxx.core.pricing import PriceBook, PriceCard
@@ -70,6 +75,18 @@ from valuemaxx.eval.types import (
     CapturedCall,
     ClusterCandidate,
     ReconstructibilityValidator,
+)
+
+# The variant a build-time check addresses. One arm, patching nothing: a check asks
+# whether the suite runs here at all, not whether a candidate holds up.
+_CHECK_VARIANT: Final[str] = "incumbent"
+
+# Appended when the check ran with no credential attached. Without it a customer reads
+# "your suite exited 1" and goes looking at their suite, when the real answer is that
+# nobody has saved a provider key yet.
+_NO_KEY_HINT: Final[str] = (
+    ". No provider key was attached to this run, so an authentication failure here is "
+    "expected — save a key for this provider and check again"
 )
 
 
@@ -141,6 +158,13 @@ class EvalService:
     # because loading and running are different permissions and different failures.
     sandbox_client: SandboxClient | None = None
     gateway_url: str = ""
+    # Publishes the check's arm to the gateway for the length of one run. Without it a
+    # check runs with no credential attached and can only ever report an authentication
+    # failure — which would tell every customer their working suite is broken.
+    check_policies: ExperimentPolicyPublisher | None = None
+    # The tenant's own key for a provider, resolved from the sealed store. The sandbox
+    # never holds it; the gateway attaches it to the check's arm.
+    resolve_provider_key: Callable[[TenantId, str], str | None] | None = None
     # Where a loaded artifact is recorded. Optional so the pure service stays
     # constructible; absent, an upload still loads and checks but nothing can find the
     # suite afterwards, so the control loop would never see it.
@@ -217,14 +241,22 @@ class EvalService:
                 None, "no sandbox client or gateway configured, so nothing was run"
             )
 
-        launcher = SandboxLauncher(
-            artifact=artifact, gateway_url=self.gateway_url, client=self.sandbox_client
-        )
+        # A fresh, unguessable token per check. The arm address used to be the literal
+        # `/x/check/...`, which was harmless while nothing rode on it — but the gateway
+        # now attaches the customer's provider key to whatever presents a matching
+        # token, so a guessable one would hand that key to anyone who typed the path.
+        job_token = secrets.token_urlsafe(32)
+        provider = artifact.spec.base_urls[0].provider
+        published = self._publish_check_policy(artifact, job_token=job_token, provider=provider)
+
         env = {
-            base.env_var: f"{self.gateway_url.rstrip('/')}/x/check/incumbent/{base.provider}"
+            base.env_var: arm_base_url(self.gateway_url, job_token, _CHECK_VARIANT, base.provider)
             for base in artifact.spec.base_urls
         }
         env.update(cache_disabling_env(artifact.spec.output_format))
+        launcher = SandboxLauncher(
+            artifact=artifact, gateway_url=self.gateway_url, client=self.sandbox_client
+        )
         try:
             result = launcher(
                 command=artifact.spec.command,
@@ -233,6 +265,9 @@ class EvalService:
             )
         except AtmError as exc:
             return _CheckOutcome(False, f"the suite could not be run: {exc}")
+        finally:
+            if published and self.check_policies is not None:
+                self.check_policies.withdraw()
 
         if result.timed_out:
             return _CheckOutcome(
@@ -243,15 +278,48 @@ class EvalService:
                 False,
                 f"the suite exited {result.exit_code}. Under this egress tier it can "
                 "reach the valuemaxx gateway and nothing else, so a network call to "
-                "anything undeclared will fail here and succeed on your machine",
+                "anything undeclared will fail here and succeed on your machine"
+                + ("" if published else _NO_KEY_HINT),
             )
         if result.output is None:
             return _CheckOutcome(
                 False,
                 f"the suite ran but wrote nothing to {artifact.spec.output_path!r}; "
-                "that path is where we read the verdict from",
+                "that path is where we read the verdict from" + ("" if published else _NO_KEY_HINT),
             )
         return _CheckOutcome(True, "the suite ran and wrote its results")
+
+    def _publish_check_policy(
+        self, artifact: EvalArtifact, *, job_token: str, provider: str
+    ) -> bool:
+        """Tell the gateway about the check's arm. Returns whether a key went with it.
+
+        ONE arm, patching nothing. A check answers "can this suite run here at all",
+        not "is a candidate as good", so there is no model to swap — the arm exists
+        only so the gateway recognises the request and attaches the credential.
+
+        Publishing without a key is still worth doing, but the caller is told, because
+        a suite that cannot authenticate fails in a way that looks like the suite's
+        fault rather than a missing key.
+        """
+        if self.check_policies is None:
+            return False
+        key = (
+            self.resolve_provider_key(artifact.tenant_id, provider)
+            if self.resolve_provider_key is not None
+            else None
+        )
+        policy: dict[str, object] = {
+            "experimentId": f"check-{artifact.call_site_id}",
+            "jobToken": job_token,
+            "provider": provider,
+            "callSiteId": artifact.call_site_id,
+            "arms": [{"variant": _CHECK_VARIANT, "patch": {}}],
+        }
+        if key is not None:
+            policy["providerKey"] = key
+        self.check_policies.publish(policy)
+        return key is not None
 
     def discover_agents(self, calls: Sequence[CapturedCall]) -> tuple[ClusterCandidate, ...]:
         """Cluster captured calls into agent/prompt clusters (every cluster unconfirmed)."""
