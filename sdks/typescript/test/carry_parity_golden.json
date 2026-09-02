@@ -1,0 +1,127 @@
+{
+  "fixed_now": "2026-09-02T00:00:00+00:00",
+  "outcome_body": {
+    "explicit_signal": {
+      "body": {
+        "name": "order_fulfilled",
+        "occurred_at": "2026-09-02T00:00:00.000Z",
+        "run_id": "run-4",
+        "signal": "action_attempted"
+      },
+      "headers": {
+        "content-type": "application/json",
+        "x-vmx-key": "ingest-key-1"
+      },
+      "url": "https://gw.valuemaxx.dev/v1/outcome"
+    },
+    "minimal": {
+      "body": {
+        "name": "order_fulfilled",
+        "occurred_at": "2026-09-02T00:00:00.000Z"
+      },
+      "headers": {
+        "content-type": "application/json",
+        "x-vmx-key": "ingest-key-1"
+      },
+      "url": "https://gw.valuemaxx.dev/v1/outcome"
+    },
+    "with_entity": {
+      "body": {
+        "entity": {
+          "alt_id": "alt_9"
+        },
+        "name": "order_fulfilled",
+        "occurred_at": "2026-09-02T00:00:00.000Z",
+        "run_id": "run-2"
+      },
+      "headers": {
+        "content-type": "application/json",
+        "x-vmx-key": "ingest-key-1"
+      },
+      "url": "https://gw.valuemaxx.dev/v1/outcome"
+    },
+    "with_run": {
+      "body": {
+        "name": "order_fulfilled",
+        "occurred_at": "2026-09-02T00:00:00.000Z",
+        "run_id": "run-1"
+      },
+      "headers": {
+        "content-type": "application/json",
+        "x-vmx-key": "ingest-key-1"
+      },
+      "url": "https://gw.valuemaxx.dev/v1/outcome"
+    },
+    "with_value_and_identifier": {
+      "body": {
+        "identifier": "o-42",
+        "name": "order_fulfilled",
+        "occurred_at": "2026-09-02T00:00:00.000Z",
+        "run_id": "run-3",
+        "value": "129.00"
+      },
+      "headers": {
+        "content-type": "application/json",
+        "x-vmx-key": "ingest-key-1"
+      },
+      "url": "https://gw.valuemaxx.dev/v1/outcome"
+    }
+  },
+  "t1_header": {
+    "host_supplied_wins": {
+      "headers": {
+        "x-vmx-run-id": "explicit"
+      },
+      "url": "u"
+    },
+    "no_active_run": {
+      "headers": {
+        "authorization": "Bearer x"
+      },
+      "url": "u"
+    },
+    "no_headers": {
+      "headers": {
+        "x-vmx-run-id": "run-1"
+      },
+      "url": "u"
+    },
+    "unrelated_headers": {
+      "headers": {
+        "authorization": "Bearer x",
+        "x-vmx-run-id": "run-2"
+      },
+      "url": "u"
+    }
+  },
+  "t3_injection": {
+    "existing_metadata": {
+      "metadata": {
+        "atm_run_id": "run-2",
+        "order": "o1"
+      }
+    },
+    "fresh_metadata": {
+      "metadata": {
+        "atm_run_id": "run-1"
+      }
+    },
+    "nested_path": {
+      "a": {
+        "b": {
+          "c": "run-4"
+        }
+      }
+    },
+    "no_active_run": {
+      "metadata": {
+        "order": "o1"
+      }
+    },
+    "stale_replaced": {
+      "metadata": {
+        "atm_run_id": "run-3"
+      }
+    }
+  }
+}

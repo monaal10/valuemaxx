@@ -33,9 +33,11 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from datetime import UTC
 from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:
+    from datetime import datetime
     from pathlib import Path
 
 BAGGAGE_RUN_ID_KEY: Final = "valuemaxx.run_id"
@@ -75,6 +77,20 @@ that classification, and a caller stamping ``outcome_confirmed`` is asserting tr
 its own event — the thing ``signal_class_never_user_set`` forbids. No ``tenant_id``: the
 key carries it.
 """
+
+
+def outcome_timestamp(moment: datetime) -> str:
+    """Encode an instant the way BOTH SDKs must put it on the wire.
+
+    Python's ``isoformat()`` yields ``+00:00`` and JavaScript's ``toISOString()`` yields
+    ``.000Z``. Both are valid ISO 8601 for the same instant, they are different bytes,
+    and the backend parses either — so the two SDKs quietly recorded the same outcome
+    with two different timestamps and nothing failed. The carry-parity golden caught it.
+
+    TypeScript cannot readily emit the ``+00:00`` form, so the canonical encoding is the
+    JavaScript one and Python conforms: UTC, milliseconds, ``Z``.
+    """
+    return moment.astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,4 +135,5 @@ __all__ = [
     "RUN_ID_HEADER",
     "RunIdInjectionSpec",
     "generate_wire_fixture",
+    "outcome_timestamp",
 ]

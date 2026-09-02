@@ -65,6 +65,17 @@ jobs:
         run: |
           uv run python tests/wire_contract/generate_baggage_parity_golden.py
           git diff --exit-code tests/wire_contract/baggage_parity_golden.json
+      # T1 (gateway header), T3 (third-party injection) and the outcome body: the exact
+      # bytes the Python producers emit for the shared vectors. The TS `carry-parity` test
+      # asserts the TS producers emit identical output, so a drift in EITHER is caught.
+      # This found a real one on its first run: Python's isoformat() gave `+00:00` while
+      # JS's toISOString() gave `.000Z` — same instant, different bytes, both accepted by
+      # the backend, which is exactly why nothing else noticed.
+      - name: Carry parity golden (regen + diff)
+        run: |
+          uv run python tests/wire_contract/generate_carry_parity_golden.py
+          cp tests/wire_contract/carry_parity_golden.json sdks/typescript/test/carry_parity_golden.json
+          git diff --exit-code tests/wire_contract/carry_parity_golden.json sdks/typescript/test/carry_parity_golden.json
       # The golden proposed outcomes.yaml (parsed) from the Python pipeline on the shared
       # fixture repo. The TS `onboard` golden parity test asserts the TS pipeline matches it,
       # so a drift in EITHER pipeline is caught (Python here, TS in the vitest suite).

@@ -106,3 +106,28 @@ def test_wire_fixture_carries_the_outcome_contract(tmp_path: Path) -> None:
     assert payload["outcome_path"] == wire.OUTCOME_PATH
     assert payload["outcome_key_header"] == wire.OUTCOME_KEY_HEADER
     assert payload["outcome_fields"] == list(wire.OUTCOME_FIELDS)
+
+
+def test_outcome_timestamp_matches_the_javascript_encoding() -> None:
+    """test_outcome_timestamp_matches_the_javascript_encoding: one string, both languages.
+
+    Python's ``datetime.isoformat()`` gives ``+00:00`` and JavaScript's ``toISOString()``
+    gives ``.000Z``. Both are valid ISO 8601 for the same instant and they are different
+    bytes, so two SDKs recording the same outcome produced two different timestamps.
+    The backend parses either, which is exactly why nothing caught it.
+
+    TypeScript cannot easily emit the ``+00:00`` form, so the canonical encoding is the
+    JS one and Python conforms.
+    """
+    from datetime import UTC, datetime
+
+    assert wire.outcome_timestamp(datetime(2026, 9, 2, tzinfo=UTC)) == "2026-09-02T00:00:00.000Z"
+
+
+def test_outcome_timestamp_normalises_a_non_utc_instant() -> None:
+    """test_outcome_timestamp_normalises_a_non_utc_instant: always UTC on the wire."""
+    from datetime import UTC, datetime, timedelta, timezone
+
+    aware = datetime(2026, 9, 2, 5, 30, tzinfo=timezone(timedelta(hours=5, minutes=30)))
+    assert wire.outcome_timestamp(aware) == "2026-09-02T00:00:00.000Z"
+    assert wire.outcome_timestamp(aware.astimezone(UTC)) == "2026-09-02T00:00:00.000Z"

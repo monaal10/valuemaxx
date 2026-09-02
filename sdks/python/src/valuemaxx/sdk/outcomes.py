@@ -27,7 +27,12 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
 
 from valuemaxx.core.context import active_entity_keys, active_run_id
-from valuemaxx.core.wire import OUTCOME_FIELDS, OUTCOME_KEY_HEADER, OUTCOME_PATH
+from valuemaxx.core.wire import (
+    OUTCOME_FIELDS,
+    OUTCOME_KEY_HEADER,
+    OUTCOME_PATH,
+    outcome_timestamp,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -80,7 +85,7 @@ def record_outcome_now(
     inflating the outcome denominator. Omitted, the backend assigns a random id and a
     retry records the outcome twice.
     """
-    body: dict[str, object] = {"name": name, "occurred_at": config.now().isoformat()}
+    body: dict[str, object] = {"name": name, "occurred_at": outcome_timestamp(config.now())}
 
     run_id = active_run_id.get()
     if run_id is not None:
