@@ -50,11 +50,22 @@ if TYPE_CHECKING:
     from valuemaxx.eval.sandbox import SandboxLaunchRequest
 
 # Where an uploaded suite lives inside its sprite, and where its command runs.
-WORKDIR = "/root/suite"
+#
+# The sprite user's OWN home, not /root, and that is not cosmetic. A sprite executes as
+# `uid=1001(sprite)` while `/root` is `drwx------ root`, so a suite loaded there hits a
+# filesystem that reads but does not `access()`: `statSync` and `readFileSync` succeed
+# while `accessSync` returns EACCES.
+#
+# That combination breaks real tools in a way no error message explains. Node's
+# `fs.existsSync` is `access`, so any library that guards a read with it decides the
+# file is absent and reports something unrelated — promptfoo's bundled drizzle
+# migrations failed with "Can't find meta/_journal.json" for a file that was right
+# there, readable, 3686 bytes. Every eval run in production failed this way.
+WORKDIR = "/home/sprite/suite"
 
 # Where the exit code is parked. Outside WORKDIR so a suite that cleans its own
 # directory cannot delete the one file that says whether it worked.
-_EXIT_PATH = "/root/.vmx_exit"
+_EXIT_PATH = "/home/sprite/.vmx_exit"
 
 # `POST /exec` streams the command's stdout and reports NO exit status — not in a
 # header, not in a trailer, not in the body. The CLI gets one over a control WebSocket
@@ -205,7 +216,7 @@ class SpritesClient:
             quoted,
             ("sh", "-c", 'rm -rf "$1"/* "$1"/.[!.]* 2>/dev/null; mkdir -p "$1"', "vmx", WORKDIR),
             env={},
-            workdir="/root",
+            workdir="/home/sprite",
         )
 
     def _write(self, quoted: str, path: str, content: bytes) -> None:

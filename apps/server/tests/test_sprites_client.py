@@ -410,3 +410,25 @@ def test_an_existing_sprite_is_reused_rather_than_recreated() -> None:
     api = _Api()
     SpritesClient(http=api).load_bundle(manifest, contents)
     assert ("POST", "/v1/sprites") not in [(m, p) for m, p, _ in api.calls]
+
+
+def test_the_working_directory_belongs_to_the_user_the_suite_runs_as() -> None:
+    """FOUND IN PRODUCTION, and it broke every real run.
+
+    A sprite executes as `uid=1001(sprite)` while `/root` is `drwx------ root`. A suite
+    loaded under /root gets a filesystem that reads but does not `access()`: statSync
+    and readFileSync succeed while accessSync returns EACCES.
+
+    Node's `fs.existsSync` IS `access`, so any library guarding a read with it decides
+    the file is absent and then reports something unrelated. promptfoo's bundled drizzle
+    migrations failed with "Can't find meta/_journal.json" for a file that was present,
+    readable and 3686 bytes — a message that sent me looking at package contents for
+    three uploads.
+
+    The guard is a plain assertion about the path, because the failure it prevents is
+    invisible to any test that does not run a real tool inside a real sprite.
+    """
+    assert WORKDIR.startswith("/home/sprite/"), (
+        "the suite must live in the home of the user it runs as; /root reads but does "
+        "not access(), which breaks fs.existsSync and every library built on it"
+    )
