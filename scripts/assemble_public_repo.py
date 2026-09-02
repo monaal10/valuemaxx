@@ -184,12 +184,6 @@ cannot be written, your call still goes through. The one exception is a request 
 explicitly addresses an experiment arm, and it is off unless you turn it on
 (`VALUEMAXX_GATEWAY_ENFORCEMENT_ENABLED`).
 
-## What it does not do
-
-Cost per *outcome* — tying a call to the business result it produced, with a confidence
-tier — is not in this repo. That is the binding cascade, and it is not open source.
-This gateway gives you correct cost per call.
-
 ## Run it
 
     docker compose up
