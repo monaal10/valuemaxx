@@ -109,7 +109,7 @@ next step:
 Create a branch, do not commit, and show me the diff.`;
 }
 
-export function agentPrompt(gateway: string, key: string): string {
+export function agentPrompt(gateway: string, key: string, api: string): string {
   return `Integrate valuemaxx into this codebase so I can see what each AI agent run
 costs and what business outcome it earned.
 
@@ -378,8 +378,30 @@ more reliable than asking an LLM to count.
 > You have 16 promptfoo suites under \`src/workflows/*/prompts/\`, run with \`bun run eval\`.
 > Want those used as a second quality gate, alongside your production traffic?
 
-If I say yes, do the work — run \`valuemaxx find-evals --json\`, fill in the call site and
-a label I recognise, and confirm the suite for me. Do not make me assemble that by hand.
+If I say yes, YOU send the suite — I should not have to. Post the files to
+\`${api}/upload_eval_bundle\` with \`x-api-key: ${key}\`, and read the reply back to me.
+
+Send ONLY the suite's own directory, never the repo. Skip \`node_modules\`, \`.git\`,
+build output and anything credential-shaped (\`.env\`, \`*.pem\`, \`id_rsa\`). If a file you
+were about to send contains something that looks like a key, STOP and tell me which
+file. Do not redact it and send the rest — a suite you quietly edited is not my suite,
+and every result it produces afterwards describes code I never wrote.
+
+The suite then runs in a sandbox that reaches the valuemaxx gateway and nothing else,
+which is stricter than my laptop and where most first attempts fail. Three things
+follow from that, and getting them wrong wastes a round trip each:
+
+- **Name the command that runs one config and writes a file.** \`bun run eval\` across
+  many configs usually cannot emit one, and the results file is where the verdict is
+  read from.
+- **Call the INSTALLED binary, not \`npx\` or \`bunx\`.** Those fetch from the network
+  when the suite runs, and by then there is no network.
+- **Give the install command separately.** Dependencies are fetched once while
+  installing and frozen; after that the suite is sealed.
+
+It runs once immediately and tells me whether it worked. A failure here is the suite
+not being runnable sealed — not my model being bad — so read me the reason rather than
+summarising it.
 
 Two things to tell me while I decide, not after:
 

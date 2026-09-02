@@ -121,7 +121,9 @@ export function Onboarding({
   // meaning until there is spend to divide, and by then the agent's earlier scan has
   // already answered most of what it would otherwise have to ask.
   const prompt = capturePrompt(gatewayUrl, issuedKey);
-  const outcomeAgentPrompt = agentPrompt(gatewayUrl, issuedKey);
+  // The API is this origin: the console and the capability routes are one deployment,
+  // which is what keeps the session cookie first-party.
+  const outcomeAgentPrompt = agentPrompt(gatewayUrl, issuedKey, window.location.origin);
 
   return (
     <div className="onboard grid-bg">
