@@ -51,8 +51,8 @@ from valuemaxx.capture import IngestRuntime, bind_ingest_runtime, default_priceb
 from valuemaxx.capture.pricing import compute_cost_usd
 from valuemaxx.core import LabelSource, PriceBook
 from valuemaxx.core.enums import Provenance
-from valuemaxx.domain.eval import ProviderKeyRef
 from valuemaxx.core.ids import TenantId
+from valuemaxx.domain.eval import ProviderKeyRef
 from valuemaxx.eval import EvalService
 from valuemaxx.eval import bind_runtime as bind_eval_runtime
 from valuemaxx.eval.providers import (

@@ -173,17 +173,23 @@ class _Api:
 # --- running one arm --------------------------------------------------------------------
 
 
-def test_the_policy_and_restore_precede_the_command() -> None:
+def test_the_restore_and_policy_both_precede_the_command() -> None:
     """The security property. A policy applied after the command runs it unrestricted;
-    a restore after it runs against whatever the last run left behind."""
+    a restore after it runs against whatever the last run left behind.
+
+    Restore comes FIRST because it restarts the container and takes the network policy
+    with it. Applying the policy first produced a sandbox that could not reach the
+    gateway at all — every case scored zero, a suite that appears to run and measures
+    nothing. Nothing of the customer's runs in the gap, so the guarantee is unchanged.
+    """
     api = _Api()
     SpritesClient(http=api).run(_request())
     steps = api.steps()
 
-    policy = next(i for i, s in enumerate(steps) if s.endswith("/policy/network"))
     restore = next(i for i, s in enumerate(steps) if s.endswith("/restore"))
+    policy = next(i for i, s in enumerate(steps) if s.endswith("/policy/network"))
     ran = next(i for i, s in enumerate(steps) if s.endswith("/exec"))
-    assert policy < restore < ran
+    assert restore < policy < ran
 
 
 def test_a_clean_run_reports_its_output() -> None:

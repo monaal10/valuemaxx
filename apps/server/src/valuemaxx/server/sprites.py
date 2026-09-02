@@ -4,16 +4,26 @@ The impure half of :mod:`valuemaxx.eval.sandbox`. That module decides WHAT may r
 what it may reach; this one talks to the API. HTTP is injected, as everywhere else in
 this codebase, so the ordering rules below are testable without a network.
 
-**The order is the security property.** Three things happen before the command, and
-each fails silently if moved after it:
+**The order is the security property**, and what matters is that both happen before the
+COMMAND — not that the policy comes first overall:
 
-1. **Apply the network policy.** Sprites has no default-deny — unrestricted egress is
-   its default — so "not yet applied" does not mean "restricted", it means "reaches
-   everything". A policy that will not apply aborts the run rather than failing open.
-2. **Restore the checkpoint.** Otherwise the suite runs against whatever the last run
+1. **Restore the checkpoint.** Otherwise the suite runs against whatever the last run
    left behind, and a suite that scribbled on its own filesystem quietly measures
    something else.
+2. **Apply the network policy.** Sprites has no default-deny — unrestricted egress is
+   its default — so "not yet applied" does not mean "restricted", it means "reaches
+   everything". A policy that will not apply aborts the run rather than failing open.
 3. **Only then exec.**
+
+Restore comes FIRST because it restarts the container and takes the network policy with
+it. Applying the policy first looked safer and produced a sandbox that could not reach
+the gateway at all: every arm failed with a connection error and every case scored zero
+— a suite that appears to run and measures nothing. Verified on a live sprite: policy
+then curl gives 200, policy then restore then curl gives nothing, and restore then
+policy gives 200 with everything else still denied.
+
+Nothing of the customer's runs in the window between restore and policy, so the
+guarantee is unchanged: their command never executes unrestricted.
 
 The sprite is left hibernating rather than deleted. One sprite holds one call site's
 loaded suite; deleting it would throw that away and make the next run reload it, which
@@ -116,14 +126,15 @@ class SpritesClient:
         """
         sprite = quote(request.sprite, safe="")
 
-        # 1. Policy first. Sprites' default is unrestricted, so this is what makes the
-        #    sandbox a sandbox.
-        self.http.request("POST", f"/v1/sprites/{sprite}/policy/network", request.network_policy)
-        # 2. Then a known filesystem state.
+        # 1. A known filesystem state. This restarts the container, which is why it
+        #    cannot come after the policy — it would take the policy with it.
         self.http.request(
             "POST",
             f"/v1/sprites/{sprite}/checkpoints/{quote(request.checkpoint, safe='')}/restore",
         )
+        # 2. Then the policy. Sprites' default is unrestricted, so this is what makes
+        #    the sandbox a sandbox, and it lands before anything of theirs runs.
+        self.http.request("POST", f"/v1/sprites/{sprite}/policy/network", request.network_policy)
         # 3. Only now the customer's command.
         ran = self._exec(sprite, request.command, env=request.env, workdir=WORKDIR)
         exit_code = ran.exit_code
