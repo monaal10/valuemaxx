@@ -15,28 +15,22 @@ the wrong granularity.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
-from uuid import uuid4
 
 from pydantic import SecretStr
-from valuemaxx.capture import Emitter, version_selftest
+from valuemaxx.capture import version_selftest
 from valuemaxx.capture.instrument.baggage import install_run_id_baggage
 from valuemaxx.capture.instrument.header import install_run_id_header
 from valuemaxx.capture.instrument.injection import install_run_id_injection
-from valuemaxx.capture.patch import instrument_client
 from valuemaxx.sdk.config import EffectiveConfig, InitConfig
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Mapping, Sequence
 
-    from valuemaxx.capture import AttemptObservation, InstrumentHandle
     from valuemaxx.capture.instrument.injection import InjectionReport
     from valuemaxx.core.context import Clock, UuidGen
     from valuemaxx.core.ids import TenantId
-    from valuemaxx.core.pricing import PriceBook
-    from valuemaxx.core.repositories import CostEventRepository
     from valuemaxx.core.wire import RunIdInjectionSpec
 
 _LOGGER = logging.getLogger("valuemaxx.sdk.init")
@@ -50,21 +44,6 @@ class InitResult:
     capture_granularity: str
     warnings: tuple[str, ...]
     effective: EffectiveConfig
-    instrument_handle: InstrumentHandle | None = field(default=None)
-
-
-class _RealClock:
-    """The production clock (injectable elsewhere so tests stay deterministic)."""
-
-    def now(self) -> datetime:
-        return datetime.now(UTC)
-
-
-class _CountingUuid:
-    """The production uuid generator (injectable elsewhere for reproducible tests)."""
-
-    def new(self) -> str:
-        return uuid4().hex
 
 
 def _unresolved_warnings(report: InjectionReport, *, channel: str) -> list[str]:
@@ -84,10 +63,6 @@ def init(
     service_name: str = "valuemaxx",
     max_queue_size: int = 10_000,
     installed_versions: Mapping[str, str] | None = None,
-    client: object | None = None,
-    sink: CostEventRepository | None = None,
-    usage_extractor: Callable[[object], AttemptObservation | None] | None = None,
-    pricebook: PriceBook | None = None,
     clock: Clock | None = None,
     uuid_gen: UuidGen | None = None,
     run_id_injection_specs: Sequence[RunIdInjectionSpec] | None = None,
@@ -98,9 +73,11 @@ def init(
 
     The config args are validated by pydantic first (a bad literal raises at the
     call site, as intended); every instrumentation step thereafter is fail-open.
-    When an injected ``client`` + ``sink`` are provided the client's transport is
-    instrumented (instance-scoped, H1) and the returned ``instrument_handle`` lets
-    the caller drain/uninstrument; otherwise ``init`` validates + self-tests only.
+    Cost capture itself happens at the gateway, which sees the whole request and
+    response. What ``init`` wires here is the RUN CARRY — the three channels that let a
+    captured call be bound to the outcome it produced: T1 the gateway header, T2 W3C
+    baggage across a service hop, T3 injection into a third party's call so its webhook
+    echoes the run id back.
     """
     # config validation (the ONLY part allowed to raise — a call-site programming error)
     config = InitConfig(
@@ -121,30 +98,14 @@ def init(
 
     warnings: list[str] = []
     granularity = "per_attempt"
-    handle: InstrumentHandle | None = None
     patched = False
 
     # everything below is fail-open: an internal error is logged + warned, never raised.
     try:
         installed: Mapping[str, str] = installed_versions if installed_versions is not None else {}
-        selftest = version_selftest(installed_versions=installed, hook_present=client is not None)
+        selftest = version_selftest(installed_versions=installed, hook_present=False)
         warnings.extend(selftest.warnings)
         granularity = selftest.granularity.value
-
-        if client is not None and sink is not None and usage_extractor is not None:
-            from valuemaxx.core.enums import CaptureGranularity
-
-            handle = instrument_client(
-                client,
-                emitter=Emitter(sink, max_queue=config.max_queue_size),
-                tenant_id=config.tenant_id,
-                clock=clock or _RealClock(),
-                uuid_gen=uuid_gen or _CountingUuid(),
-                pricebook=pricebook,
-                usage_extractor=usage_extractor,
-                granularity=CaptureGranularity(granularity),
-            )
-            patched = True
 
         # T3 — auto-wrap the onboarded echoing SDK calls so the run_id round-trips (§6.1).
         if run_id_injection_specs:
@@ -170,7 +131,6 @@ def init(
         capture_granularity=granularity,
         warnings=tuple(warnings),
         effective=effective,
-        instrument_handle=handle,
     )
 
 

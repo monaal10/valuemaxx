@@ -23,7 +23,7 @@ from valuemaxx.gateway.headers import BAGGAGE_RUN_ID_KEY
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping
 
-    from valuemaxx.capture.patch import AttemptObservation
+    from valuemaxx.capture.observation import AttemptObservation
     from valuemaxx.gateway.headers import CaptureIntent
 
     Send = Callable[[str, Mapping[str, str], bytes], Awaitable["Posted"]]

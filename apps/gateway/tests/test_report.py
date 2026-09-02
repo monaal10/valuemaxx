@@ -11,8 +11,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
+from valuemaxx.capture.observation import AttemptObservation
 from valuemaxx.capture.otlp import semconv
-from valuemaxx.capture.patch import AttemptObservation
 from valuemaxx.core.tokens import TokenVector
 from valuemaxx.gateway.headers import CaptureIntent, read_intent
 from valuemaxx.gateway.report import (

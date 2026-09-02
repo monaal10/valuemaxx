@@ -1,10 +1,12 @@
-"""Regression e2e: the genuine SDK ingest path is KEY-authenticated, never signed.
+"""Regression e2e: the span-ingest path is KEY-authenticated, never signed.
 
-This is the real bug guardrail. A real SDK ships spans through a standard OTLP
-exporter authenticated with ONLY the per-tenant ingest key (``X-API-Key``); it
-cannot HMAC-sign the OTLP body. ``ingest_otlp_span`` was declared
-``webhook_inbound`` (signature-required), so a real exporter's spans were 401'd —
-the previous e2e masked this by hand-signing the body.
+This is the real bug guardrail. The gateway ships spans authenticated with ONLY the
+per-tenant ingest key (``X-API-Key``) — it does not HMAC-sign the body, and neither
+can any standard OTLP exporter. ``ingest_otlp_span`` was declared ``webhook_inbound``
+(signature-required), so those spans were 401'd; the previous e2e masked this by
+hand-signing the body. The producer here was the SDK's in-process capture patch until
+that path was deleted; the auth property it guards belongs to the capability, not the
+producer, so the test outlives it.
 
 This test exercises the genuine path with NO manual HMAC anywhere:
 
@@ -23,6 +25,7 @@ this test fails — the bug class cannot recur silently.
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, cast
@@ -31,21 +34,20 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 from typing_extensions import override
-from valuemaxx.capture import AttemptObservation
 from valuemaxx.capture.otlp import semconv
-from valuemaxx.core.ids import RunId, TenantId
+from valuemaxx.core.cost import CostEvent
+from valuemaxx.core.enums import CaptureGranularity, Provenance
+from valuemaxx.core.ids import AttemptId, CostEventId, RunId, TenantId
+from valuemaxx.core.provenance import ProvenanceLabel
 from valuemaxx.core.repositories import CostEventRepository
 from valuemaxx.core.tokens import TokenVector
-from valuemaxx.sdk import init, track
 from valuemaxx.server.app import create_app
 from valuemaxx.server.settings import ServerSettings
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
-    from datetime import datetime
 
     import httpx
-    from valuemaxx.core.cost import CostEvent
 
 # A webhook secret is still configured (signed webhooks like ingest_webhook_outcome
 # need it), but the SDK ingest path below NEVER uses it — that is the whole point.
@@ -55,42 +57,6 @@ INGEST_KEY = "user-ingest-key"
 _INPUT_TOKENS = 1_000
 _OUTPUT_TOKENS = 250
 _COST_USD = Decimal("0.0425")
-
-
-class _Transport:
-    """The fake LLM client's transport — stands in for ``client._client`` (httpx)."""
-
-    def send(self, _request: object) -> str:
-        return "ok"
-
-
-class _FakeLlmClient:
-    """A fake provider client shaped like the real ones the SDK instruments (H1)."""
-
-    def __init__(self) -> None:
-        self._client = _Transport()
-
-    @property
-    def transport(self) -> _Transport:
-        """The injected transport the SDK instruments (a public accessor for the test)."""
-        return self._client
-
-
-def _usage_extractor(_response: object) -> AttemptObservation:
-    """Pull the per-attempt usage off a (fake) provider response (fixed token vector)."""
-    return AttemptObservation(
-        provider="anthropic",
-        model="claude-opus-4-8",
-        tokens=TokenVector(
-            input_uncached=_INPUT_TOKENS,
-            cache_read=0,
-            cache_write_5m=0,
-            cache_write_1h=0,
-            output=_OUTPUT_TOKENS,
-            reasoning=0,
-        ),
-        is_streaming=False,
-    )
 
 
 class _HttpClient(Protocol):
@@ -104,6 +70,37 @@ class _HttpClient(Protocol):
         content: bytes | None = ...,
         headers: dict[str, str] | None = ...,
     ) -> httpx.Response: ...
+
+
+def _captured_cost_event(tenant_id: TenantId) -> CostEvent:
+    """One CostEvent shaped as the gateway builds it — the producer this path serves."""
+    return CostEvent(
+        tenant_id=tenant_id,
+        id=CostEventId("gw:key-auth-attempt-1"),
+        occurred_at=datetime.now(UTC),
+        run_id=RunId("key-auth-run"),
+        attempt_id=AttemptId("key-auth-attempt-1"),
+        provider="anthropic",
+        model="claude-opus-4-8",
+        tokens=TokenVector(
+            input_uncached=_INPUT_TOKENS,
+            cache_read=0,
+            cache_write_5m=0,
+            cache_write_1h=0,
+            output=_OUTPUT_TOKENS,
+            reasoning=0,
+        ),
+        capture_granularity=CaptureGranularity.PER_ATTEMPT,
+        provenance=ProvenanceLabel(
+            provenance=Provenance.MEASURED,
+            note="usage read from the provider's own response at the gateway",
+        ),
+        cost_usd=_COST_USD,
+        is_streaming=False,
+        partial_recovered=False,
+        billing_uncertain_abort=False,
+        provenance_warnings=(),
+    )
 
 
 class _KeyAuthOtlpSink(CostEventRepository):
@@ -213,26 +210,10 @@ def test_genuine_sdk_key_auth_ingest_lands_in_store(client: TestClient, tenant: 
     """The genuine SDK exporter auth path (key only, no signing) persists a queryable CostEvent."""
     tenant_id = TenantId(UUID(tenant))
 
-    # The REAL SDK instruments an injected fake LLM client; the sink ships captured cost
-    # over the REAL OTLP wire with ONLY the ingest key (no signature anywhere).
+    # The gateway ships a captured span over the REAL wire with ONLY the ingest key
+    # (no signature anywhere) — the exact auth a real OTLP producer can offer.
     sink = _KeyAuthOtlpSink(client, api_key=INGEST_KEY)
-    fake_client = _FakeLlmClient()
-    result = init(
-        tenant_id=tenant_id,
-        ingest_key="byo-key-never-logged",
-        endpoint="https://ingest.example",
-        client=fake_client,
-        sink=sink,
-        usage_extractor=_usage_extractor,
-    )
-    assert result.capture_patched is True, result.warnings
-    handle = result.instrument_handle
-    assert handle is not None
-
-    with track.run(run_id="key-auth-run"):
-        fake_client.transport.send(object())
-    handle.handle_drain()  # off-path drain -> the sink ships the span over the key-auth wire
-    handle.uninstrument()
+    sink.upsert(tenant_id, _captured_cost_event(tenant_id))
 
     # The span reached the store over key-auth alone (no 401, no signature).
     assert sink.shipped == 1, "the captured span must reach the store via key-auth"

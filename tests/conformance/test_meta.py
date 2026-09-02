@@ -28,8 +28,11 @@ def test_rules_were_discovered() -> None:
     # the full §3 rule list, plus continuous-optimization application safety, the
     # portal-affinity rule the ingest-key directory earned (AGENTS.md §5a), and the
     # dev-credential rule a live production finding earned. The dispatch envelope went
-    # with the GitHub delivery mechanism it bounded.
-    assert len(_RULES) == 42, f"expected 42 rules, found {len(_RULES)}: {_IDS}"
+    # with the GitHub delivery mechanism it bounded, and otlp_collector_wire_roundtrips
+    # went with the /v1/traces collector when in-process capture was removed — a rule
+    # whose subject no longer exists guards nothing, and leaving it red forever hides
+    # the rules that are genuinely failing.
+    assert len(_RULES) == 41, f"expected 41 rules, found {len(_RULES)}: {_IDS}"
 
 
 @pytest.mark.conformance
@@ -71,7 +74,6 @@ def test_static_behavioral_split() -> None:
         "no_secret_logging",
         "sdk_fails_open",
         "honesty_axes_invariants",
-        "otlp_collector_wire_roundtrips",
         "optimization_application_safety",
     }
 
@@ -131,7 +133,6 @@ def test_full_rule_list_present() -> None:
         "no_secret_logging",
         "sdk_fails_open",
         "honesty_axes_invariants",
-        "otlp_collector_wire_roundtrips",
         "optimization_application_safety",
     }
     actual = {r.name for r in _RULES}

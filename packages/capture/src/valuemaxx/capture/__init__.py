@@ -24,7 +24,6 @@ from valuemaxx.capture.context_patch import (
     run_id_for_child,
 )
 from valuemaxx.capture.default_pricing import default_pricebook, resolve_card
-from valuemaxx.capture.emit import Emitter
 from valuemaxx.capture.gateway import OpenRouterSource
 from valuemaxx.capture.guard import DropCounter, guard
 from valuemaxx.capture.invariants import (
@@ -32,11 +31,7 @@ from valuemaxx.capture.invariants import (
     check_invariants,
     price_or_abort,
 )
-from valuemaxx.capture.patch import (
-    AttemptObservation,
-    InstrumentHandle,
-    instrument_client,
-)
+from valuemaxx.capture.observation import AttemptObservation
 from valuemaxx.capture.pricing import compute_cost_usd
 from valuemaxx.capture.provider_costapi import is_marker_source, ptu_cost_event
 from valuemaxx.capture.selftest import (
@@ -57,10 +52,8 @@ __all__ = [
     "AttemptObservation",
     "ContextPatchHandle",
     "DropCounter",
-    "Emitter",
     "IngestNotWiredError",
     "IngestRuntime",
-    "InstrumentHandle",
     "OpenAIStreamAccumulator",
     "OpenRouterSource",
     "SelfTestResult",
@@ -71,7 +64,6 @@ __all__ = [
     "default_pricebook",
     "guard",
     "install_threadpool_context_propagation",
-    "instrument_client",
     "is_marker_source",
     "price_or_abort",
     "ptu_cost_event",

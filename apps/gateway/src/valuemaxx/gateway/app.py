@@ -34,7 +34,7 @@ from starlette.applications import Starlette
 from starlette.background import BackgroundTask
 from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
-from valuemaxx.capture.patch import AttemptObservation
+from valuemaxx.capture.observation import AttemptObservation
 from valuemaxx.core.tokens import TokenVector
 from valuemaxx.gateway.arm import read_arm_address
 from valuemaxx.gateway.capture import (

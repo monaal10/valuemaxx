@@ -26,7 +26,7 @@ import json
 import math
 from typing import TYPE_CHECKING, Literal, Protocol, cast
 
-from valuemaxx.capture.patch import AttemptObservation
+from valuemaxx.capture.observation import AttemptObservation
 from valuemaxx.capture.terminal import AnthropicStreamAccumulator, OpenAIStreamAccumulator
 from valuemaxx.core.tokens import TokenVector
 

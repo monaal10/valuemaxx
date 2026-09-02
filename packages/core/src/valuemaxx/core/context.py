@@ -23,12 +23,26 @@ from contextvars import ContextVar, copy_context
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Mapping, Sequence
     from datetime import datetime
 
     from valuemaxx.core.ids import RunId
 
 active_run_id: ContextVar[RunId | None] = ContextVar("valuemaxx_active_run_id", default=None)
+
+active_agent_name: ContextVar[str | None] = ContextVar("valuemaxx_active_agent_name", default=None)
+"""The ambient agent name, or None when the host did not name one — never ""."""
+
+active_entity_keys: ContextVar[Mapping[str, str] | None] = ContextVar(
+    "valuemaxx_active_entity_keys", default=None
+)
+"""Durable business ids this run is about (``{"alt_id": "alt_123"}``).
+
+A run id groups the calls of ONE unit of work; entity keys let a unit span several.
+Without them "cost per candidate" across build + screen + schedule is unanswerable, and
+they CANNOT be backfilled — an outcome recorded without them stays unattributable, which
+is why the default is None rather than an empty mapping that would look like an answer.
+"""
 """The ambient run id for the current execution context (None when unset)."""
 
 

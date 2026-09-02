@@ -27,7 +27,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
-from valuemaxx.capture.patch import AttemptObservation
+from valuemaxx.capture.observation import AttemptObservation
 from valuemaxx.core.tokens import TokenVector
 
 if TYPE_CHECKING:

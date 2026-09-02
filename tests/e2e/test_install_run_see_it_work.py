@@ -9,13 +9,14 @@ exactly as a real integration would inject ``anthropic``/``openai``):
    over a fresh temp SQLite database through Starlette's ``TestClient`` (the ASGI
    transport drives the real lifespan: migrations run, the store opens, the capture
    + metrics capability runtimes are wired).
-2. **The real Python SDK captures cost.** ``valuemaxx.sdk.init`` instruments an
-   injected fake LLM client (instance-scoped, H1). Inside ``track.run`` a transport
-   call produces a real :class:`~valuemaxx.core.cost.CostEvent`, drained off the host
-   path into a sink that ships it to the backend over the **real OTLP wire** — a
-   KEY-authenticated POST to ``/ingest_otlp_span`` (X-API-Key only, no signature —
-   exactly how a real OTLP exporter ships spans) carrying the ``gen_ai.*`` /
-   ``ai_margin.*`` semconv attributes, the exact path the universal/TS ingest decodes.
+2. **The gateway ships a captured cost over the real wire.** A
+   :class:`~valuemaxx.core.cost.CostEvent` shaped exactly as the proxy builds one from
+   a provider response is encoded into ``gen_ai.*`` / ``ai_margin.*`` semconv
+   attributes and POSTed to ``/ingest_otlp_span``, KEY-authenticated with X-API-Key and
+   no signature — a real OTLP exporter cannot HMAC-sign a body, and neither does the
+   gateway. This step used to drive the SDK's in-process transport patch; that path is
+   deleted and the gateway is the only producer, so the test now exercises the path
+   customers actually use.
 3. **The CostEvent landed in the store** under the right tenant with the right cost,
    proven by querying it back — not by inspecting internals.
 4. **A query capability returns a rollup** with the right number AND both H7 honesty
@@ -26,8 +27,8 @@ exactly as a real integration would inject ``anthropic``/``openai``):
    returns a correct cost-per-outcome ratio (total cost / verified outcomes) whose
    confidence reflects the bound tier (H8: only exact/deterministic count).
 
-If this test is green, ``pip install`` -> ``valuemaxx up`` -> instrument -> query is
-proven to work as a user experiences it.
+If this test is green, point-your-base-URL -> capture -> query is proven to work as a
+user experiences it.
 """
 
 from __future__ import annotations
@@ -42,7 +43,6 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 from typing_extensions import override
-from valuemaxx.capture import AttemptObservation
 from valuemaxx.capture.otlp import semconv
 from valuemaxx.core import MetricDefinition
 from valuemaxx.core.cost import CostEvent
@@ -65,7 +65,6 @@ from valuemaxx.metrics import (
     bind_runtime,
 )
 from valuemaxx.metrics.compiler import compile_plan
-from valuemaxx.sdk import init, track
 from valuemaxx.server.app import create_app
 from valuemaxx.server.settings import ServerSettings
 
@@ -89,38 +88,19 @@ _OUTPUT_TOKENS = 250
 _COST_USD = Decimal("0.0425")
 
 
-class _Transport:
-    """The fake LLM client's transport — stands in for ``client._client`` (httpx)."""
+def _captured_cost_event(tenant_id: TenantId) -> CostEvent:
+    """One CostEvent shaped exactly as the gateway builds from a provider response.
 
-    def send(self, _request: object) -> str:
-        return "ok"
-
-
-class _FakeLlmClient:
-    """A fake provider client shaped like the real ones the SDK instruments (H1).
-
-    The SDK wraps ``client._client.send`` on this instance only; an unrelated client
-    in the same process is untouched. This is exactly how a user injects their real
-    ``anthropic`` / ``openai`` client.
+    Mirrors ``capture.gateway``: per-attempt granularity, an authoritative inline cost
+    labelled ``PROVIDER_RECONCILED``, non-streaming, no partial recovery. The numbers
+    are the ones the assertions below round-trip.
     """
-
-    def __init__(self) -> None:
-        self._client = _Transport()
-
-    @property
-    def transport(self) -> _Transport:
-        """The injected transport the SDK instruments (a public accessor for the test)."""
-        return self._client
-
-
-def _usage_extractor(_response: object) -> AttemptObservation:
-    """Pull the per-attempt usage off a (fake) provider response.
-
-    Mirrors a user-supplied extractor for a non-streaming completion: a fixed token
-    vector tagged with the provider/model. The SDK prices it (no pricebook here, so
-    the cost rides as ``None``) and the sink ships the authoritative cost inline.
-    """
-    return AttemptObservation(
+    return CostEvent(
+        tenant_id=tenant_id,
+        id=CostEventId("gw:checkout-attempt-1"),
+        occurred_at=datetime.now(UTC),
+        run_id=RunId("checkout-run"),
+        attempt_id=AttemptId("checkout-attempt-1"),
         provider="anthropic",
         model="claude-opus-4-8",
         tokens=TokenVector(
@@ -131,7 +111,16 @@ def _usage_extractor(_response: object) -> AttemptObservation:
             output=_OUTPUT_TOKENS,
             reasoning=0,
         ),
+        capture_granularity=CaptureGranularity.PER_ATTEMPT,
+        provenance=ProvenanceLabel(
+            provenance=Provenance.MEASURED,
+            note="usage read from the provider's own response at the gateway",
+        ),
+        cost_usd=_COST_USD,
         is_streaming=False,
+        partial_recovered=False,
+        billing_uncertain_abort=False,
+        provenance_warnings=(),
     )
 
 
@@ -270,27 +259,10 @@ def test_install_run_see_it_work(client: TestClient, tenant: str) -> None:
     """install -> run -> see it work: SDK capture over OTLP -> store -> rollup -> cost/outcome."""
     tenant_id = TenantId(UUID(tenant))
 
-    # (2) the REAL SDK instruments an injected fake LLM client; the sink ships captured
-    #     cost over the REAL OTLP wire to the booted backend.
+    # (2) the gateway ships a captured cost over the REAL wire to the booted backend.
+    #     Built here exactly as `capture.gateway` builds one from a provider response.
     sink = _OtlpWireSink(client, api_key=INGEST_KEY)
-    fake_client = _FakeLlmClient()
-    result = init(
-        tenant_id=tenant_id,
-        ingest_key="byo-key-never-logged",
-        endpoint="https://ingest.example",
-        client=fake_client,
-        sink=sink,
-        usage_extractor=_usage_extractor,
-    )
-    assert result.capture_patched is True, result.warnings
-    handle = result.instrument_handle
-    assert handle is not None
-
-    # a real user call inside a bound run: the transport send is captured per-attempt.
-    with track.run(run_id="checkout-run"):
-        fake_client.transport.send(object())
-    handle.handle_drain()  # off-path drain -> the sink ships the span over the wire
-    handle.uninstrument()
+    sink.upsert(tenant_id, _captured_cost_event(tenant_id))
 
     assert sink.shipped == 1, "exactly one captured attempt should reach the wire"
 

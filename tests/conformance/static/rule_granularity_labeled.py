@@ -60,8 +60,17 @@ def _negative_fixture() -> object:
 
 
 def _foundation_subject() -> object:
-    # the real capture path that constructs CostEvents from transport attempts.
-    return (package_src("capture") / "patch.py").read_text()
+    """Every real CostEvent construction, concatenated.
+
+    Was ``patch.py``, the SDK's in-process capturer. That path is deleted — the gateway
+    is the only producer now — so the subject is the set of modules that actually build
+    a CostEvent today. Naming them all rather than one keeps the rule from going quiet
+    again the next time a producer moves.
+    """
+    return "\n".join(
+        (package_src("capture") / name).read_text()
+        for name in ("gateway.py", "provider_costapi.py", "otlp/otlp_ingest.py")
+    )
 
 
 RULE = Rule(

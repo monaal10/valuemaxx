@@ -41,3 +41,34 @@ def test_track_run_resets_even_on_exception() -> None:
     with pytest.raises(ValueError, match="host error"):
         _raise_in_run()
     assert active_run_id.get() is None
+
+
+def test_run_binds_agent_name_and_entity_keys() -> None:
+    """test_run_binds_agent_name_and_entity_keys: parity with TypeScript's RunOptions.
+
+    TS `run(id, { agentName, entityKeys })` has always bound all three. Python bound only
+    the run id, so an outcome recorded from Python could never carry the entity keys that
+    let one unit of work span several runs.
+    """
+    from valuemaxx.core.context import active_agent_name, active_entity_keys
+
+    with track.run(run_id="r1", agent_name="screener", entity_keys={"alt_id": "alt_9"}):
+        assert active_agent_name.get() == "screener"
+        assert active_entity_keys.get() == {"alt_id": "alt_9"}
+    assert active_agent_name.get() is None
+    assert active_entity_keys.get() is None
+
+
+def test_run_restores_outer_scope_on_exception() -> None:
+    """test_run_restores_outer_scope_on_exception: nesting never leaks a stale scope."""
+    from valuemaxx.core.context import active_entity_keys
+
+    with track.run(run_id="outer", entity_keys={"alt_id": "outer"}):
+
+        def _inner_that_raises() -> None:
+            with track.run(run_id="inner", entity_keys={"alt_id": "inner"}):
+                raise ValueError("boom")
+
+        with pytest.raises(ValueError, match="boom"):
+            _inner_that_raises()
+        assert active_entity_keys.get() == {"alt_id": "outer"}

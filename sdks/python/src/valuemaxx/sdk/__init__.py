@@ -28,12 +28,15 @@ from __future__ import annotations
 
 from valuemaxx.sdk._bootstrap import InitResult, init
 from valuemaxx.sdk.config import EffectiveConfig, InitConfig
+from valuemaxx.sdk.outcomes import OutcomeRecorderConfig, record_outcome_now
 from valuemaxx.sdk.track import run
 
 __all__ = [
     "EffectiveConfig",
     "InitConfig",
     "InitResult",
+    "OutcomeRecorderConfig",
     "init",
+    "record_outcome_now",
     "run",
 ]
