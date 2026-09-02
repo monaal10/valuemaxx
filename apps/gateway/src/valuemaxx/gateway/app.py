@@ -296,6 +296,7 @@ def build_gateway(
             job_token=arm.job_token if arm is not None else None,
             provider=route.provider,
             present=upstream_request_headers.keys(),
+            enforcement_enabled=enforcement_enabled,
         )
         if injected is not None:
             name, value = injected

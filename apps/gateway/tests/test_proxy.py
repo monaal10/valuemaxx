@@ -914,3 +914,27 @@ def test_the_incumbent_arm_is_also_given_the_key() -> None:
         headers=_unkeyed_headers(),
     )
     assert upstream.seen_headers.get("x-api-key") == "sk-ant-customer-key"
+
+
+def test_no_key_is_attached_when_enforcement_is_off() -> None:
+    """THE one that costs money. Without enforcement the gateway will not rewrite the
+    model, so both arms serve the incumbent — attaching a key anyway would buy a full
+    experiment's worth of provider calls to produce a flawless parity that means
+    nothing. Caught on the live gateway, where enforcement was off and both arms came
+    back as the incumbent while authenticating fine."""
+    upstream = _Upstream()
+    app = build_gateway(
+        backend="https://api.test",
+        send_upstream=upstream,
+        send_report=_Reports(),
+        mint_id=lambda: "run_minted",
+        now_ms=lambda: 1_000,
+        experiment_policy=_KEYED_POLICY,
+        enforcement_enabled=False,
+    )
+    cast("_Client", TestClient(app)).post(
+        "/x/jt_a1b2/candidate/anthropic/v1/messages",
+        content=_messages(),
+        headers=_unkeyed_headers(),
+    )
+    assert "x-api-key" not in {k.lower() for k in upstream.seen_headers}

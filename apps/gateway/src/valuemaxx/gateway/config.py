@@ -392,6 +392,7 @@ def injected_auth_header(
     job_token: str | None,
     provider: str,
     present: Iterable[str],
+    enforcement_enabled: bool,
 ) -> tuple[str, str] | None:
     """The credential header to attach for this arm request, or ``None``.
 
@@ -399,6 +400,11 @@ def injected_auth_header(
     the customer's own key on their behalf. Every condition below is a reason NOT to,
     and each closes a different way that could go wrong:
 
+    * **Enforcement is off.** THE one that costs money. Without enforcement the gateway
+      will not rewrite the model, so both arms serve the incumbent — and attaching a key
+      anyway would buy a full experiment's worth of provider calls to produce a flawless
+      parity that means nothing. The only reason to attach a credential is to serve an
+      arm; a gateway that is not serving arms must not spend on them.
     * **No policy, or no key in it.** The ordinary deployment. Nothing is attached and
       the caller's own headers go up untouched.
     * **The job token does not match.** THE important one. The token is what proves this
@@ -410,6 +416,8 @@ def injected_auth_header(
     * **The caller already sent a credential.** They are paying; replacing their key
       would move the bill and the rate limit somewhere they did not choose.
     """
+    if not enforcement_enabled:
+        return None
     if policy is None or policy.provider_key is None:
         return None
     if policy.job_token is None or job_token is None:
