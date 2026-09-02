@@ -331,8 +331,9 @@ class OptimizationService:
     ) -> EvalGateOutcome | None:
         """Ask the customer's own suite about this cycle's candidate.
 
-        Returns ``None`` when the gate was never consulted — evals off, or no candidate
-        to ask about — which is a different fact from a gate that ran and said nothing.
+        Returns ``None`` only when the gate was never ASKED FOR — evals off, or no
+        candidate to ask about — which is a different fact from a gate that was asked
+        for and could not run. The latter returns a blocking non-result instead.
 
         A raising runner becomes a non-result rather than an exception. The gate is an
         ADDITION to prod replay, and letting its infrastructure failure crash the whole
@@ -340,8 +341,20 @@ class OptimizationService:
         first gate had already earned. It still BLOCKS the recommendation, because a
         suite we could not run has not cleared anything.
         """
-        if not policy.customer_evals_enabled or self.run_customer_eval is None:
+        if not policy.customer_evals_enabled:
+            # Never consulted, and correctly so: nobody asked for this gate.
             return None
+        if self.run_customer_eval is None:
+            # But they DID ask, and this deployment has no way to run it. Silently
+            # falling back to prod replay alone would recommend a model change to
+            # someone who asked us to check their own tests first, with nothing saying
+            # we never did. This is the same fact as "no suite was uploaded", which
+            # already blocks, and the two must not disagree about the same intent.
+            return EvalGateOutcome(
+                evaluated=False,
+                passed=None,
+                reason="eval_gate_not_configured_in_this_deployment",
+            )
         candidate = recommendation.recommended_model if recommendation is not None else None
         if candidate is None:
             return None
