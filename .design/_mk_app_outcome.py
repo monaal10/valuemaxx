@@ -1,15 +1,27 @@
+import pathlib
 import random
-import _app as A
 
-INK, DIM, FAINT, PASS, RUST, HAIR, RULE = A.INK, A.DIM, A.FAINT, A.PASS, A.RUST, A.HAIR, A.RULE
+import _app as app
 
-EV = [("14:22:06", "tkt_8841c0", "$129.00", "Support reply", "Exact", "live"),
-      ("14:19:41", "tkt_8841be", "$0.00", "Support reply", "Exact", "live"),
-      ("14:11:52", "tkt_8841ba", "$249.00", "Support reply", "Exact", "live"),
-      ("14:04:19", "tkt_8841b1", "$129.00", "Support reply", "Derived", "ramp"),
-      ("13:58:33", "—", "$59.00", "not matched", "Possible", "warn"),
-      ("13:51:07", "tkt_88419e", "$129.00", "Support reply", "Exact", "live"),
-      ("13:44:55", "tkt_884199", "$0.00", "Support reply", "Exact", "live")]
+INK, DIM, FAINT, PASS, RUST, HAIR, RULE = (
+    app.INK,
+    app.DIM,
+    app.FAINT,
+    app.PASS,
+    app.RUST,
+    app.HAIR,
+    app.RULE,
+)
+
+EV = [
+    ("14:22:06", "tkt_8841c0", "$129.00", "Support reply", "Exact", "live"),
+    ("14:19:41", "tkt_8841be", "$0.00", "Support reply", "Exact", "live"),
+    ("14:11:52", "tkt_8841ba", "$249.00", "Support reply", "Exact", "live"),
+    ("14:04:19", "tkt_8841b1", "$129.00", "Support reply", "Derived", "ramp"),
+    ("13:58:33", "—", "$59.00", "not matched", "Possible", "warn"),
+    ("13:51:07", "tkt_88419e", "$129.00", "Support reply", "Exact", "live"),
+    ("13:44:55", "tkt_884199", "$0.00", "Support reply", "Exact", "live"),
+]
 
 ev_rows = "".join(
     f'<div class="row ev">'
@@ -18,30 +30,35 @@ ev_rows = "".join(
     f'<span class="num">{v}</span>'
     f'<span style="font-size:13px;color:{DIM};">{task}</span>'
     f'<span style="text-align:right;"><span class="tag tag-{c}">{tier}</span></span></div>'
-    for t, rid, v, task, tier, c in EV)
+    for t, rid, v, task, tier, c in EV
+)
 
-MISS = [("no run id on the request", "31", "The charge had no metadata.vmx_run_id."),
-        ("run id we have never seen", "9", "Sent before the task started reporting."),
-        ("arrived after the window", "4", "More than 30 days after its run.")]
+MISS = [
+    ("no run id on the request", "31", "The charge had no metadata.vmx_run_id."),
+    ("run id we have never seen", "9", "Sent before the task started reporting."),
+    ("arrived after the window", "4", "More than 30 days after its run."),
+]
 miss_rows = "".join(
     f'<div class="row miss">'
     f'<div><div style="font-size:13.5px;">{r}</div>'
     f'<div style="font-size:12px;color:{FAINT};margin-top:3px;">{d}</div></div>'
     f'<span class="num" style="color:{RUST};">{n}</span></div>'
-    for r, n, d in MISS)
+    for r, n, d in MISS
+)
 
 random.seed(2)
 lat = "".join(
     f'<div style="flex:1;height:{h:.0f}%;background:{PASS};opacity:0.85;border-radius:1px;"></div>'
-    for h in (random.uniform(18, 100) for _ in range(28)))
+    for h in (random.uniform(18, 100) for _ in range(28))
+)
 
-css = f"""
-    .ev {{ grid-template-columns: 84px 132px 92px minmax(0,1fr) 116px; }}
-    .ev .num {{ text-align:right; }}
-    .miss {{ grid-template-columns: minmax(0,1fr) 60px; }}
-    .miss .num {{ text-align:right; }}
-    .bind {{ font-family:'Geist Mono',ui-monospace,monospace; font-size:12px;
-            background:rgba(22,22,26,0.05); border-radius:6px; padding:2px 7px; }}
+css = """
+    .ev { grid-template-columns: 84px 132px 92px minmax(0,1fr) 116px; }
+    .ev .num { text-align:right; }
+    .miss { grid-template-columns: minmax(0,1fr) 60px; }
+    .miss .num { text-align:right; }
+    .bind { font-family:'Geist Mono',ui-monospace,monospace; font-size:12px;
+            background:rgba(22,22,26,0.05); border-radius:6px; padding:2px 7px; }
 """
 
 body = f"""
@@ -102,10 +119,13 @@ body = f"""
     </div>
 """
 
-action = ('<div style="display:flex;align-items:center;gap:20px;">'
-          '<span class="tag tag-live">receiving</span>'
-          '<button class="pill pill-ghost">Stop counting this</button></div>')
+action = (
+    '<div style="display:flex;align-items:center;gap:20px;">'
+    '<span class="tag tag-live">receiving</span>'
+    '<button class="pill pill-ghost">Stop counting this</button></div>'
+)
 
-open("AppOutcome.dc.html", "w").write(A.shell(
-    "ticket_resolved", "An outcome, from stripe", "Outcomes", body, css, action))
+pathlib.Path("AppOutcome.dc.html").write_text(
+    app.shell("ticket_resolved", "An outcome, from stripe", "Outcomes", body, css, action)
+)
 print("wrote AppOutcome.dc.html")

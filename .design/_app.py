@@ -3,8 +3,7 @@
 GROUND, INK, DIM, FAINT = "#d7d7d0", "#16161a", "#55565c", "#83848a"
 PAPER, RULE, PASS, RUST = "#f3f0e9", "rgba(22,22,26,0.13)", "#1f7a52", "#b3502c"
 HAIR = "rgba(22,22,26,0.09)"
-FONTS = ("family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500"
-         "&family=Geist+Mono:wght@400;500")
+FONTS = "family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500&family=Geist+Mono:wght@400;500"
 
 BASE = f"""    body {{ margin:0; }}
     .k {{ font-family:'Geist Mono',ui-monospace,monospace; font-size:9.5px; letter-spacing:0.1em;
@@ -54,11 +53,13 @@ BASE = f"""    body {{ margin:0; }}
                    gap:20px; padding-bottom:12px; border-bottom:1px solid {HAIR}; }}"""
 
 
-def shell(title: str, caption: str, current: str, body: str, extra_css: str = "",
-          action: str = "") -> str:
+def shell(
+    title: str, caption: str, current: str, body: str, extra_css: str = "", action: str = ""
+) -> str:
     nav = "".join(
         f'<a class="navlink{" on" if n == current else ""}" href="#">{n}</a>'
-        for n in ("Tasks", "Outcomes", "Setup"))
+        for n in ("Tasks", "Outcomes", "Setup")
+    )
     return f"""<!doctype html>
 <html><head><meta charset="utf-8"><script src="./support.js"></script></head><body><x-dc>
 <helmet>

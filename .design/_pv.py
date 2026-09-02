@@ -1,16 +1,19 @@
+import pathlib
 import sys
 
 src, out = sys.argv[1], sys.argv[2]
-s = open(src).read()
+s = pathlib.Path(src).read_text()
 body = s.split("<x-dc>", 1)[1].split("</x-dc>", 1)[0]
 helmet = body.split("<helmet>", 1)[1].split("</helmet>", 1)[0]
 markup = body.split("</helmet>", 1)[1]
 
 extra = ""
 if 'id="lg-root"' in markup:
-    lg = open("_lg.js").read()
-    extra = (f"<script>{lg}</script><script>requestAnimationFrame(()=>"
-             "requestAnimationFrame(()=>mountLiquidGlass(document.getElementById('lg-root'))));</script>")
+    lg = pathlib.Path("_lg.js").read_text()
+    extra = (
+        f"<script>{lg}</script><script>requestAnimationFrame(()=>"
+        "requestAnimationFrame(()=>mountLiquidGlass(document.getElementById('lg-root'))));</script>"
+    )
 
 # The preview drops the <script data-dc-script> block, so componentDidMount is lifted
 # out and run directly. Hand-copying it into the preview instead is what let the two
@@ -25,6 +28,8 @@ if "componentDidMount() {" in s:
             break
     extra += f"<script>(function(){{{rest[:end]}}})();</script>"
 
-open(out, "w").write(f"<!doctype html><html><head><meta charset='utf-8'>{helmet}</head>"
-                     f"<body style='margin:0'>{markup}{extra}</body></html>")
+pathlib.Path(out).write_text(
+    f"<!doctype html><html><head><meta charset='utf-8'>{helmet}</head>"
+    f"<body style='margin:0'>{markup}{extra}</body></html>"
+)
 print("ok", out)

@@ -1,36 +1,54 @@
-import _app as A
+import pathlib
 
-INK, DIM, FAINT, PASS, RUST, HAIR, RULE = A.INK, A.DIM, A.FAINT, A.PASS, A.RUST, A.HAIR, A.RULE
+import _app as app
+
+INK, DIM, FAINT, PASS, RUST, HAIR, RULE = (
+    app.INK,
+    app.DIM,
+    app.FAINT,
+    app.PASS,
+    app.RUST,
+    app.HAIR,
+    app.RULE,
+)
 
 BRAND = {"stripe": "#635BFF", "hubspot": "#FF7A59", "salesforce": "#00A1E0"}
-CONN = [("stripe", "invoice_paid · charge_succeeded", "1,204 last 30 days", "live"),
-        ("hubspot", "deal → closedwon", "68 last 30 days", "live"),
-        ("salesforce", "opportunity → won", "waiting for the first event", "idle")]
+CONN = [
+    ("stripe", "invoice_paid · charge_succeeded", "1,204 last 30 days", "live"),
+    ("hubspot", "deal → closedwon", "68 last 30 days", "live"),
+    ("salesforce", "opportunity → won", "waiting for the first event", "idle"),
+]
 
 # The marks come from their own files rather than being scraped back out of a
 # generated page — that coupling broke the moment the page's generator went.
-paths = {n: open(f"_icon_{n}.txt").read().strip() for n in BRAND}
+paths = {n: pathlib.Path(f"_icon_{n}.txt").read_text().strip() for n in BRAND}
 
 conn_rows = "".join(
     f'<div class="row conn">'
     f'<div style="display:flex;align-items:center;gap:12px;">'
-    f'<svg viewBox="0 0 24 24" width="19" height="19" fill="{BRAND[n]}"><path d="{paths[n]}"/></svg>'
+    f'<svg viewBox="0 0 24 24" width="19" height="19" fill="{BRAND[n]}"><path '
+    f'd="{paths[n]}"/></svg>'
     f'<span style="font-size:14px;">{n}</span></div>'
     f'<div class="m" style="font-size:12px;color:{DIM};">{ev}</div>'
     f'<div class="m" style="font-size:12px;color:{FAINT};">{vol}</div>'
     f'<div><span class="tag tag-{t}">{"receiving" if t == "live" else "no events yet"}</span></div>'
-    f'</div>' for n, ev, vol, t in CONN)
+    f"</div>"
+    for n, ev, vol, t in CONN
+)
 
-KEYS = [("openai", "prod", "sk-…7f2a", "12 Aug"),
-        ("anthropic", "prod", "sk-ant-…9c14", "12 Aug"),
-        ("google", "staging", "AIza…b8", "27 Aug")]
+KEYS = [
+    ("openai", "prod", "sk-…7f2a", "12 Aug"),
+    ("anthropic", "prod", "sk-ant-…9c14", "12 Aug"),
+    ("google", "staging", "AIza…b8", "27 Aug"),
+]
 key_rows = "".join(
     f'<div class="row key"><span style="font-size:14px;">{p}</span>'
     f'<span class="m" style="font-size:12px;color:{DIM};">{lab}</span>'
     f'<span class="m" style="font-size:12px;color:{FAINT};">{k}</span>'
     f'<span class="m" style="font-size:12px;color:{FAINT};">{d}</span>'
     f'<span class="k" style="text-align:right;color:{INK};">Replace</span></div>'
-    for p, lab, k, d in KEYS)
+    for p, lab, k, d in KEYS
+)
 
 css = f"""
     .conn {{ grid-template-columns: 170px minmax(0,1fr) 190px 130px; }}
@@ -91,6 +109,7 @@ body = f"""
     </div>
 """
 
-open("AppSetup.dc.html", "w").write(A.shell(
-    "Setup", "Keys, connections, and the two calls", "Setup", body, css))
+pathlib.Path("AppSetup.dc.html").write_text(
+    app.shell("Setup", "Keys, connections, and the two calls", "Setup", body, css)
+)
 print("wrote AppSetup.dc.html")

@@ -1,14 +1,50 @@
+import pathlib
 import random
-import _app as A
 
-INK, DIM, FAINT, PASS, RUST, HAIR, RULE = A.INK, A.DIM, A.FAINT, A.PASS, A.RUST, A.HAIR, A.RULE
+import _app as app
 
-CAND = [("claude-sonnet-5", "effort=high · max 2048", "$2.10", "−0.0%", "428 ms", "baseline", "idle"),
-        ("claude-sonnet-5", "effort=med · max 2048", "$1.94", "−0.4%", "391 ms", "beaten", "idle"),
-        ("gpt-5.5-mini", "effort=med · max 1024", "$1.71", "−1.9%", "610 ms", "beaten", "idle"),
-        ("gpt-5.5-mini", "effort=low · max 1024", "$1.44", "−4.8%", "402 ms", "below your floor", "warn"),
-        ("claude-haiku-4-5", "effort=high · max 2048", "$1.88", "−0.9%", "1,240 ms", "too slow", "warn"),
-        ("claude-haiku-4-5", "effort=low · max 1024", "$1.62", "−1.1%", "356 ms", "live · 100%", "live")]
+INK, DIM, FAINT, PASS, RUST, HAIR, RULE = (
+    app.INK,
+    app.DIM,
+    app.FAINT,
+    app.PASS,
+    app.RUST,
+    app.HAIR,
+    app.RULE,
+)
+
+CAND = [
+    ("claude-sonnet-5", "effort=high · max 2048", "$2.10", "−0.0%", "428 ms", "baseline", "idle"),
+    ("claude-sonnet-5", "effort=med · max 2048", "$1.94", "−0.4%", "391 ms", "beaten", "idle"),
+    ("gpt-5.5-mini", "effort=med · max 1024", "$1.71", "−1.9%", "610 ms", "beaten", "idle"),
+    (
+        "gpt-5.5-mini",
+        "effort=low · max 1024",
+        "$1.44",
+        "−4.8%",
+        "402 ms",
+        "below your floor",
+        "warn",
+    ),
+    (
+        "claude-haiku-4-5",
+        "effort=high · max 2048",
+        "$1.88",
+        "−0.9%",
+        "1,240 ms",
+        "too slow",
+        "warn",
+    ),
+    (
+        "claude-haiku-4-5",
+        "effort=low · max 1024",
+        "$1.62",
+        "−1.1%",
+        "356 ms",
+        "live · 100%",
+        "live",
+    ),
+]
 
 cand_rows = "".join(
     f'<div class="row cand">'
@@ -16,20 +52,24 @@ cand_rows = "".join(
     f'<div class="path">{c}</div></div>'
     f'<div class="num">{p}</div>'
     f'<div class="num" style="color:{DIM};">{q}</div>'
-    f'<div class="num" style="color:{DIM};">{l}</div>'
+    f'<div class="num" style="color:{DIM};">{lat}</div>'
     f'<div><span class="tag tag-{t}">{v}</span></div></div>'
-    for m, c, p, q, l, v, t in CAND)
+    for m, c, p, q, lat, v, t in CAND
+)
 
-HIST = [("Now", "claude-haiku-4-5 · effort=low", "live · 100%", "live"),
-        ("2 days ago", "claude-haiku-4-5 · effort=low", "rolled 25% → 100%", "ramp"),
-        ("4 days ago", "gpt-5.5-mini · effort=low", "stopped — quality slipped", "warn"),
-        ("9 days ago", "claude-sonnet-5 · effort=high", "baseline", "idle")]
+HIST = [
+    ("Now", "claude-haiku-4-5 · effort=low", "live · 100%", "live"),
+    ("2 days ago", "claude-haiku-4-5 · effort=low", "rolled 25% → 100%", "ramp"),
+    ("4 days ago", "gpt-5.5-mini · effort=low", "stopped — quality slipped", "warn"),
+    ("9 days ago", "claude-sonnet-5 · effort=high", "baseline", "idle"),
+]
 hist_rows = "".join(
     f'<div class="hist">'
     f'<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">'
     f'<span class="k">{w}</span><span class="tag tag-{t}">{v}</span></div>'
     f'<div class="m" style="font-size:11.5px;color:{DIM};margin-top:4px;">{d}</div></div>'
-    for w, d, v, t in HIST)
+    for w, d, v, t in HIST
+)
 
 random.seed(4)
 n = 30
@@ -37,13 +77,15 @@ pts = [max(0.2, min(1.0, 1 - (i / n) * 0.44 + random.uniform(-0.07, 0.07))) for 
 bars = "".join(
     f'<div style="flex:1;height:{v * 100:.0f}%;background:{PASS if i >= 18 else INK};'
     f'opacity:{0.9 if i >= 18 else 0.72};border-radius:1px;"></div>'
-    for i, v in enumerate(pts))
+    for i, v in enumerate(pts)
+)
 
 ramp = "".join(
     f'<div style="display:flex;flex-direction:column;align-items:center;gap:7px;">'
     f'<div style="width:44px;height:{h}px;background:{PASS};border-radius:2px;"></div>'
     f'<span class="k">{lab}</span></div>'
-    for lab, h in [("1%", 7), ("5%", 17), ("25%", 38), ("100%", 68)])
+    for lab, h in [("1%", 7), ("5%", 17), ("25%", 38), ("100%", 68)]
+)
 
 css = f"""
     .cand {{ grid-template-columns: minmax(0,1fr) 84px 84px 92px 150px; }}
@@ -125,10 +167,13 @@ body = f"""
     </div>
 """
 
-action = ('<div style="display:flex;align-items:center;gap:14px;">'
-          f'<span class="tag tag-live">live &middot; 100%</span>'
-          '<button class="pill pill-ghost">Pause</button></div>')
+action = (
+    '<div style="display:flex;align-items:center;gap:14px;">'
+    '<span class="tag tag-live">live &middot; 100%</span>'
+    '<button class="pill pill-ghost">Pause</button></div>'
+)
 
-open("AppTask.dc.html", "w").write(A.shell(
-    "Support reply", "apps/api/support/reply.py:42", "Tasks", body, css, action))
+pathlib.Path("AppTask.dc.html").write_text(
+    app.shell("Support reply", "apps/api/support/reply.py:42", "Tasks", body, css, action)
+)
 print("wrote AppTask.dc.html")

@@ -1,16 +1,28 @@
+import pathlib
 import random
-import _app as A
 
-INK, DIM, FAINT, PASS, RUST, HAIR, RULE = A.INK, A.DIM, A.FAINT, A.PASS, A.RUST, A.HAIR, A.RULE
+import _app as app
+
+INK, DIM, FAINT, PASS, RUST, HAIR, RULE = (
+    app.INK,
+    app.DIM,
+    app.FAINT,
+    app.PASS,
+    app.RUST,
+    app.HAIR,
+    app.RULE,
+)
 
 # Cost-each lived here in the first draft, which made every row a restatement of its
 # task. This screen answers one question instead: can the measurement be trusted.
-OUT = [("ticket_resolved", "Support reply", "2,412", "4 min", "stripe", "Exact", "live"),
-       ("invoice_paid", "Invoice classifier", "3,041", "2 min", "stripe", "Exact", "live"),
-       ("doc_approved", "Doc summariser", "857", "instant", "your own code", "Exact", "live"),
-       ("deal_won", "Lead enrichment", "68", "2.4 days", "hubspot", "Exact", "live"),
-       ("meeting_kept", "Lead enrichment", "112", "18 hrs", "salesforce", "Derived", "ramp"),
-       ("email_replied", "Onboarding email", "44", "—", "no run id", "Unmatched", "warn")]
+OUT = [
+    ("ticket_resolved", "Support reply", "2,412", "4 min", "stripe", "Exact", "live"),
+    ("invoice_paid", "Invoice classifier", "3,041", "2 min", "stripe", "Exact", "live"),
+    ("doc_approved", "Doc summariser", "857", "instant", "your own code", "Exact", "live"),
+    ("deal_won", "Lead enrichment", "68", "2.4 days", "hubspot", "Exact", "live"),
+    ("meeting_kept", "Lead enrichment", "112", "18 hrs", "salesforce", "Derived", "ramp"),
+    ("email_replied", "Onboarding email", "44", "—", "no run id", "Unmatched", "warn"),
+]
 
 rows = "".join(
     f'<div class="row out">'
@@ -20,7 +32,8 @@ rows = "".join(
     f'<div class="num">{cnt}</div>'
     f'<div class="num" style="color:{DIM};">{lag}</div>'
     f'<div><span class="tag tag-{t}">{tier}</span></div></div>'
-    for n, task, cnt, lag, src, tier, t in OUT)
+    for n, task, cnt, lag, src, tier, t in OUT
+)
 
 random.seed(9)
 DAYS = 34
@@ -28,12 +41,13 @@ bars = "".join(
     f'<div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;">'
     f'<div style="height:{b:.0f}px;background:{RUST};opacity:0.30;border-radius:1px;"></div>'
     f'<div style="height:{a:.0f}px;background:{PASS};border-radius:1px;"></div></div>'
-    for a, b in ((random.uniform(38, 76), random.uniform(3, 15)) for _ in range(DAYS)))
+    for a, b in ((random.uniform(38, 76), random.uniform(3, 15)) for _ in range(DAYS))
+)
 
-css = f"""
-    .out {{ grid-template-columns: minmax(0,1fr) 186px 78px 104px 140px; }}
-    .out .num {{ text-align:right; }}
-    .out > div:last-child {{ text-align:right; }}
+css = """
+    .out { grid-template-columns: minmax(0,1fr) 186px 78px 104px 140px; }
+    .out .num { text-align:right; }
+    .out > div:last-child { text-align:right; }
 """
 
 body = f"""
@@ -78,7 +92,14 @@ body = f"""
     </div>
 """
 
-open("AppOutcomes.dc.html", "w").write(A.shell(
-    "Outcomes", "Whether the measurement can be trusted", "Outcomes", body, css,
-    '<button class="pill pill-ghost">Export</button>'))
+pathlib.Path("AppOutcomes.dc.html").write_text(
+    app.shell(
+        "Outcomes",
+        "Whether the measurement can be trusted",
+        "Outcomes",
+        body,
+        css,
+        '<button class="pill pill-ghost">Export</button>',
+    )
+)
 print("wrote AppOutcomes.dc.html")

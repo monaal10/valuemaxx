@@ -5,8 +5,10 @@ you came to find out, with a sentence beside it and everything else demoted to a
 quiet list underneath. A tool that answers before it enumerates.
 """
 
-import _app as A
-from _opts import INK, DIM, FAINT, PASS, RUST, HAIR, RULE, TASKS, spark
+import pathlib
+
+import _app as app
+from _opts import DIM, FAINT, HAIR, INK, PASS, RULE, TASKS
 
 rows = "".join(
     f'<a class="lrow" href="#">'
@@ -15,8 +17,9 @@ rows = "".join(
     f'<span class="lnum">{c}</span>'
     f'<span class="ldelta" style="color:{PASS if d else FAINT};">{f"{d}%" if d else "—"}</span>'
     f'<span class="lstate"><span class="tag tag-{tag}">{st}</span></span>'
-    f'</a>'
-    for n, p, c, s, o, st, tag, seed, d in TASKS)
+    f"</a>"
+    for n, p, c, s, o, st, tag, seed, d in TASKS
+)
 
 css = f"""
     /* The answer, then the working. The hero's proportions on a tool: one figure
@@ -77,7 +80,14 @@ body = f"""
     {rows}
 """
 
-open("OptB.dc.html", "w").write(
-    A.shell("Tasks", "What your product does with a model", "Tasks", body, css,
-            '<button class="pill pill-solid">Connect an app</button>'))
+pathlib.Path("OptB.dc.html").write_text(
+    app.shell(
+        "Tasks",
+        "What your product does with a model",
+        "Tasks",
+        body,
+        css,
+        '<button class="pill pill-solid">Connect an app</button>',
+    )
+)
 print("wrote OptB.dc.html")

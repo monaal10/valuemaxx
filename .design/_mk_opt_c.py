@@ -5,9 +5,11 @@ is that the search never stops. So the console shows it running, for real, on th
 task you have selected: the plot is the page and the list is a rail beside it.
 """
 
+import pathlib
 import random
-import _app as A
-from _opts import INK, DIM, FAINT, PASS, RUST, HAIR, RULE, GROUND, TASKS
+
+import _app as app
+from _opts import DIM, FAINT, HAIR, INK, PASS, RULE, RUST, TASKS
 
 random.seed(19)
 XL, XR, YT, YB, FLOOR = 40, 560, 20, 300, 214
@@ -24,23 +26,28 @@ dots = "".join(
     f'<circle cx="{x:.0f}" cy="{y:.0f}" r="4.6" fill="'
     + (RUST if y > FLOOR else (RUST if id((x, y)) in slow else PASS))
     + f'" opacity="{0.22 if y > FLOOR else 1}"/>'
-    for x, y in pts)
+    for x, y in pts
+)
 
-cand = [("claude-haiku-4-5", "effort=low", "$1.62", "live", "live"),
-        ("gpt-5.5-mini", "effort=med", "$1.71", "beaten", "idle"),
-        ("gpt-5.5-mini", "effort=low", "$1.44", "below floor", "warn"),
-        ("claude-haiku-4-5", "effort=high", "$1.88", "too slow", "warn")]
+cand = [
+    ("claude-haiku-4-5", "effort=low", "$1.62", "live", "live"),
+    ("gpt-5.5-mini", "effort=med", "$1.71", "beaten", "idle"),
+    ("gpt-5.5-mini", "effort=low", "$1.44", "below floor", "warn"),
+    ("claude-haiku-4-5", "effort=high", "$1.88", "too slow", "warn"),
+]
 cand_rows = "".join(
     f'<div class="crow"><span class="m">{m}</span><span class="m cdim">{c}</span>'
     f'<span class="m cnum">{p}</span>'
     f'<span class="cver"><span class="tag tag-{t}">{v}</span></span></div>'
-    for m, c, p, v, t in cand)
+    for m, c, p, v, t in cand
+)
 
 nav_rows = "".join(
     f'<a class="trow{" on" if i == 0 else ""}" href="#">'
     f'<span class="tname">{n}</span><span class="tnum m">{c}</span>'
     f'<span class="tdot tdot-{tag}"></span></a>'
-    for i, (n, p, c, s, o, st, tag, seed, d) in enumerate(TASKS))
+    for i, (n, p, c, s, o, st, tag, seed, d) in enumerate(TASKS)
+)
 
 css = f"""
     /* The product's own object, running. The list is a rail; the search is the
@@ -123,7 +130,14 @@ body = f"""
     </div>
 """
 
-open("OptC.dc.html", "w").write(
-    A.shell("Support reply", "apps/api/support/reply.py:42", "Tasks", body, css,
-            '<button class="pill pill-ghost">Stop</button>'))
+pathlib.Path("OptC.dc.html").write_text(
+    app.shell(
+        "Support reply",
+        "apps/api/support/reply.py:42",
+        "Tasks",
+        body,
+        css,
+        '<button class="pill pill-ghost">Stop</button>',
+    )
+)
 print("wrote OptC.dc.html")

@@ -41,6 +41,19 @@ runtime-evaluated-base-classes = [
 ]
 
 [lint.per-file-ignores]
+# `.design/*.py` render design mockups by emitting HTML/SVG inside multi-line f-strings.
+# Two rules misfire on markup, and only on markup:
+#
+#   E501   — the long "lines" are HTML content, not code. Wrapping them inserts newlines
+#            into the generated `.dc.html`, so it is not a formatting no-op.
+#   RUF001 — `−` is U+2212 MINUS SIGN, the correct glyph for "−23%" in a rendered
+#            design. A hyphen would be typographically wrong.
+#
+# Everything else in `.design/` is held to the same bar as the rest of the repo: unused
+# imports, bad aliases, ambiguous names, unclosed file handles and import ordering were
+# fixed, not ignored.
+".design/*.py" = ["E501", "RUF001"]
+
 # Tests: asserts are the point; annotating every fixture return adds no safety.
 "**/tests/**" = ["S101", "ANN201", "ANN001"]
 "tests/**" = ["S101", "ANN201", "ANN001"]
