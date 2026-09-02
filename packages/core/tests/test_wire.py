@@ -47,6 +47,9 @@ def test_generate_wire_fixture_matches_the_constants(tmp_path: Path) -> None:
         "baggage_run_id_key": wire.BAGGAGE_RUN_ID_KEY,
         "injected_run_id_field": wire.INJECTED_RUN_ID_FIELD,
         "run_id_header": wire.RUN_ID_HEADER,
+        "outcome_path": wire.OUTCOME_PATH,
+        "outcome_key_header": wire.OUTCOME_KEY_HEADER,
+        "outcome_fields": list(wire.OUTCOME_FIELDS),
     }
     # deterministic serialisation (sorted keys, 2-space indent, trailing newline).
     assert out.read_text() == json.dumps(payload, indent=2, sort_keys=True) + "\n"
@@ -67,3 +70,39 @@ def test_wire_fixture_carries_the_run_id_header(tmp_path: Path) -> None:
     out = tmp_path / "run_id_wire.json"
     wire.generate_wire_fixture(out)
     assert json.loads(out.read_text())["run_id_header"] == wire.RUN_ID_HEADER
+
+
+def test_outcome_wire_names_the_route_and_auth_header() -> None:
+    """test_outcome_wire_names_the_route_and_auth_header: one owner for the outcome call."""
+    assert wire.OUTCOME_PATH == "/v1/outcome"
+    assert wire.OUTCOME_KEY_HEADER == "x-vmx-key"
+
+
+def test_outcome_wire_fields_are_the_alias_body() -> None:
+    """test_outcome_wire_fields_are_the_alias_body: the field set both SDKs may send.
+
+    Deliberately excludes `binding`, `tier` and `signal_class`. A caller that could send
+    those would be asserting how much to trust its own event; the cascade decides the
+    tier and the SignalClassMapper the class.
+    """
+    assert wire.OUTCOME_FIELDS == (
+        "entity",
+        "identifier",
+        "name",
+        "occurred_at",
+        "run_id",
+        "signal",
+        "value",
+    )
+    for forbidden in ("binding", "tier", "signal_class", "tenant_id", "source"):
+        assert forbidden not in wire.OUTCOME_FIELDS
+
+
+def test_wire_fixture_carries_the_outcome_contract(tmp_path: Path) -> None:
+    """test_wire_fixture_carries_the_outcome_contract: TS reads it from the fixture."""
+    out = tmp_path / "run_id_wire.json"
+    wire.generate_wire_fixture(out)
+    payload = json.loads(out.read_text())
+    assert payload["outcome_path"] == wire.OUTCOME_PATH
+    assert payload["outcome_key_header"] == wire.OUTCOME_KEY_HEADER
+    assert payload["outcome_fields"] == list(wire.OUTCOME_FIELDS)

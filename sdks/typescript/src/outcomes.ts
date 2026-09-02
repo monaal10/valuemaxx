@@ -30,9 +30,14 @@
  * turn a working feature into a broken one.
  */
 import { activeEntityKeys, activeRunId } from "./run.js";
+import wire from "./run_id_wire.json" with { type: "json" };
 
-const OUTCOME_PATH = "/v1/outcome";
-const KEY_HEADER = "x-vmx-key";
+// Route, auth header and the legal field set all come from the generated wire fixture,
+// which is produced from `valuemaxx.core.wire` — the single source the gateway reads too.
+// A literal here would be a third copy that agrees only by coincidence.
+const OUTCOME_PATH = wire.outcome_path;
+const KEY_HEADER = wire.outcome_key_header;
+const OUTCOME_FIELDS: readonly string[] = wire.outcome_fields;
 
 /** What `recordOutcomeNow` needs to reach the gateway. */
 export interface OutcomeRecorderConfig {
@@ -82,6 +87,14 @@ export async function recordOutcomeNow(
   }
   if (outcome.identifier !== undefined) {
     body.identifier = outcome.identifier;
+  }
+
+  // Proves the body cannot grow a field the contract disallows — a `binding` or
+  // `signal_class` here would be the SDK asserting trust the cascade owns.
+  for (const key of Object.keys(body)) {
+    if (!OUTCOME_FIELDS.includes(key)) {
+      throw new Error(`outcome body left the contract: ${key}`);
+    }
   }
 
   const base = config.endpoint.replace(/\/+$/, "");

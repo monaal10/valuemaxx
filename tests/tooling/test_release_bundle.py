@@ -16,6 +16,7 @@ exclusion with a reason. Silence is not an option.
 from __future__ import annotations
 
 import importlib.util
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -105,3 +106,50 @@ def test_published_sdk_wheel_carries_only_the_capture_path() -> None:
 def test_the_backend_bundle_is_a_superset_of_the_sdk_bundle() -> None:
     """The image must contain everything the SDK does, or `valuemaxx[server]` cannot boot."""
     assert _bundled("sdk") <= _bundled("backend")
+
+
+def _sdk_bundled_modules() -> set[str]:
+    """The `valuemaxx.*` modules the PUBLISHED wheel actually carries."""
+    source = _BUNDLER.read_text()
+    sdk_block = source[source.index("_SDK_BUNDLE") : source.index("_BACKEND_BUNDLE")]
+    force_included = set(re.findall(r'"valuemaxx/([a-z_]+)"', sdk_block))
+    # `sdk` is the package being built, not force-included into itself.
+    return force_included | {"sdk"}
+
+
+def _declared_console_scripts() -> dict[str, str]:
+    """Every console script the published SDK declares, mapped to its module root."""
+    pyproject = (_ROOT / "sdks" / "python" / "pyproject.toml").read_text()
+    if "[project.scripts]" not in pyproject:
+        return {}  # no scripts declared is the safe state, not an error
+    block = pyproject[pyproject.index("[project.scripts]") :]
+    block = block[: block.index("\n[")] if "\n[" in block else block
+    found: dict[str, str] = {}
+    for name, target in re.findall(r"^([a-z0-9-]+) = \"(valuemaxx\.[^\"]+)\"", block, re.M):
+        found[name] = target.split(".")[1]
+    return found
+
+
+def test_every_console_script_points_at_a_module_the_wheel_ships() -> None:
+    """test_every_console_script_points_at_a_module_the_wheel_ships: no dead commands.
+
+    A console script whose module is not in the wheel installs fine and dies on first
+    run with ModuleNotFoundError. That is worse than the command not existing, because
+    the user has no way to tell a broken install from a broken product.
+
+    It happened: narrowing the bundle to stop publishing the backend left
+    `valuemaxx = valuemaxx.cli._entry:main` and
+    `valuemaxx-eval-runner = valuemaxx.eval_runner.__main__:main` declared while
+    shipping neither module. Ship the module or drop the script — never one without
+    the other.
+    """
+    shipped = _sdk_bundled_modules()
+    dead = {
+        name: module
+        for name, module in _declared_console_scripts().items()
+        if module not in shipped
+    }
+    assert dead == {}, (
+        f"console scripts point at modules the SDK wheel does not ship: {dead}. "
+        f"Wheel carries: {sorted(shipped)}"
+    )

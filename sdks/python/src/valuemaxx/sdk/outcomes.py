@@ -27,17 +27,15 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
 
 from valuemaxx.core.context import active_entity_keys, active_run_id
+from valuemaxx.core.wire import OUTCOME_FIELDS, OUTCOME_KEY_HEADER, OUTCOME_PATH
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
     from decimal import Decimal
 
 
-# The gateway forwards this to the backend's `/outcome` alias. Posting to the backend's
-# `bind_outcome` directly would make the host configure a SECOND address and hand-build a
-# full OutcomeEvent envelope — the thing the alias exists to avoid.
-_OUTCOME_PATH = "/v1/outcome"
-_KEY_HEADER = "x-vmx-key"
+# The route, the auth header and the legal field set all come from core.wire, which is
+# the single source both SDKs and the gateway read. A literal here would be a third copy.
 
 
 class _Response(Protocol):
@@ -97,8 +95,12 @@ def record_outcome_now(
     if identifier is not None:
         body["identifier"] = identifier
 
-    url = f"{config.endpoint.rstrip('/')}{_OUTCOME_PATH}"
-    headers = {"content-type": "application/json", _KEY_HEADER: config.ingest_key}
+    # Proves the body cannot grow a field the contract does not allow — a `binding` or
+    # `signal_class` here would be the SDK asserting trust the cascade owns.
+    assert set(body) <= set(OUTCOME_FIELDS), f"outcome body left the contract: {set(body)}"
+
+    url = f"{config.endpoint.rstrip('/')}{OUTCOME_PATH}"
+    headers = {"content-type": "application/json", OUTCOME_KEY_HEADER: config.ingest_key}
     response = config.post(url, headers, json.dumps(body).encode())
     if not 200 <= response.status_code < 300:
         raise RuntimeError(f"outcome POST responded {response.status_code}")
