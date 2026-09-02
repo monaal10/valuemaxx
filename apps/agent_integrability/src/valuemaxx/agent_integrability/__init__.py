@@ -11,7 +11,6 @@ Ships everything an LLM agent needs to integrate valuemaxx honestly:
   return UNCONFIRMED drafts (a human confirms; never auto-applied);
 - the per-framework ``examples/`` (each a runnable snippet + a validating
   outcomes.yaml), located via :func:`examples_dir`;
-- the Claude Code Skill at ``skill/SKILL.md``.
 """
 
 from __future__ import annotations
@@ -34,11 +33,6 @@ def examples_dir() -> Path:
     return Path(__file__).resolve().parent / "examples"
 
 
-def skill_path() -> Path:
-    """The path to the shipped Claude Code Skill (``skill/SKILL.md``)."""
-    return Path(__file__).resolve().parent / "skill" / "SKILL.md"
-
-
 __all__ = [
     "DEFAULT_CAPABILITY_MODULES",
     "KNOWN_DUPLICATE_NAMES",
@@ -47,6 +41,5 @@ __all__ = [
     "generate_llms_txt",
     "register_modules",
     "register_scaffold_caps",
-    "skill_path",
     "write_agents_md",
 ]

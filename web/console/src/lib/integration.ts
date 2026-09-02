@@ -6,12 +6,15 @@
  * work.
  *
  * The agent prompt is SELF-CONTAINED, and it is a CONVERSATION rather than a
- * task. The repo's own onboarding skill tells an agent to read `llms.txt` and
- * `SKILL.md`, which is correct for someone who cloned the repo and useless for a
- * customer who never will. And an agent that scans and implements in one pass has
- * decided, on the user's behalf, the two things only the user knows: what a unit
- * of work is, and which outcomes are worth money. So the prompt gates twice and
- * makes the agent present options rather than ask open questions.
+ * task. This file is now the ONLY onboarding instruction: `docs/onboarding/SKILL.md`
+ * was deleted, having told an agent to read `llms.txt` and the repo — correct for
+ * someone who cloned it, useless for a customer who never will — and to run a
+ * `valuemaxx onboard` scanner that pip no longer ships.
+ *
+ * An agent that scans and implements in one pass has decided, on the user's behalf,
+ * the two things only the user knows: what a unit of work is, and which outcomes are
+ * worth money. So the prompt gates twice and makes the agent present options rather
+ * than ask open questions.
  */
 
 export function pythonSnippet(gateway: string, key: string): string {

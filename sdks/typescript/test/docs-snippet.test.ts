@@ -7,8 +7,9 @@
  * longer exists, because capture moved to the gateway and `init()` now wires only the
  * run carry.
  *
- * If one of these fails, fix the DOCS (README.md, docs/onboarding/SKILL.md, and the
- * `## integrating` section generated into llms.txt) in the same change — not just the
+ * If one of these fails, fix the DOCS (README.md, the console's agent prompt in
+ * `web/console/src/lib/integration.ts`, and the `## integrating` section generated
+ * into llms.txt) in the same change — not just the
  * assertion.
  */
 

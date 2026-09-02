@@ -84,9 +84,9 @@ To check an outcomes.yaml, call `validate_outcome_rule`. To preview a draft, cal
 
 ## integrating valuemaxx into a codebase (do this without reading our source)
 
-Everything you need is here and in `docs/onboarding/SKILL.md`. Do NOT clone or read
-the valuemaxx source to figure out the integration — if something is missing here,
-that is a documentation bug worth reporting, not a reason to go source-diving.
+Everything you need is HERE. Do NOT clone or read the valuemaxx source to figure out
+the integration — if something is missing here, that is a documentation bug worth
+reporting, not a reason to go source-diving.
 
 STEP 0 — THE APPROVAL GATES. This integration edits the host's PRODUCTION LLM call
 path. There are THREE points where you STOP and wait for a human, and you must not
@@ -106,7 +106,6 @@ edit a single file before the first one:
   This comes
   first because the boundary determines where capture is wired — deciding it after
   is backwards. Entity keys cannot be backfilled, so this decision has a deadline.
-  Full procedure in `docs/onboarding/SKILL.md`.
   Gate 2 (before any capture wiring): present the exact list of files you would
   change with one line on why each, which model-call entry points it covers and
   which it does NOT, and anything you had to assume. Then ask which scope they
