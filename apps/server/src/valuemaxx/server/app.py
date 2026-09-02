@@ -52,6 +52,7 @@ from valuemaxx.capture.pricing import compute_cost_usd
 from valuemaxx.core import LabelSource, PriceBook
 from valuemaxx.core.enums import Provenance
 from valuemaxx.core.ids import TenantId
+from valuemaxx.domain.eval import ProviderKeyRef
 from valuemaxx.eval import EvalService
 from valuemaxx.eval import bind_runtime as bind_eval_runtime
 from valuemaxx.eval.providers import (
@@ -76,13 +77,13 @@ from valuemaxx.server.auth_sender import httpx_auth_sender
 from valuemaxx.server.credentials import CredentialRuntime, register_credential_capabilities
 from valuemaxx.server.eval_gate import HttpPolicyPublisher, SandboxEvalGate
 from valuemaxx.server.eval_runs import EvalRunStarter, TokenEvalResultReporter
-from valuemaxx.server.provider_keys import StoredKeyResolver
+from valuemaxx.server.provider_keys import StoredKeyResolver, stored_key_ref
 from valuemaxx.server.settings import DEV_TENANT_ID, ServerSettings
 from valuemaxx.server.sprites import SpritesClient, UrllibSpritesHttp
 from valuemaxx.server.store_bridge import StoreBridge, SyncConnectionStore
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Mapping
+    from collections.abc import AsyncGenerator, Callable, Mapping
 
     from fastapi import FastAPI
     from valuemaxx.capabilities import Registry
@@ -143,7 +144,10 @@ def _session_verifier(settings: ServerSettings) -> NeonAuthSessionVerifier | Non
 
 
 def _wire_runtimes(
-    registry: Registry, bridge: StoreBridge, settings: ServerSettings
+    registry: Registry,
+    bridge: StoreBridge,
+    settings: ServerSettings,
+    resolve_key: Callable[[ProviderKeyRef], str] | None = None,
 ) -> OptimizationService:
     """Inject the store repositories into the capture + metrics capability runtimes."""
     clock = _SystemClock()
@@ -201,6 +205,30 @@ def _wire_runtimes(
     # the CANDIDATE's key rides each request (`candidate_secret_ref`) so a user
     # evaluates with their own key and it is never persisted with the recommendation.
     eval_http = UrllibHttpPost()
+    policy_publisher = (
+        HttpPolicyPublisher(
+            gateway_url=settings.gateway_url, control_key=settings.gateway_control_key
+        )
+        if settings.gateway_control_key
+        else None
+    )
+
+    def check_key(tenant_id: TenantId, provider: str) -> str | None:
+        """The tenant's own key for one provider, or None if they have not saved one.
+
+        None rather than an exception: a missing key is a normal state for someone who
+        has not finished setting up, and the check says so plainly instead of failing
+        as though something broke.
+        """
+        if resolve_key is None:
+            return None
+        try:
+            return resolve_key(
+                ProviderKeyRef(provider=provider, secret_ref=stored_key_ref(tenant_id, provider))
+            )
+        except (KeyError, ValueError):
+            return None
+
     # One client serves as both loader and sandbox executor — it is the same API and
     # the same sprite, and splitting it would mean two tokens for one thing.
     sprites = (
@@ -241,6 +269,12 @@ def _wire_runtimes(
         bundle_loader=sprites,
         sandbox_client=sprites,
         gateway_url=settings.gateway_url,
+        # `eval build --check` publishes its own one-armed policy so the gateway
+        # attaches the customer's key. Without this the check runs uncredentialed and
+        # can only ever report an authentication failure, which reads as "your suite is
+        # broken" for a suite that is fine.
+        check_policies=policy_publisher,
+        resolve_provider_key=check_key,
         # Without this an upload loads a suite that nothing can find afterwards.
         artifact_repo=bridge.eval_artifacts,
     )
@@ -291,18 +325,12 @@ def _wire_runtimes(
             SandboxEvalGate(
                 artifacts=bridge.eval_artifacts,
                 sandbox=sprites,
-                policies=(
-                    HttpPolicyPublisher(
-                        gateway_url=settings.gateway_url,
-                        control_key=settings.gateway_control_key,
-                    )
-                    if settings.gateway_control_key
-                    else None
-                ),
+                policies=policy_publisher,
                 gateway_url=settings.gateway_url,
                 result_url=settings.eval_result_url,
                 job_secret=settings.eval_job_token_secret,
                 margin=Decimal(settings.eval_gate_margin),
+                resolve_key=resolve_key,
             )
             if sprites is not None and settings.eval_job_token_secret
             else None
@@ -423,7 +451,15 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
                 box=SecretBox(resolved.secrets_key),
                 active_for=credentials.active_provider_key,
             )
-        optimization_service = _wire_runtimes(registry, bridge, resolved)
+        # The eval gate resolves the same sealed key, so the gateway can attach it to
+        # arms on the customer's behalf and the sandbox holds no credential at all.
+        key_resolver = getattr(app.state, "provider_key_resolver", None)
+        optimization_service = _wire_runtimes(
+            registry,
+            bridge,
+            resolved,
+            resolve_key=key_resolver.resolve if key_resolver is not None else None,
+        )
 
         # The two endpoints a customer's CI talks to. Both stay UNMOUNTED unless the
         # deployment has configured a token secret and somewhere to report to: without

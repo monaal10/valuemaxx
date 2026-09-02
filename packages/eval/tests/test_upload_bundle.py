@@ -27,7 +27,7 @@ from valuemaxx.eval.runner import LaunchResult
 from valuemaxx.eval.service import EvalService, UploadedBundle
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
     from valuemaxx.domain import EvalDataset, EvalRecommendation
     from valuemaxx.eval.sandbox import SandboxLaunchRequest
@@ -310,3 +310,116 @@ def test_the_artifact_is_recorded_even_when_the_check_fails() -> None:
     outcome = service.upload_eval_bundle(_manifest(), _CONTENTS)
     assert outcome.check_passed is False
     assert len(repo.stored) == 1
+
+
+class _CheckPolicies:
+    def __init__(self) -> None:
+        self.published: list[dict[str, object]] = []
+        self.withdrawn = 0
+
+    def publish(self, policy: object) -> None:
+        assert isinstance(policy, dict)
+        self.published.append(dict(policy))  # type: ignore[arg-type]
+
+    def withdraw(self) -> None:
+        self.withdrawn += 1
+
+
+def _fixed_key(key: str | None) -> Callable[[TenantId, str], str | None]:
+    def resolve(_tenant: TenantId, _provider: str) -> str | None:
+        return key
+
+    return resolve
+
+
+def _checked_with(
+    policies: _CheckPolicies,
+    *,
+    key: str | None = "sk-ant-stored",
+    result: LaunchResult | None = None,
+) -> UploadedBundle:
+    service = _service(
+        bundle_loader=_Loader(),
+        sandbox_client=_Sandbox(result or _ok()),
+        gateway_url="https://gw.example.com",
+        check_policies=policies,
+        resolve_provider_key=_fixed_key(key),
+    )
+    return service.upload_eval_bundle(_manifest(), _CONTENTS)
+
+
+def test_the_check_publishes_an_arm_so_the_gateway_attaches_the_key() -> None:
+    """A sandbox holds no credentials. Without this the check can only ever report an
+    authentication failure, which reads as "your suite is broken" for a suite that is
+    perfectly fine."""
+    policies = _CheckPolicies()
+    outcome = _checked_with(policies)
+
+    assert outcome.check_passed is True
+    assert len(policies.published) == 1
+    published = policies.published[0]
+    assert published["providerKey"] == "sk-ant-stored"
+    # ONE arm, patching nothing: a check asks whether the suite runs at all, not
+    # whether a candidate holds up, so there is no model to swap.
+    assert published["arms"] == [{"variant": "incumbent", "patch": {}}]
+
+
+def test_the_check_token_is_unguessable_and_fresh_each_run() -> None:
+    """The arm address used to be the literal `/x/check/...`. That was harmless while
+    nothing rode on it, but the gateway now attaches the customer's provider key to
+    whatever presents a matching token — so a guessable one would hand that key to
+    anyone who typed the path."""
+    first, second = _CheckPolicies(), _CheckPolicies()
+    _checked_with(first)
+    _checked_with(second)
+
+    token_a = first.published[0]["jobToken"]
+    token_b = second.published[0]["jobToken"]
+    assert isinstance(token_a, str)
+    assert token_a != "check"
+    assert len(token_a) >= 32
+    assert token_a != token_b
+
+
+def test_the_check_policy_is_withdrawn_afterwards() -> None:
+    """The key lives in the gateway for one run, not until the next deploy."""
+    policies = _CheckPolicies()
+    _checked_with(policies)
+    assert policies.withdrawn == 1
+
+
+def test_the_check_policy_is_withdrawn_even_when_the_run_explodes() -> None:
+    class _Boom:
+        def run(self, request: object) -> LaunchResult:
+            del request
+            raise EvalError("sandbox died")
+
+    policies = _CheckPolicies()
+    service = _service(
+        bundle_loader=_Loader(),
+        sandbox_client=_Boom(),
+        gateway_url="https://gw.example.com",
+        check_policies=policies,
+        resolve_provider_key=_fixed_key("sk"),
+    )
+    outcome = service.upload_eval_bundle(_manifest(), _CONTENTS)
+    assert outcome.check_passed is False
+    assert policies.withdrawn == 1
+
+
+def test_a_failing_check_with_no_key_says_that_is_why() -> None:
+    """Otherwise the customer reads "your suite exited 1" and goes looking at their
+    suite, when the real answer is that nobody has saved a provider key yet."""
+    policies = _CheckPolicies()
+    outcome = _checked_with(
+        policies, key=None, result=LaunchResult(exit_code=1, output=None, timed_out=False)
+    )
+    assert outcome.check_passed is False
+    assert "No provider key was attached" in outcome.check_detail
+    assert "providerKey" not in policies.published[0]
+
+
+def test_a_passing_check_does_not_nag_about_keys() -> None:
+    policies = _CheckPolicies()
+    outcome = _checked_with(policies)
+    assert "No provider key" not in outcome.check_detail

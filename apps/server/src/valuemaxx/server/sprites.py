@@ -4,16 +4,26 @@ The impure half of :mod:`valuemaxx.eval.sandbox`. That module decides WHAT may r
 what it may reach; this one talks to the API. HTTP is injected, as everywhere else in
 this codebase, so the ordering rules below are testable without a network.
 
-**The order is the security property.** Three things happen before the command, and
-each fails silently if moved after it:
+**The order is the security property**, and what matters is that both happen before the
+COMMAND — not that the policy comes first overall:
 
-1. **Apply the network policy.** Sprites has no default-deny — unrestricted egress is
-   its default — so "not yet applied" does not mean "restricted", it means "reaches
-   everything". A policy that will not apply aborts the run rather than failing open.
-2. **Restore the checkpoint.** Otherwise the suite runs against whatever the last run
+1. **Restore the checkpoint.** Otherwise the suite runs against whatever the last run
    left behind, and a suite that scribbled on its own filesystem quietly measures
    something else.
+2. **Apply the network policy.** Sprites has no default-deny — unrestricted egress is
+   its default — so "not yet applied" does not mean "restricted", it means "reaches
+   everything". A policy that will not apply aborts the run rather than failing open.
 3. **Only then exec.**
+
+Restore comes FIRST because it restarts the container and takes the network policy with
+it. Applying the policy first looked safer and produced a sandbox that could not reach
+the gateway at all: every arm failed with a connection error and every case scored zero
+— a suite that appears to run and measures nothing. Verified on a live sprite: policy
+then curl gives 200, policy then restore then curl gives nothing, and restore then
+policy gives 200 with everything else still denied.
+
+Nothing of the customer's runs in the window between restore and policy, so the
+guarantee is unchanged: their command never executes unrestricted.
 
 The sprite is left hibernating rather than deleted. One sprite holds one call site's
 loaded suite; deleting it would throw that away and make the next run reload it, which
@@ -26,16 +36,23 @@ upload. The corrections are recorded where they bite:
 * files are written with ``PUT /fs/write?path=`` carrying RAW bytes, not a JSON body;
 * files are read with ``GET /fs/read?path=`` returning RAW content, not a JSON wrapper;
 * a checkpoint is created with ``POST /checkpoint`` (singular), which streams NDJSON;
-* ``POST /exec`` returns the command's STDOUT and no exit status at all, so the exit
-  code is captured inside the sandbox and read back (see :data:`_EXIT_WRAPPER`).
+* ``POST /exec`` returns a FRAMED stream, not plain stdout: ``\x01`` marks a stdout
+  chunk, ``\x02`` a stderr chunk, and a trailing ``\x03`` carries the exit code in the
+  byte after it. Read as plain text it looks like output with stray control bytes and
+  no status, which is what an earlier version concluded — so it captured the exit code
+  by writing it to a file inside the sandbox and reading it back. That was unnecessary,
+  and worse, the file's contents came back framed too: ``int("\x010\n\x03\x00")``
+  raised, the code fell through to its "unreadable" branch, and EVERY run and every
+  install reported failure.
 """
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol, cast
+from typing import TYPE_CHECKING, Final, Protocol, cast
 from urllib.parse import quote, urlencode
 
 from valuemaxx.core import AtmError
@@ -50,21 +67,29 @@ if TYPE_CHECKING:
     from valuemaxx.eval.sandbox import SandboxLaunchRequest
 
 # Where an uploaded suite lives inside its sprite, and where its command runs.
-WORKDIR = "/root/suite"
-
-# Where the exit code is parked. Outside WORKDIR so a suite that cleans its own
-# directory cannot delete the one file that says whether it worked.
-_EXIT_PATH = "/root/.vmx_exit"
-
-# `POST /exec` streams the command's stdout and reports NO exit status — not in a
-# header, not in a trailer, not in the body. The CLI gets one over a control WebSocket
-# we deliberately do not implement.
 #
-# So the exit code is captured inside the sandbox instead. This script is a FIXED
-# CONSTANT and the customer's argv arrives as separate `cmd=` parameters, landing in
-# `"$@"`. That is what keeps the no-shell-injection property the runner spec depends on:
-# nothing from the customer is ever interpolated into this text.
-_EXIT_WRAPPER = f'"$@"; echo $? > {_EXIT_PATH}'
+# The sprite user's OWN home, not /root, and that is not cosmetic. A sprite executes as
+# `uid=1001(sprite)` while `/root` is `drwx------ root`, so a suite loaded there hits a
+# filesystem that reads but does not `access()`: `statSync` and `readFileSync` succeed
+# while `accessSync` returns EACCES.
+#
+# That combination breaks real tools in a way no error message explains. Node's
+# `fs.existsSync` is `access`, so any library that guards a read with it decides the
+# file is absent and reports something unrelated — promptfoo's bundled drizzle
+# migrations failed with "Can't find meta/_journal.json" for a file that was right
+# there, readable, 3686 bytes. Every eval run in production failed this way.
+WORKDIR = "/home/sprite/suite"
+
+# How much of a file rides in one exec. The payload goes in the query string and the
+# API answers 414 above roughly 64KB; 12KB raw is about 16KB base64, which was measured
+# to work with room to spare.
+_WRITE_CHUNK: Final[int] = 12 * 1024
+
+# The exec stream's chunk markers. A chunk begins with one of these; the exit marker is
+# followed by a single byte holding the status.
+_STDOUT_MARK = "\x01"
+_STDERR_MARK = "\x02"
+_EXIT_MARK = "\x03"
 
 # The checkpoint id in the NDJSON stream: `  ID: v2`.
 _CHECKPOINT_ID = re.compile(r"^\s*ID:\s*(v[1-9][0-9]*)\s*$")
@@ -101,18 +126,20 @@ class SpritesClient:
         """
         sprite = quote(request.sprite, safe="")
 
-        # 1. Policy first. Sprites' default is unrestricted, so this is what makes the
-        #    sandbox a sandbox.
-        self.http.request("POST", f"/v1/sprites/{sprite}/policy/network", request.network_policy)
-        # 2. Then a known filesystem state.
+        # 1. A known filesystem state. This restarts the container, which is why it
+        #    cannot come after the policy — it would take the policy with it.
         self.http.request(
             "POST",
             f"/v1/sprites/{sprite}/checkpoints/{quote(request.checkpoint, safe='')}/restore",
         )
-        # 3. Only now the customer's command, wrapped so its exit code survives.
-        self._exec(sprite, request.command, env=request.env, workdir=WORKDIR)
-
-        exit_code, timed_out = self._exit_of(sprite)
+        # 2. Then the policy. Sprites' default is unrestricted, so this is what makes
+        #    the sandbox a sandbox, and it lands before anything of theirs runs.
+        self.http.request("POST", f"/v1/sprites/{sprite}/policy/network", request.network_policy)
+        # 3. Only now the customer's command.
+        ran = self._exec(sprite, request.command, env=request.env, workdir=WORKDIR)
+        exit_code = ran.exit_code
+        # Sprites reports a killed command with the conventional timeout code.
+        timed_out = exit_code == 124
         # A suite that produced nothing is a non-result, not a crash: `output=None`
         # becomes a typed reason upstream rather than an exception here.
         output = self._read(sprite, f"{WORKDIR}/{self.output_path}")
@@ -133,10 +160,18 @@ class SpritesClient:
            bundle that fails verification should cost nothing and leave nothing behind.
         2. **Create or reuse the call site's sprite.** One per call site, derived from
            the tenant and the call site so two tenants can never share one.
-        3. **Write the files** under :data:`WORKDIR`. Their manifest paths were validated
-           as plain relative paths when the manifest was parsed, which is what stops a
-           write landing outside that directory. Parent directories are created by the
-           API, so nested paths need no separate mkdir.
+        3. **Empty the working directory, then write the files** under :data:`WORKDIR`.
+           Their manifest paths were validated as plain relative paths when the manifest
+           was parsed, which is what stops a write landing outside that directory.
+           Parent directories are created by the API, so nested paths need no mkdir.
+
+           The wipe is load-bearing. One sprite serves a call site for its whole life,
+           so without it an upload OVERLAYS the previous one: a file the customer
+           deleted stays, and a dependency tree from an earlier install command survives
+           the next. Both were observed — a suite installed once with npm and then with
+           bun kept npm's partial tree and failed on a missing file for two uploads
+           running. "The suite we ran is the suite they packed" is not true of a
+           directory that still holds the last one.
         4. **Install under the build policy** — the one moment package registries are
            reachable. Skipped entirely when no install command was given.
         5. **Checkpoint.** Everything after this point restores this filesystem with the
@@ -152,6 +187,7 @@ class SpritesClient:
         sprite = sprite_name_for(manifest.tenant_id, manifest.call_site_id)
         quoted = quote(sprite, safe="")
         self._ensure_sprite(quoted, sprite)
+        self._clear_workdir(quoted)
 
         for file in manifest.files:
             self._write(quoted, f"{WORKDIR}/{file.path}", contents[file.path])
@@ -162,12 +198,16 @@ class SpritesClient:
             self.http.request(
                 "POST", f"/v1/sprites/{quoted}/policy/network", build_network_policy()
             )
-            self._exec(quoted, tuple(install_command), env={}, workdir=WORKDIR)
-            exit_code, _ = self._exit_of(quoted)
+            installed = self._exec(quoted, tuple(install_command), workdir=WORKDIR)
+            output, exit_code = installed.text, installed.exit_code
             if exit_code != 0:
-                raise SpritesError(
+                # ValueError, not SpritesError: this is the CALLER's suite failing to
+                # build, not our infrastructure failing. The API projection maps it to
+                # 422 with the message, so the customer sees what their install said
+                # instead of an opaque 500 they cannot act on.
+                raise ValueError(
                     f"installing dependencies failed with exit {exit_code}; refusing to "
-                    "checkpoint a half-built suite"
+                    f"checkpoint a half-built suite. The install said:\n{_tail(output)}"
                 )
 
         return sprite, self._checkpoint(quoted)
@@ -181,56 +221,92 @@ class SpritesClient:
         except SpritesError:
             self.http.request("POST", "/v1/sprites", {"name": name})
 
+    def _clear_workdir(self, quoted: str) -> None:
+        """Empty the working directory so this upload is a load, not an overlay.
+
+        Removes the directory's CONTENTS rather than the directory, so a suite that
+        expects its own root to exist still finds it. Failures are fatal: writing a new
+        suite over an unknown old one is exactly what this prevents.
+        """
+        self._exec(
+            quoted,
+            ("sh", "-c", 'rm -rf "$1"/* "$1"/.[!.]* 2>/dev/null; mkdir -p "$1"', "vmx", WORKDIR),
+            workdir="/home/sprite",
+        )
+
     def _write(self, quoted: str, path: str, content: bytes) -> None:
-        """Write one file. The body is RAW bytes; there is no JSON envelope."""
-        query = urlencode({"path": path})
-        self.http.request("PUT", f"/v1/sprites/{quoted}/fs/write?{query}", content)
+        """Write one file INTO THE RUNNING CONTAINER, in chunks.
+
+        Through exec rather than `PUT /fs/write`, for the same reason reads go through
+        exec: the two filesystems are separate and their visibility to one another is
+        not dependable. A production install failed with "could not read package.json"
+        for files the API had just written and reported back happily.
+
+        Base64 through a fixed shell script, so the customer's bytes are never shell
+        text. Chunked because the payload rides in the query string and the API answers
+        414 above roughly 64KB — 12KB of raw bytes is about 16KB encoded, comfortably
+        inside what was measured to work.
+
+        The cost is one call per chunk, so a multi-megabyte file is many round trips.
+        That is the right trade for a suite, which is configuration and cases; the
+        per-file cap exists to keep it that way.
+        """
+        first = True
+        for start in range(0, len(content), _WRITE_CHUNK) or [0]:
+            blob = base64.b64encode(content[start : start + _WRITE_CHUNK]).decode("ascii")
+            script = (
+                'mkdir -p "$(dirname "$1")" && printf %s "$2" | base64 -d > "$1"'
+                if first
+                else 'printf %s "$2" | base64 -d >> "$1"'
+            )
+            self._exec(quoted, ("sh", "-c", script, "vmx", path, blob))
+            first = False
+        if not content:
+            # An empty file still has to exist: a suite may legitimately ship one, and
+            # the loop above writes nothing for zero bytes.
+            self._exec(quoted, ("sh", "-c", 'mkdir -p "$(dirname "$1")" && : > "$1"', "vmx", path))
 
     def _read(self, quoted: str, path: str) -> str | None:
-        """Read one file back, or None when it is not there.
+        """Read a file the RUNNING container produced, or None when it is not there.
 
-        The response is the file's RAW content, not a JSON wrapper — reading it as one
-        was the bug that made every run look like it produced nothing.
+        Through exec, not the filesystem API, and that distinction is the whole reason
+        this method exists. The two are separate filesystems: the API reads the
+        persistent layer, exec runs in the live container, and they synchronise at
+        restore and checkpoint rather than continuously. Verified both directions on a
+        real sprite — a file written by exec reads 404 through the API, and a file
+        written through the API is "no such file" to a running exec.
+
+        So a suite's results, written by the command we just ran, are invisible to the
+        API. Reading them there made every run report that it produced nothing while
+        `out.json` sat in the container at 7792 bytes.
+
+        An empty answer is treated as absent. A genuinely empty output file is a
+        non-result too, so the two need not be told apart.
         """
-        query = urlencode({"path": path})
-        try:
-            return self.http.request("GET", f"/v1/sprites/{quoted}/fs/read?{query}")
-        except SpritesError:
-            return None
+        read = self._exec(quoted, ("sh", "-c", 'cat "$1" 2>/dev/null', "vmx", path))
+        return read.text if read.exit_code == 0 and read.text else None
 
     def _exec(
-        self, quoted: str, command: tuple[str, ...], *, env: Mapping[str, str], workdir: str
-    ) -> None:
-        """Run one command, wrapped so its exit code is recoverable.
+        self,
+        quoted: str,
+        command: tuple[str, ...],
+        *,
+        env: Mapping[str, str] | None = None,
+        workdir: str | None = None,
+    ) -> ExecResult:
+        """Run one command and return its output and exit status.
 
-        The wrapper is a fixed constant and the customer's argv rides in ``"$@"``, so
-        nothing they supply is ever interpolated into shell text.
+        The customer's argv rides as separate ``cmd`` parameters and is never
+        interpolated into shell text, which is what keeps a confirmed command from
+        becoming a code-execution surface for whatever later edited it.
         """
-        params: list[tuple[str, str]] = [
-            ("cmd", "sh"),
-            ("cmd", "-c"),
-            ("cmd", _EXIT_WRAPPER),
-            # $0 for the wrapper. Never the customer's, so their argv starts at $1.
-            ("cmd", "vmx"),
-        ]
-        params.extend(("cmd", part) for part in command)
-        params.append(("dir", workdir))
-        params.extend(("env", f"{name}={value}") for name, value in sorted(env.items()))
-        self.http.request("POST", f"/v1/sprites/{quoted}/exec?{urlencode(params)}")
-
-    def _exit_of(self, quoted: str) -> tuple[int, bool]:
-        """Read the captured exit code, treating unreadable as failure not success."""
-        raw = self._read(quoted, _EXIT_PATH)
-        if raw is None:
-            # Never default to 0. A run whose outcome we cannot read must not be
-            # recorded as one that succeeded.
-            return 1, False
-        try:
-            code = int(raw.strip())
-        except ValueError:
-            return 1, False
-        # A killed command reports the conventional timeout code.
-        return code, code == 124
+        params: list[tuple[str, str]] = [("cmd", part) for part in command]
+        if workdir is not None:
+            params.append(("dir", workdir))
+        if env:
+            params.extend(("env", f"{name}={value}") for name, value in sorted(env.items()))
+        raw = self.http.request("POST", f"/v1/sprites/{quoted}/exec?{urlencode(params)}")
+        return decode_exec_stream(raw)
 
     def _checkpoint(self, quoted: str) -> str:
         """Freeze the filesystem and return the new checkpoint's id.
@@ -269,6 +345,42 @@ class SpritesClient:
                 if isinstance(value, str):
                     ids.add(value)
         return frozenset(ids)
+
+
+@dataclass(frozen=True, slots=True)
+class ExecResult:
+    """What one command produced: its output, and how it ended."""
+
+    text: str
+    exit_code: int
+
+
+def decode_exec_stream(raw: str) -> ExecResult:
+    """Split a framed exec response into its output and exit status.
+
+    The stream interleaves chunks, each opening with a marker: ``\x01`` for stdout,
+    ``\x02`` for stderr, and a final ``\x03`` whose next byte is the exit code. Both
+    streams are kept, in order, because when an install fails its error is usually on
+    stderr and a log missing half of itself is worse than useless.
+
+    An absent exit marker is reported as failure, never success. A run whose outcome we
+    could not read must not be recorded as one that worked — and that is the direction
+    this must fail, because the alternative silently passes broken candidates.
+    """
+    exit_code = 1
+    body = raw
+    marker = raw.rfind(_EXIT_MARK)
+    if marker != -1 and marker + 1 < len(raw):
+        exit_code = ord(raw[marker + 1])
+        body = raw[:marker]
+    text = body.replace(_STDOUT_MARK, "").replace(_STDERR_MARK, "")
+    return ExecResult(text=text, exit_code=exit_code)
+
+
+def _tail(output: str, *, lines: int = 20) -> str:
+    """The last few lines of command output, for an error a human has to act on."""
+    kept = [line for line in output.splitlines() if line.strip()][-lines:]
+    return "\n".join(kept) if kept else "(the install produced no output)"
 
 
 def _checkpoint_id_in(stream: str) -> str | None:
@@ -340,4 +452,12 @@ class UrllibSpritesHttp:
             raise SpritesError(f"{method} {path} failed: {exc}") from exc
 
 
-__all__ = ["WORKDIR", "SpritesClient", "SpritesError", "SpritesHttp", "UrllibSpritesHttp"]
+__all__ = [
+    "WORKDIR",
+    "ExecResult",
+    "SpritesClient",
+    "SpritesError",
+    "SpritesHttp",
+    "UrllibSpritesHttp",
+    "decode_exec_stream",
+]

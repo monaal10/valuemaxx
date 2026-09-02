@@ -62,6 +62,7 @@ from valuemaxx.core.ids import (
     RunId,
     TenantId,
 )
+from valuemaxx.core.managed_key import MANAGED_PROVIDER_KEY, is_managed_placeholder
 from valuemaxx.core.pricing import (
     PriceBook,
     PriceCard,
@@ -88,6 +89,7 @@ from valuemaxx.core.wire import (
 __all__ = [
     "BAGGAGE_RUN_ID_KEY",
     "INJECTED_RUN_ID_FIELD",
+    "MANAGED_PROVIDER_KEY",
     "AllocationTier",
     "AtmError",
     "AttemptId",
@@ -133,6 +135,7 @@ __all__ = [
     "UuidGen",
     "active_run_id",
     "get_logger",
+    "is_managed_placeholder",
     "redact_secrets",
     "resolve_target",
     "run_in_context",

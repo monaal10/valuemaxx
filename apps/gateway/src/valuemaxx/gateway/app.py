@@ -35,6 +35,7 @@ from starlette.background import BackgroundTask
 from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 from valuemaxx.capture.observation import AttemptObservation
+from valuemaxx.core import is_managed_placeholder
 from valuemaxx.core.tokens import TokenVector
 from valuemaxx.gateway.arm import read_arm_address
 from valuemaxx.gateway.capture import (
@@ -45,7 +46,11 @@ from valuemaxx.gateway.capture import (
     read_inline_cost,
     requested_stream_usage,
 )
-from valuemaxx.gateway.config import parse_experiment_policy, prepare_request_body
+from valuemaxx.gateway.config import (
+    injected_auth_header,
+    parse_experiment_policy,
+    prepare_request_body,
+)
 from valuemaxx.gateway.headers import (
     H_KEY,
     H_RUN_ID_ECHO,
@@ -282,8 +287,33 @@ def build_gateway(
         # the customer twice for one call.
         # Instead the upstream is contacted exactly once, always, and every step
         # around it degrades on its own.
+        upstream_request_headers = forwardable_headers(request.headers)
+        # A hosted eval runs in a sandbox holding no credentials, so the gateway
+        # attaches the customer's own key on their behalf — but only for a request
+        # whose job token matches the policy the key was published with. Every other
+        # request, including one that merely guessed an arm-shaped path, gets nothing.
+        injected = injected_auth_header(
+            parse_experiment_policy(current_policy[0]),
+            job_token=arm.job_token if arm is not None else None,
+            provider=route.provider,
+            present=upstream_request_headers.items(),
+            enforcement_enabled=enforcement_enabled,
+        )
+        if injected is not None:
+            name, value = injected
+            upstream_request_headers[name] = value
+        # A placeholder that was NOT replaced must not travel upstream. It authenticates
+        # nothing, and sending it turns a clear "no key configured" into a provider auth
+        # error the customer would read as their own key being broken.
+        for header in [
+            name
+            for name, value in upstream_request_headers.items()
+            if is_managed_placeholder(value)
+        ]:
+            del upstream_request_headers[header]
+
         status, upstream_headers, chunks = await send_upstream(
-            request.method, url, forwardable_headers(request.headers), body
+            request.method, url, upstream_request_headers, body
         )
 
         headers = {k: v for k, v in upstream_headers.items() if k.lower() not in _STRIP_RESPONSE}

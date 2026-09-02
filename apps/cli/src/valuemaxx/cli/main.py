@@ -32,7 +32,7 @@ import json
 import os
 import tempfile
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import typer
 from valuemaxx.eval.promptfoo import (
@@ -505,7 +505,12 @@ def eval_build(
         with urllib.request.urlopen(request, timeout=1200) as response:
             body = _json.loads(response.read().decode())
     except urllib.error.HTTPError as exc:
-        typer.echo(f"eval build: upload failed ({exc.code}): {exc.read().decode()[:400]}")
+        # The whole message, not a 400-character prefix. When an install fails this
+        # body carries the install's own output, and the useful part is the END of it —
+        # truncating the front showed nothing but deprecation warnings while the actual
+        # error sat just past the cut.
+        typer.echo(f"eval build: upload failed ({exc.code})")
+        typer.echo(_readable_detail(exc.read().decode(errors="replace")))
         raise typer.Exit(code=1) from exc
     except OSError as exc:
         typer.echo(f"eval build: could not reach {api}: {exc}")
@@ -525,6 +530,25 @@ def eval_build(
     label = "check FAILED" if passed is False else "check INCONCLUSIVE"
     typer.echo(f"eval build: {label} - {detail}")
     raise typer.Exit(code=1)
+
+
+def _readable_detail(body: str) -> str:
+    """The server's message, unescaped, with the sandbox's stream framing stripped.
+
+    A JSON error body escapes every newline, so an install log arrives as one long
+    line. Sprites also prefixes stream chunks with a control byte, which renders as
+    noise in a terminal.
+    """
+    import json as _json
+
+    try:
+        parsed: object = _json.loads(body)
+    except ValueError:
+        return body
+    fields = cast("dict[str, object]", parsed) if isinstance(parsed, dict) else {}
+    detail = fields.get("detail")
+    text = detail if isinstance(detail, str) else body
+    return "".join(ch for ch in text if ch >= " " or ch == "\n")
 
 
 _SUITE_ARGUMENT = typer.Argument(
