@@ -10,7 +10,12 @@ own test below.
 
 from __future__ import annotations
 
-from tests.conformance.astutil import defines_pydantic_model, logic_packages, package_src
+from tests.conformance.astutil import (
+    defines_pydantic_model,
+    first_present_package,
+    logic_packages,
+    package_src,
+)
 from tests.conformance.rulebase import Rule, RuleKind
 
 _LOGIC_PACKAGES = logic_packages()
@@ -48,7 +53,8 @@ def _negative_fixture() -> object:
 
 def _foundation_subject() -> object:
     # A real, clean logic-package source (the skeleton __init__) declares no model.
-    return (package_src("outcomes") / "__init__.py").read_text()
+    subject = first_present_package("outcomes", "capture")
+    return (package_src(subject) / "__init__.py").read_text()
 
 
 def foundation_has_no_stray_domain_models() -> list[str]:

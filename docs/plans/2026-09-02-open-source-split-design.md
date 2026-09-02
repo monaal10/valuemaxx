@@ -23,10 +23,29 @@ binding cascade, reconciliation, eval and optimization are not in the box.
 | `packages/capture/` | 2,488 | token parsing, streaming terminal-usage recovery, the price book, OTLP ingest |
 | `packages/core/` | 3,829 | the typed spine (see "The core question" below) |
 | `packages/capabilities/` | 255 | the registry. Zero valuemaxx dependencies, fully standalone |
-| `sdks/python/`, `sdks/typescript/` | — | the thin producers |
+| `sdks/typescript/` | — | the thin producer, self-contained |
+| ~~`sdks/python/`~~ | — | **held back — see below** |
 | `fly/gateway/Dockerfile`, `docker-compose.yml` | — | so self-host is a real path, not a claim |
 
-Roughly 8,700 lines plus the SDKs.
+9,282 lines of Python, plus the TypeScript SDK.
+
+**The Python SDK cannot go in the first cut.** `sdks/python/src/valuemaxx/sdk/_bootstrap.py`
+imports `valuemaxx.outcomes.instrument.baggage` and `.injection` at runtime — not in a
+docstring — and those pull `outcomes.instrument._resolve`, `outcomes.safelog` and
+`outcomes.schema`: 473 lines across five files in a package this plan keeps closed.
+
+It does not split by file either. `outcomes/schema.py` holds `RunIdInjectionSpec`, which
+the SDK needs, beside `MatchSpec` and `OutcomeRule`, which are the private rules engine's
+types. Publishing the Python SDK as-is means publishing the rules engine.
+
+The TypeScript SDK has no such problem: its `baggage.ts` and `injection.ts` are
+independent mirrors that name the Python modules only in comments, so it ships.
+
+This costs the split nothing it was for. The objection being answered is "your proxy
+holds my provider key" — the gateway holds the key, and the gateway is in. A producer
+SDK stamping a run id on an outgoing call is not what anyone is worried about. Moving
+`instrument` into `capture`, where a producer concern belongs, is the follow-up that
+lets the Python SDK join; it is a refactor with a type to relocate, not a copy.
 
 ## What stays closed
 
@@ -122,6 +141,37 @@ covered by neither.
    tiktoken. After the split that walk simply stops seeing capture **and still
    passes**. A guardrail that silently narrows is worse than one that breaks, so the
    public repo must run its own copy of this scan over its own tree.
+
+## What is already public, whether we meant it or not
+
+**Measured 2026-09-02: `pip download valuemaxx` returns a wheel containing the full
+readable source of almost everything this plan calls closed.**
+
+`valuemaxx==0.6.3` on PyPI is a single wheel of 250 files. `scripts/bundle_for_release.py`
+force-includes every workspace package into it so that `pip install valuemaxx` is one
+self-contained install, and extras gate only third-party *dependencies* — never which
+files ship. So the published wheel carries `attribution/cascade.py`, `eval/`, `metrics/`,
+`reconciliation/`, `allocation/`, `outcomes/`, `onboarding/`, `store/`, and the whole
+`server`/`api`/`mcp`/`cli` backend. The binding cascade — the thing the "Why" section
+says a self-hoster "cannot build" — is 250 kB away from anyone with pip.
+
+PyPI versions cannot be withdrawn, so 0.6.3 is public permanently. This is not something
+the split can undo; it only changes what the split is *for*.
+
+It is not obviously a mistake, either. `valuemaxx[cli]` and `valuemaxx up` are a
+documented self-host backend, and shipping one wheel is what makes them work. The
+question this raises is a product question, not a packaging one:
+
+* **If self-host-the-backend is the product**, then "what stays closed" above is fiction
+  and should be deleted. The split is then about the *GitHub repo* — a readable,
+  auditable, contributable gateway — not about secrecy, and the "worth the least"
+  argument in "Why" needs rewriting because it is not true of what we actually ship.
+* **If it is not**, `_BUNDLE` in `scripts/bundle_for_release.py` narrows to the public
+  set plus what the SDK needs, and `valuemaxx[cli]` stops being a working backend
+  install. That is a shipped-product removal, not a packaging tweak.
+
+Until that is decided the split proceeds as a **repo** split, which is correct under
+either answer. Nothing below depends on it.
 
 ## Repo layout
 

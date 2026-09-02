@@ -1,10 +1,9 @@
 [project]
 name = "valuemaxx-core"
 version = "0.0.0"
-classifiers = ["Private :: Do Not Upload"]
 description = "AI Margin Intelligence — the typed spine (domain models, enums, repository ABCs)."
 requires-python = ">=3.11"
-license = "LicenseRef-Proprietary"
+license = "Apache-2.0"
 dependencies = [
     "pydantic>=2.7",
 ]

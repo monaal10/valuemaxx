@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import _onboarding_helpers
 from valuemaxx.core import BindingTier, SignalClass
+from valuemaxx.onboarding import propose
 from valuemaxx.onboarding.capabilities import ScanResult, ScanSite
 from valuemaxx.onboarding.propose import build_proposal
 
@@ -136,3 +137,16 @@ def test_webhook_handler_proposes_confirmed_rule() -> None:
     rule = proposal.rules[0]
     assert rule.match_kind == "webhook"
     assert rule.signal == SignalClass.OUTCOME_CONFIRMED
+
+
+def test_propose_writes_the_field_the_injector_defaults_to() -> None:
+    """test_propose_writes_the_field_the_injector_defaults_to: proposal + runtime agree.
+
+    onboard writes ``run_id_injection.target_field`` into outcomes.yaml; the runtime
+    injector defaults to the same path. One constant in ``valuemaxx.core.wire``, both
+    sides. It lives here rather than in core's own tests because core is published and
+    onboarding is not — core cannot import this package.
+    """
+    from valuemaxx.core import wire
+
+    assert propose._INJECTED_FIELD == wire.INJECTED_RUN_ID_FIELD

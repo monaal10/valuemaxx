@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import ast
 
-from tests.conformance.astutil import logic_packages, package_src
+from tests.conformance.astutil import first_present_package, logic_packages, package_src
 from tests.conformance.rulebase import Rule, RuleKind
 
 _LOGIC_PACKAGES = logic_packages()
@@ -34,17 +34,29 @@ def _logic_imports(source: str) -> set[str]:
 
 
 def _flags(subject: object) -> bool:
-    assert isinstance(subject, str)
-    return bool(_logic_imports(subject))
+    """Flag a source importing a logic package OTHER than the one it belongs to.
+
+    The subject is ``(owner_package, source)``. The owner is needed because a package's
+    own ``__init__`` re-exports its submodules by absolute path, which is legal and
+    which a bare "imports any logic package" check calls a violation. That check was
+    green only because the package it happened to read used relative imports; pointing
+    it at a package that does not made it fail, which is what surfaced this.
+    """
+    owner, source = subject  # type: ignore[misc]
+    assert isinstance(owner, str)
+    assert isinstance(source, str)
+    return bool(_logic_imports(source) - {owner})
 
 
 def _negative_fixture() -> object:
-    # outcomes illegally reaching into attribution
-    return "from valuemaxx.attribution.binding import resolve\n"
+    # one logic package illegally reaching into a sibling. Named from what this tree
+    # holds, so the fixture is a violation this rule's own scan would catch.
+    return ("core", f"from valuemaxx.{_LOGIC_PACKAGES[0]}.something import thing\n")
 
 
 def _foundation_subject() -> object:
-    return (package_src("outcomes") / "__init__.py").read_text()
+    subject = first_present_package("outcomes", "capture")
+    return (subject, (package_src(subject) / "__init__.py").read_text())
 
 
 def foundation_logic_cross_imports() -> dict[str, set[str]]:

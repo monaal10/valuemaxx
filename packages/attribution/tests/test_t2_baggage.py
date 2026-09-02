@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from _attribution_helpers import TENANT_A
-from valuemaxx.attribution.binding.t2_baggage import BaggageResolver
+from valuemaxx.attribution.binding.t2_baggage import BAGGAGE_RUN_ID_KEY, BaggageResolver
 from valuemaxx.attribution.resolver import ResolveContext
 from valuemaxx.core import BindingTier, OutcomeEventId, RunId
 
@@ -57,3 +57,16 @@ def test_blank_baggage_value_does_not_match() -> None:
     """A present-but-blank baggage run id is treated as absent (never binds empty)."""
     out = BaggageResolver().resolve(_ctx(baggage={"valuemaxx.run_id": "  "}))
     assert out.matched is False
+
+
+def test_t2_resolver_reads_the_key_the_producers_stamp() -> None:
+    """test_t2_resolver_reads_the_key_the_producers_stamp: T2 consumer + producer agree.
+
+    The resolver must read the exact key the SDKs stamp, or a baggage-carried run_id is
+    silently dropped. ``valuemaxx.core.wire`` is the one source; this asserts the
+    consumer side of it. It lives here rather than in core's own tests because core is
+    published and attribution is not — core cannot import this package.
+    """
+    from valuemaxx.core import wire
+
+    assert BAGGAGE_RUN_ID_KEY == wire.BAGGAGE_RUN_ID_KEY

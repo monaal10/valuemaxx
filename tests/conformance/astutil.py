@@ -80,3 +80,17 @@ __all__ = [
     "imported_roots",
     "package_src",
 ]
+
+
+def first_present_package(*candidates: str) -> str:
+    """The first named package that EXISTS IN THIS TREE.
+
+    Companion to :func:`logic_packages`, for the same reason: a rule's foundation
+    subject has to be a file the repo actually holds, and the open-source split means
+    the two repos hold different ones. Naming an ordered list lets one rule file resolve
+    correctly in both instead of pinning a path that is missing on one side.
+    """
+    for candidate in candidates:
+        if package_src(candidate).is_dir():
+            return candidate
+    raise LookupError(f"none of {candidates} is present in this tree")

@@ -5,6 +5,10 @@ active run_id onto: the W3C-baggage key (T2) and the default injected field (T3)
 Attribution reads the baggage key; onboarding proposes the injected field; both SDKs
 produce them. Centralising them here — and diffing a generated JSON fixture against a
 TS copy in CI — is what stops the Python and TypeScript producers from drifting.
+
+The consumer halves of that contract are asserted where the consumers live
+(``packages/attribution``, ``packages/onboarding``): core is published open-source and
+cannot import a private package.
 """
 
 from __future__ import annotations
@@ -28,28 +32,6 @@ def test_injected_field_is_dotted_metadata_path() -> None:
     assert wire.INJECTED_RUN_ID_FIELD == "metadata.atm_run_id"
     # a dotted passthrough path (container.leaf), never a bare leaf — the injector walks it.
     assert "." in wire.INJECTED_RUN_ID_FIELD
-
-
-def test_attribution_baggage_resolver_reads_the_same_key() -> None:
-    """test_attribution_baggage_resolver_reads_the_same_key: T2 consumer + producer agree.
-
-    The cascade's T2 resolver must read the exact key the producer stamps, or a
-    baggage-carried run_id is silently dropped. One constant, both sides.
-    """
-    from valuemaxx.attribution.binding.t2_baggage import BAGGAGE_RUN_ID_KEY
-
-    assert BAGGAGE_RUN_ID_KEY == wire.BAGGAGE_RUN_ID_KEY
-
-
-def test_onboarding_proposes_the_same_injected_field() -> None:
-    """test_onboarding_proposes_the_same_injected_field: proposal + runtime default agree.
-
-    onboard writes ``run_id_injection.target_field`` into outcomes.yaml; the runtime
-    injector defaults to the same path. Sourced from one constant so they cannot drift.
-    """
-    from valuemaxx.onboarding import propose
-
-    assert propose._INJECTED_FIELD == wire.INJECTED_RUN_ID_FIELD
 
 
 def test_generate_wire_fixture_matches_the_constants(tmp_path: Path) -> None:
