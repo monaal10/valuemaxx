@@ -18,15 +18,25 @@ each fails silently if moved after it:
 The sprite is left hibernating rather than deleted. One sprite holds one call site's
 loaded suite; deleting it would throw that away and make the next run reload it, which
 needs egress to wherever the suite lives — exactly what the egress tier forbids.
+
+**Every endpoint here was verified against the live API**, after a first version built
+from a plausible reading of the docs got six of them wrong and failed on the first real
+upload. The corrections are recorded where they bite:
+
+* files are written with ``PUT /fs/write?path=`` carrying RAW bytes, not a JSON body;
+* files are read with ``GET /fs/read?path=`` returning RAW content, not a JSON wrapper;
+* a checkpoint is created with ``POST /checkpoint`` (singular), which streams NDJSON;
+* ``POST /exec`` returns the command's STDOUT and no exit status at all, so the exit
+  code is captured inside the sandbox and read back (see :data:`_EXIT_WRAPPER`).
 """
 
 from __future__ import annotations
 
-import base64
 import json
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, cast
-from urllib.parse import quote, unquote, urlencode
+from urllib.parse import quote, urlencode
 
 from valuemaxx.core import AtmError
 from valuemaxx.eval.bundle_load import sprite_name_for, verify_bundle_contents
@@ -39,13 +49,37 @@ if TYPE_CHECKING:
     from valuemaxx.core.eval import EvalBundleManifest
     from valuemaxx.eval.sandbox import SandboxLaunchRequest
 
+# Where an uploaded suite lives inside its sprite, and where its command runs.
+WORKDIR = "/root/suite"
+
+# Where the exit code is parked. Outside WORKDIR so a suite that cleans its own
+# directory cannot delete the one file that says whether it worked.
+_EXIT_PATH = "/root/.vmx_exit"
+
+# `POST /exec` streams the command's stdout and reports NO exit status — not in a
+# header, not in a trailer, not in the body. The CLI gets one over a control WebSocket
+# we deliberately do not implement.
+#
+# So the exit code is captured inside the sandbox instead. This script is a FIXED
+# CONSTANT and the customer's argv arrives as separate `cmd=` parameters, landing in
+# `"$@"`. That is what keeps the no-shell-injection property the runner spec depends on:
+# nothing from the customer is ever interpolated into this text.
+_EXIT_WRAPPER = f'"$@"; echo $? > {_EXIT_PATH}'
+
+# The checkpoint id in the NDJSON stream: `  ID: v2`.
+_CHECKPOINT_ID = re.compile(r"^\s*ID:\s*(v[1-9][0-9]*)\s*$")
+
 
 class SpritesError(AtmError):
     """A Sprites call failed, so the run must not proceed."""
 
 
 class SpritesHttp(Protocol):
-    """One request against the Sprites API, returning the raw body."""
+    """One request against the Sprites API, returning the raw body.
+
+    ``body`` is sent verbatim when it is bytes and JSON-encoded otherwise, because the
+    filesystem endpoints take raw content while the rest take JSON.
+    """
 
     def request(self, method: str, path: str, body: object = None) -> str: ...
 
@@ -75,17 +109,13 @@ class SpritesClient:
             "POST",
             f"/v1/sprites/{sprite}/checkpoints/{quote(request.checkpoint, safe='')}/restore",
         )
-        # 3. Only now the customer's command.
-        query = urlencode(
-            [("cmd", part) for part in request.command]
-            + [("env", f"{name}={value}") for name, value in sorted(request.env.items())]
-        )
-        raw = self.http.request("POST", f"/v1/sprites/{sprite}/exec?{query}")
-        exit_code, timed_out = _exit_of(raw)
+        # 3. Only now the customer's command, wrapped so its exit code survives.
+        self._exec(sprite, request.command, env=request.env, workdir=WORKDIR)
 
+        exit_code, timed_out = self._exit_of(sprite)
         # A suite that produced nothing is a non-result, not a crash: `output=None`
         # becomes a typed reason upstream rather than an exception here.
-        output = self._read_output(sprite)
+        output = self._read(sprite, f"{WORKDIR}/{self.output_path}")
         return LaunchResult(exit_code=exit_code, output=output, timed_out=timed_out)
 
     def load_bundle(
@@ -103,9 +133,10 @@ class SpritesClient:
            bundle that fails verification should cost nothing and leave nothing behind.
         2. **Create or reuse the call site's sprite.** One per call site, derived from
            the tenant and the call site so two tenants can never share one.
-        3. **Write the files**, each at the manifest's own path. Those paths were
-           validated as plain relative paths when the manifest was parsed, which is
-           what stops a write landing outside the working directory.
+        3. **Write the files** under :data:`WORKDIR`. Their manifest paths were validated
+           as plain relative paths when the manifest was parsed, which is what stops a
+           write landing outside that directory. Parent directories are created by the
+           API, so nested paths need no separate mkdir.
         4. **Install under the build policy** — the one moment package registries are
            reachable. Skipped entirely when no install command was given.
         5. **Checkpoint.** Everything after this point restores this filesystem with the
@@ -120,17 +151,10 @@ class SpritesClient:
 
         sprite = sprite_name_for(manifest.tenant_id, manifest.call_site_id)
         quoted = quote(sprite, safe="")
-        self._ensure_sprite(quoted)
+        self._ensure_sprite(quoted, sprite)
 
         for file in manifest.files:
-            self.http.request(
-                "PUT",
-                f"/v1/sprites/{quoted}/fs/{quote(file.path, safe='/')}",
-                {
-                    "contents": base64.b64encode(contents[file.path]).decode("ascii"),
-                    "encoding": "base64",
-                },
-            )
+            self._write(quoted, f"{WORKDIR}/{file.path}", contents[file.path])
 
         if install_command:
             # The only call with registries reachable, and it happens before the
@@ -138,61 +162,139 @@ class SpritesClient:
             self.http.request(
                 "POST", f"/v1/sprites/{quoted}/policy/network", build_network_policy()
             )
-            query = urlencode([("cmd", part) for part in install_command])
-            raw = self.http.request("POST", f"/v1/sprites/{quoted}/exec?{query}")
-            exit_code, _ = _exit_of(raw)
+            self._exec(quoted, tuple(install_command), env={}, workdir=WORKDIR)
+            exit_code, _ = self._exit_of(quoted)
             if exit_code != 0:
                 raise SpritesError(
                     f"installing dependencies failed with exit {exit_code}; refusing to "
                     "checkpoint a half-built suite"
                 )
 
-        raw = self.http.request("POST", f"/v1/sprites/{quoted}/checkpoints")
-        checkpoint = _object(raw).get("version")
-        if not isinstance(checkpoint, str) or not checkpoint:
-            raise SpritesError(
-                "the checkpoint call returned no version; without one there is nothing "
-                "to pin an artifact to"
-            )
-        return sprite, checkpoint
+        return sprite, self._checkpoint(quoted)
 
-    def _ensure_sprite(self, quoted: str) -> None:
+    # -- the individual calls, each verified against the live API ----------------------
+
+    def _ensure_sprite(self, quoted: str, name: str) -> None:
         """Create the sprite if this call site has never been loaded before."""
         try:
             self.http.request("GET", f"/v1/sprites/{quoted}")
         except SpritesError:
-            self.http.request("POST", "/v1/sprites", {"name": unquote(quoted)})
+            self.http.request("POST", "/v1/sprites", {"name": name})
 
-    def _read_output(self, sprite: str) -> str | None:
+    def _write(self, quoted: str, path: str, content: bytes) -> None:
+        """Write one file. The body is RAW bytes; there is no JSON envelope."""
+        query = urlencode({"path": path})
+        self.http.request("PUT", f"/v1/sprites/{quoted}/fs/write?{query}", content)
+
+    def _read(self, quoted: str, path: str) -> str | None:
+        """Read one file back, or None when it is not there.
+
+        The response is the file's RAW content, not a JSON wrapper — reading it as one
+        was the bug that made every run look like it produced nothing.
+        """
+        query = urlencode({"path": path})
         try:
-            raw = self.http.request(
-                "GET", f"/v1/sprites/{sprite}/fs/{quote(self.output_path, safe='')}"
-            )
+            return self.http.request("GET", f"/v1/sprites/{quoted}/fs/read?{query}")
         except SpritesError:
             return None
-        payload = _object(raw)
-        contents = payload.get("contents")
-        return contents if isinstance(contents, str) else None
+
+    def _exec(
+        self, quoted: str, command: tuple[str, ...], *, env: Mapping[str, str], workdir: str
+    ) -> None:
+        """Run one command, wrapped so its exit code is recoverable.
+
+        The wrapper is a fixed constant and the customer's argv rides in ``"$@"``, so
+        nothing they supply is ever interpolated into shell text.
+        """
+        params: list[tuple[str, str]] = [
+            ("cmd", "sh"),
+            ("cmd", "-c"),
+            ("cmd", _EXIT_WRAPPER),
+            # $0 for the wrapper. Never the customer's, so their argv starts at $1.
+            ("cmd", "vmx"),
+        ]
+        params.extend(("cmd", part) for part in command)
+        params.append(("dir", workdir))
+        params.extend(("env", f"{name}={value}") for name, value in sorted(env.items()))
+        self.http.request("POST", f"/v1/sprites/{quoted}/exec?{urlencode(params)}")
+
+    def _exit_of(self, quoted: str) -> tuple[int, bool]:
+        """Read the captured exit code, treating unreadable as failure not success."""
+        raw = self._read(quoted, _EXIT_PATH)
+        if raw is None:
+            # Never default to 0. A run whose outcome we cannot read must not be
+            # recorded as one that succeeded.
+            return 1, False
+        try:
+            code = int(raw.strip())
+        except ValueError:
+            return 1, False
+        # A killed command reports the conventional timeout code.
+        return code, code == 124
+
+    def _checkpoint(self, quoted: str) -> str:
+        """Freeze the filesystem and return the new checkpoint's id.
+
+        ``POST /checkpoint`` is singular and streams NDJSON progress events. The id is
+        parsed from the stream and then CONFIRMED against the checkpoint list, because
+        an artifact pinned to a checkpoint that does not exist is worse than a failed
+        upload — it fails later, unattended, as a non-result nobody can debug.
+        """
+        stream = self.http.request("POST", f"/v1/sprites/{quoted}/checkpoint")
+        checkpoint = _checkpoint_id_in(stream)
+        if checkpoint is None:
+            raise SpritesError(
+                "the checkpoint stream named no id; without one there is nothing to pin "
+                "an artifact to"
+            )
+        if checkpoint not in self._checkpoint_ids(quoted):
+            raise SpritesError(
+                f"checkpoint {checkpoint!r} was reported created but is not in the "
+                "sprite's checkpoint list; refusing to pin an artifact to it"
+            )
+        return checkpoint
+
+    def _checkpoint_ids(self, quoted: str) -> frozenset[str]:
+        raw = self.http.request("GET", f"/v1/sprites/{quoted}/checkpoints")
+        try:
+            payload: object = json.loads(raw) if raw.strip() else []
+        except json.JSONDecodeError:
+            return frozenset()
+        if not isinstance(payload, list):
+            return frozenset()
+        ids: set[str] = set()
+        for entry in cast("list[object]", payload):
+            if isinstance(entry, dict):
+                value = cast("dict[str, object]", entry).get("id")
+                if isinstance(value, str):
+                    ids.add(value)
+        return frozenset(ids)
 
 
-def _exit_of(raw: str) -> tuple[int, bool]:
-    """Read the exit code, treating an unreadable answer as a failure not a success."""
-    payload = _object(raw)
-    code = payload.get("exit_code")
-    if isinstance(code, bool) or not isinstance(code, int):
-        # Never default to 0. A run whose outcome we cannot read must not be recorded
-        # as one that succeeded.
-        return 1, False
-    # Sprites reports a timeout as a terminated command; 124 is the conventional code.
-    return code, code == 124
+def _checkpoint_id_in(stream: str) -> str | None:
+    """The checkpoint id from an NDJSON creation stream, or None.
 
-
-def _object(raw: str) -> dict[str, object]:
-    try:
-        payload: object = json.loads(raw) if raw.strip() else None
-    except json.JSONDecodeError:
-        return {}
-    return cast("dict[str, object]", payload) if isinstance(payload, dict) else {}
+    The stream carries a line reading ``  ID: v2``. Parsed strictly against the same
+    shape the artifact contract accepts, so a stream that says something unexpected
+    yields nothing rather than a plausible-looking guess.
+    """
+    for line in stream.splitlines():
+        if not line.strip():
+            continue
+        try:
+            event: object = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(event, dict):
+            continue
+        data = cast("dict[str, object]", event).get("data")
+        if not isinstance(data, str):
+            continue
+        for part in data.splitlines():
+            found = _CHECKPOINT_ID.match(part)
+            if found:
+                return found.group(1)
+    return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -201,7 +303,7 @@ class UrllibSpritesHttp:
 
     token: str
     base_url: str = "https://api.sprites.dev"
-    timeout: float = 60.0
+    timeout: float = 900.0
 
     def request(self, method: str, path: str, body: object = None) -> str:
         """Perform one API call, raising :class:`SpritesError` on any failure.
@@ -209,28 +311,33 @@ class UrllibSpritesHttp:
         Every failure raises rather than returning something falsy: a caller that
         treated an error as an empty answer would run the customer's command with no
         policy applied.
+
+        ``bytes`` are sent verbatim as ``application/octet-stream`` — the filesystem
+        endpoints take raw content — and anything else is JSON-encoded.
         """
         import urllib.error
         import urllib.request
 
-        data = None if body is None else json.dumps(body).encode()
+        headers = {"authorization": f"Bearer {self.token}", "accept": "*/*"}
+        if isinstance(body, bytes):
+            data: bytes | None = body
+            headers["content-type"] = "application/octet-stream"
+        elif body is None:
+            data = None
+        else:
+            data = json.dumps(body).encode()
+            headers["content-type"] = "application/json"
+
         req = urllib.request.Request(
-            f"{self.base_url}{path}",
-            data=data,
-            method=method,
-            headers={
-                "authorization": f"Bearer {self.token}",
-                "content-type": "application/json",
-                "accept": "application/json",
-            },
+            f"{self.base_url}{path}", data=data, method=method, headers=headers
         )
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as response:
-                return response.read().decode("utf-8")
+                return response.read().decode("utf-8", errors="replace")
         except urllib.error.HTTPError as exc:
             raise SpritesError(f"{method} {path} failed: {exc.code}") from exc
         except OSError as exc:
             raise SpritesError(f"{method} {path} failed: {exc}") from exc
 
 
-__all__ = ["SpritesClient", "SpritesError", "SpritesHttp", "UrllibSpritesHttp"]
+__all__ = ["WORKDIR", "SpritesClient", "SpritesError", "SpritesHttp", "UrllibSpritesHttp"]
