@@ -372,24 +372,44 @@ Where a criterion is exact — a word count, a required phrase, a forbidden one 
 those are checked with arithmetic before any model is asked, which is faster, free and
 more reliable than asking an LLM to count.
 
-**"Do you already have evals for this?"** If a promptfoo config, an \`evals/\` folder or a
-\`deepeval\` import turns up in the scan, say what you found and offer to wire it:
+**"Should your own evals gate this too?"** Ask this BEFORE you go looking, and ask it
+even if the scan already turned suites up. Whether my tests should decide what ships is
+my call, not a conclusion you reach by finding a \`promptfoo\` config.
 
-> You have 16 promptfoo suites under \`src/workflows/*/prompts/\`, run with \`bun run eval\`.
-> Want those used as a second quality gate, alongside your production traffic?
+Tell me three things while I decide, because the third one is easy to leave until it is
+too late to matter:
 
-If I say yes, YOU send the suite — I should not have to. Post the files to
-\`${api}/upload_eval_bundle\` with \`x-api-key: ${key}\`, and read the reply back to me.
+- Their evals are an ADDITION. Production replay is not optional, and turning evals on
+  can only add a gate, never remove one.
+- A suite of \`llm-rubric\` assertions is graded as a judge and stays \`directional\`. Exact
+  checks earn a stronger rung. Neither can ever reach \`reliable\` — passing my suite
+  proves my proxy for the outcome held, not that the outcome held.
+- **Saying yes means a copy of the suite leaves my machine.** It runs on valuemaxx's
+  infrastructure, not mine, so the files have to be sent. Say that plainly now. Do not
+  discover it at the point of upload and mention it in passing.
 
-Send ONLY the suite's own directory, never the repo. Skip \`node_modules\`, \`.git\`,
-build output and anything credential-shaped (\`.env\`, \`*.pem\`, \`id_rsa\`). If a file you
-were about to send contains something that looks like a key, STOP and tell me which
-file. Do not redact it and send the rest — a suite you quietly edited is not my suite,
-and every result it produces afterwards describes code I never wrote.
+If I say no, stop here and say nothing more about it.
+
+If I say yes, THEN go and find them. Show me what you would send before you send it:
+
+> Found: \`src/workflows/build-alt/steps/filter-content/\` — 7 files, 44 KB.
+> Runs with: \`node_modules/.bin/promptfoo eval -c promptfooconfig.yaml -o out.json\`
+> Installs with: \`npm install --ignore-scripts\`
+> Not sending: \`node_modules\`, \`.git\`, build output, \`.env\`.
+> Send this?
+
+Only after I say yes, post it to \`${api}/upload_eval_bundle\` with \`x-api-key: ${key}\`,
+and read the reply back to me.
+
+Send ONLY that directory, never the repo. If a file you were about to send contains
+something that looks like a key, STOP and tell me which file. Do not redact it and send
+the rest — a suite you quietly edited is not my suite, and every result it produces
+afterwards describes code I never wrote. valuemaxx refuses these on its side too, but by
+then it has already left my machine, which is the one part that cannot be undone.
 
 The suite then runs in a sandbox that reaches the valuemaxx gateway and nothing else,
-which is stricter than my laptop and where most first attempts fail. Three things
-follow from that, and getting them wrong wastes a round trip each:
+which is stricter than my laptop and where most first attempts fail. Three things follow
+from that, and getting them wrong wastes a round trip each:
 
 - **Name the command that runs one config and writes a file.** \`bun run eval\` across
   many configs usually cannot emit one, and the results file is where the verdict is
@@ -399,19 +419,9 @@ follow from that, and getting them wrong wastes a round trip each:
 - **Give the install command separately.** Dependencies are fetched once while
   installing and frozen; after that the suite is sealed.
 
-It runs once immediately and tells me whether it worked. A failure here is the suite
-not being runnable sealed — not my model being bad — so read me the reason rather than
+It runs once immediately and tells me whether it worked. A failure here is the suite not
+being runnable sealed — not my model being bad — so read me the reason rather than
 summarising it.
-
-Two things to tell me while I decide, not after:
-
-- Their evals are an ADDITION. Production replay is not optional, and turning evals on
-  can only add a gate, never remove one.
-- A suite of \`llm-rubric\` assertions is graded as a judge and stays \`directional\`. Exact
-  checks earn a stronger rung. Neither can ever reach \`reliable\` — passing my suite
-  proves my proxy for the outcome held, not that the outcome held.
-
-If the scan finds nothing, say nothing. An offer to wire up evals I do not have is noise.
 
 ## Step 5 — Check the numbers before you show me the diff
 

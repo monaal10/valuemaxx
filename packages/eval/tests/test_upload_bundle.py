@@ -423,3 +423,65 @@ def test_a_passing_check_does_not_nag_about_keys() -> None:
     policies = _CheckPolicies()
     outcome = _checked_with(policies)
     assert "No provider key" not in outcome.check_detail
+
+
+# --- the upload refuses a secret, because nobody else is enforcing it now ------------
+
+
+def _upload(files: dict[str, bytes]) -> object:
+    """Drive the capability handler, which is where the refusal lives."""
+    import base64
+    import hashlib
+
+    from valuemaxx.eval.capabilities import (
+        UploadedBundleFile,
+        UploadEvalBundleInput,
+        _refuse_secret_bearing_files,
+    )
+
+    del UploadedBundleFile, UploadEvalBundleInput, base64, hashlib
+    return _refuse_secret_bearing_files(files)
+
+
+def test_an_uploaded_secret_is_refused_by_name() -> None:
+    """The packer used to refuse on the customer's machine. An agent does that job now,
+    and an instruction in a prompt is not a guarantee — we are the ones who would hold
+    the credential, so the check has to be on our side."""
+    with pytest.raises(ValueError, match=r"helper\.ts"):
+        _upload(
+            {
+                "promptfooconfig.yaml": b"providers: []\n",
+                "helper.ts": b'const k = "sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"\n',
+            }
+        )
+
+
+def test_a_clean_bundle_passes() -> None:
+    _upload({"promptfooconfig.yaml": b"providers: []\n", "cases/a.yaml": b"x: 1\n"})
+
+
+def test_a_lockfile_is_not_scanned() -> None:
+    """Wall-to-wall integrity digests, which no entropy heuristic can tell from
+    credentials. Dropping it would change what the install resolves, so it travels
+    unscanned and the filename rules guard it instead."""
+    _upload(
+        {
+            "promptfooconfig.yaml": b"x: 1\n",
+            "bun.lock": b'"sha512-B1Vu9kQ2xLmNpQ4rT7wYzA3sDfGhJkLmNpQrStUvWxYz01234567=="\n',
+        }
+    )
+
+
+def test_a_binary_fixture_is_skipped_not_refused() -> None:
+    """Undecodable bytes cannot be scanned, and a fixture is a legitimate part of a
+    suite."""
+    _upload({"promptfooconfig.yaml": b"x: 1\n", "fixtures/audio.bin": b"\xff\xfe\x00"})
+
+
+def test_the_refusal_names_the_file_and_does_not_offer_to_redact() -> None:
+    """A suite we quietly edited is not the customer's suite, and every result it
+    produced afterwards would describe code they never wrote."""
+    with pytest.raises(ValueError, match="secret-shaped") as caught:
+        _upload({"setup.ts": b'k = "sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"\n'})
+    assert "setup.ts" in str(caught.value)
+    assert "not redact" in str(caught.value)

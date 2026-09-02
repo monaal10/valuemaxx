@@ -152,36 +152,16 @@ MODULE_SYMBOL: Final[str] = "<module>"
 ENTITY_ID_EXCLUSIONS: Final[tuple[str, ...]] = ("uuid", "guid")
 
 # The placeholder every redacted secret is replaced with (both languages).
-REDACTION_PLACEHOLDER: Final[str] = "[REDACTED]"
-
-# Secret-shaped token patterns (as regex SOURCE strings so both Python `re` and JS RegExp
-# consume the identical patterns). Order matters: the admin key pattern is first so it wins
-# over the generic sk-ant one. Kept ASCII/portable so the two engines agree.
-REDACT_PREFIX_PATTERNS: Final[tuple[str, ...]] = (
-    r"sk-ant-admin\d{2}-[A-Za-z0-9_-]{6,}",  # Anthropic admin key
-    r"sk-ant-[A-Za-z0-9_-]{6,}",  # Anthropic API key
-    r"sk-[A-Za-z0-9_-]{16,}",  # OpenAI-style API key
-    r"AKIA[0-9A-Z]{16}",  # AWS access key id
-    r"Bearer\s+[A-Za-z0-9._\-]{16,}",  # Authorization bearer token
+# Re-exported from `domain`, where the single copy lives: the eval-bundle upload needs
+# the same heuristics and must not import this package. Still surfaced here because the
+# cross-language rules fixture is generated from this module.
+from valuemaxx.domain.secret_scan import (  # noqa: E402
+    REDACT_HIGH_ENTROPY_BITS,
+    REDACT_HIGH_ENTROPY_PATTERN,
+    REDACT_PREFIX_PATTERNS,
+    REDACT_SECRET_NAME_ALT,
+    REDACTION_PLACEHOLDER,
 )
-# The secret-named-identifier alternation used in the assignment-form pattern.
-REDACT_SECRET_NAME_ALT: Final[str] = (
-    r"api[_-]?key|secret|password|passwd|token"
-    r"|auth[_-]?token|access[_-]?key|client[_-]?secret"
-)
-# High-entropy blob detection: a long unbroken credential-ish run, scrubbed only if its
-# Shannon entropy (bits/char) meets the threshold (so real prose/code is never scrubbed).
-#
-# `/` is deliberately EXCLUDED from the character class. With it, a long file path is one
-# unbroken 40+ char run — `src/workflows/complete-submission/steps/capture-and-store/index`
-# scores 4.16 bits and was scrubbed to `[REDACTED]`, destroying the `match_target` of every
-# rule in a deeply-nested repo (1,554 rules on one real scan). Entropy alone cannot separate
-# these: English prose and kebab-case paths both sit near 4.0-4.5 bits, ABOVE the threshold.
-# Excluding the path separator is what makes a path decompose into short segments that never
-# reach the 40-char minimum, while real secrets (`sk-ant-…`, `ghp_…`, base64 blobs) still
-# match as one run. AWS keys and JWTs are covered by REDACT_PREFIX_PATTERNS regardless.
-REDACT_HIGH_ENTROPY_PATTERN: Final[str] = r"[A-Za-z0-9+=_-]{40,}"
-REDACT_HIGH_ENTROPY_BITS: Final[float] = 3.5
 
 
 def is_outcome_transition_name(name: str, prefixes: tuple[str, ...] = MARK_PREFIXES) -> bool:
