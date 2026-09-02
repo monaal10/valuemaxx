@@ -21,16 +21,19 @@ interface Captured {
   body: Record<string, unknown>;
 }
 
-function recorder(status = 202): { seen: Captured[]; config: Parameters<typeof recordOutcomeNow>[1] } {
+function recorder(status = 202): {
+  seen: Captured[];
+  config: Parameters<typeof recordOutcomeNow>[1];
+} {
   const seen: Captured[] = [];
-  const fetchImpl = (async (url: unknown, opts: unknown): Promise<Response> => {
+  const fetchImpl = ((url: unknown, opts: unknown): Promise<Response> => {
     const init = opts as { headers: Record<string, string>; body: string };
     seen.push({
       url: String(url),
       headers: init.headers,
       body: JSON.parse(init.body) as Record<string, unknown>,
     });
-    return { ok: status >= 200 && status < 300, status } as Response;
+    return Promise.resolve({ ok: status >= 200 && status < 300, status } as Response);
   }) as unknown as typeof fetch;
   return {
     seen,
@@ -53,7 +56,7 @@ describe("recordOutcomeNow", () => {
 
   it("states what happened, never how much to trust it", async () => {
     const { seen, config } = recorder();
-    await run("run_7", () => undefined);
+    run("run_7", () => undefined);
     await recordOutcomeNow("order_fulfilled", config);
     expect(first(seen).body.binding).toBeUndefined();
     expect(first(seen).body.tier).toBeUndefined();

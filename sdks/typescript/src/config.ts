@@ -101,4 +101,3 @@ export function resolveConfig(config: InitConfig): EffectiveConfig {
     ingestKey: new SecretString(config.ingestKey),
   };
 }
-

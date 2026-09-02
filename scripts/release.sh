@@ -97,6 +97,13 @@ uv run lint-imports
 uv run python scripts/bundle_for_release.py --check   # the release-only bundle isn't committed
 uv run pytest -q
 
+# The TypeScript SDK's OWN gate, byte-for-byte what .github/workflows/release.yml runs in
+# publish-npm. Without this the script could not keep its promise not to tag a release
+# that would fail CI: v0.7.0 was tagged green here and died on `npm run lint`, because
+# ruff/pyright/pytest cannot see a TypeScript file.
+step "Running the TypeScript SDK gate (same commands as publish-npm)"
+( cd sdks/typescript && npm ci && npm run typecheck && npm run lint && npm test && npm run build )
+
 # --- confirm ----------------------------------------------------------------------------
 step "Ready to commit + tag ${TAG}"
 git --no-pager diff --stat "${RELEASE_FILES[@]}"

@@ -50,7 +50,7 @@ const vmx = init({
 });
 
 await run(orderId, { entityKeys: { customer_id: customerId } }, async () => {
-  await client.chat.completions.create({ /* ... */ });
+  await client.chat.completions.create({/* ... */});
 });
 ```
 

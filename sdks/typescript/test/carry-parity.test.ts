@@ -50,9 +50,13 @@ describe("T1 header parity with Python", () => {
   ];
   for (const [name, runId, kwargs] of cases) {
     it(`emits the Python encoding for ${name}`, () => {
-      const got = drive((owner) => {
-        installRunIdHeader([{ owner, method: "call" }]);
-      }, runId, kwargs);
+      const got = drive(
+        (owner) => {
+          installRunIdHeader([{ owner, method: "call" }]);
+        },
+        runId,
+        kwargs,
+      );
       expect(got).toEqual(golden.t1_header[name as keyof typeof golden.t1_header]);
     });
   }
@@ -68,16 +72,22 @@ describe("T3 injection parity with Python", () => {
   ];
   for (const [name, runId, injectInto, kwargs] of cases) {
     it(`emits the Python encoding for ${name}`, () => {
-      const got = drive((owner) => {
-        installRunIdInjection([{ owner, method: "call", injectInto }]);
-      }, runId, kwargs);
+      const got = drive(
+        (owner) => {
+          installRunIdInjection([{ owner, method: "call", injectInto }]);
+        },
+        runId,
+        kwargs,
+      );
       expect(got).toEqual(golden.t3_injection[name as keyof typeof golden.t3_injection]);
     });
   }
 });
 
 describe("outcome body parity with Python", () => {
-  const cases: ReadonlyArray<[string, string | null, Record<string, string>, Record<string, string>]> = [
+  const cases: ReadonlyArray<
+    [string, string | null, Record<string, string>, Record<string, string>]
+  > = [
     ["minimal", null, {}, {}],
     ["with_run", "run-1", {}, {}],
     ["with_entity", "run-2", { alt_id: "alt_9" }, {}],
@@ -87,14 +97,14 @@ describe("outcome body parity with Python", () => {
   for (const [name, runId, entityKeys, outcome] of cases) {
     it(`builds the Python body for ${name}`, async () => {
       let captured: Received = {};
-      const fetchImpl = (async (url: unknown, opts: unknown): Promise<Response> => {
+      const fetchImpl = ((url: unknown, opts: unknown): Promise<Response> => {
         const init = opts as { headers: Record<string, string>; body: string };
         captured = {
           url: String(url),
           headers: init.headers,
           body: JSON.parse(init.body) as Received,
         };
-        return { ok: true, status: 202 } as Response;
+        return Promise.resolve({ ok: true, status: 202 } as Response);
       }) as unknown as typeof fetch;
       const config = {
         ingestKey: "ingest-key-1",

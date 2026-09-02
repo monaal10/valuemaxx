@@ -42,6 +42,11 @@ jobs:
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
+      # contents:read is REQUIRED, not redundant with the workflow default: a job-level
+      # permissions block REPLACES that default outright, so omitting it drops the token
+      # to no repo access and actions/checkout fails on this private repo with the
+      # misleading "remote: Repository not found". That is what broke the v0.7.0 run.
+      contents: read
       id-token: write  # OIDC for PyPI trusted publishing
     steps:
       - uses: actions/checkout@v4
