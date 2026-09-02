@@ -1,0 +1,168 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><script src="./support.js"></script></head><body><x-dc>
+<helmet>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500&family=Geist+Mono:wght@400;500&display=swap">
+  <style>
+    body { margin:0; }
+    .k { font-family:'Geist Mono',ui-monospace,monospace; font-size:9.5px; letter-spacing:0.1em;
+         text-transform:uppercase; color:#83848a; }
+    .m { font-family:'Geist Mono',ui-monospace,monospace; font-variant-numeric:tabular-nums; }
+    .fig { font-family:'Instrument Serif',Georgia,serif; font-weight:400; letter-spacing:-0.035em; }
+    .pill { border-radius:999px; border:0; font:inherit; font-size:12.5px; padding:8px 17px;
+            cursor:pointer; font-family:'Geist',system-ui,sans-serif; }
+    .pill-solid { background:#16161a; color:#d7d7d0; }
+    .pill-ghost { background:transparent; color:#16161a; position:relative; padding:8px 19px; }
+    .pill-ghost::before, .pill-ghost::after {
+      content:""; position:absolute; width:8px; height:8px; border:1px solid #16161a; opacity:0.42; }
+    .pill-ghost::before { left:0; top:0; border-right:0; border-bottom:0; }
+    .pill-ghost::after { right:0; bottom:0; border-left:0; border-top:0; }
+
+    /* No cards. Rows are separated by a hairline and nothing else — the same move
+       the landing page makes, and it is what keeps a dense table from reading as a
+       stack of boxes. */
+    .row { display:grid; align-items:center; gap:18px; padding:12px 0;
+           border-bottom:1px solid rgba(22,22,26,0.09); }
+    .row:last-child { border-bottom:0; }
+    .head { padding-bottom:9px; border-bottom:1px solid rgba(22,22,26,0.13); }
+    .name { font-family:'Instrument Serif',Georgia,serif; font-size:19px; letter-spacing:-0.02em;
+            line-height:1.15; }
+    .path { font-family:'Geist Mono',ui-monospace,monospace; font-size:10.5px; color:#83848a;
+            margin-top:3px; }
+    .num { font-family:'Geist Mono',ui-monospace,monospace; font-size:13px;
+           font-variant-numeric:tabular-nums; }
+    .tag { font-family:'Geist Mono',ui-monospace,monospace; font-size:9.5px; letter-spacing:0.08em;
+           text-transform:uppercase; padding:3px 8px; border-radius:999px; white-space:nowrap; }
+    .tag-live { color:#1f7a52; background:rgba(31,122,82,0.11); }
+    .tag-ramp { color:#16161a; background:rgba(22,22,26,0.07); }
+    .tag-idle { color:#83848a; background:rgba(22,22,26,0.05); }
+    .tag-warn { color:#b3502c; background:rgba(179,80,44,0.11); }
+    .navlink { font-family:'Geist',system-ui,sans-serif; font-size:13.5px; color:#55565c;
+               text-decoration:none; display:block; padding:7px 12px; border-radius:8px; }
+    .navlink.on { color:#16161a; background:rgba(22,22,26,0.06); }
+    .mark i { position:absolute; width:3px; height:3px; border-radius:50%; background:#16161a; }
+
+    /* Panels lift off the ground the way the landing page's dashboard does: a warm
+       near-white, a large radius, and one long soft shadow rather than a border. */
+    .panel { background:#f3f0e9; border-radius:18px; padding:22px 26px;
+             box-shadow:0 1px 2px rgba(22,22,26,0.05), 0 26px 48px -30px rgba(22,22,26,0.40);
+             border:1px solid rgba(255,255,255,0.55); box-sizing:border-box; }
+    .panel + .panel { margin-top:20px; }
+    .panel-title { display:flex; align-items:baseline; justify-content:space-between;
+                   gap:20px; padding-bottom:12px; border-bottom:1px solid rgba(22,22,26,0.09); }
+
+    /* The product's own object, running. The list is a rail; the search is the
+       page. Nothing here is a card — the plot sits on the ground like the hero. */
+    .split { display:grid; grid-template-columns:248px minmax(0,1fr); gap:38px;
+             align-items:start; }
+    .rail { border-right:1px solid rgba(22,22,26,0.13); padding-right:22px; }
+    .trow { display:grid; grid-template-columns:minmax(0,1fr) 56px 8px; gap:10px;
+            align-items:center; padding:11px 0; border-bottom:1px solid rgba(22,22,26,0.09);
+            text-decoration:none; color:#16161a; }
+    .trow:last-child { border-bottom:0; }
+    .trow.on .tname { color:#16161a; }
+    .trow.on { background:rgba(22,22,26,0.05); border-radius:8px;
+               padding-left:10px; padding-right:10px; margin:0 -10px; }
+    .tname { font-family:'Instrument Serif',Georgia,serif; font-size:17px;
+             letter-spacing:-0.02em; color:#55565c; overflow:hidden;
+             text-overflow:ellipsis; white-space:nowrap; }
+    .tnum { font-size:12px; text-align:right; color:#55565c; font-variant-numeric:tabular-nums; }
+    .tdot { width:6px; height:6px; border-radius:50%; }
+    .tdot-live { background:#1f7a52; }
+    .tdot-ramp { background:#16161a; opacity:0.5; }
+    .tdot-idle { background:#83848a; opacity:0.5; }
+    .tdot-warn { background:#b3502c; }
+
+    .stagehead { display:flex; align-items:flex-end; justify-content:space-between;
+                 gap:24px; padding-bottom:18px; border-bottom:1px solid rgba(22,22,26,0.13); }
+    .stagefig { font-family:'Instrument Serif',Georgia,serif; font-size:56px; line-height:1;
+                letter-spacing:-0.037em; display:block; margin-top:4px; }
+    .gl { font-family:'Geist Mono',ui-monospace,monospace; font-size:10px;
+          letter-spacing:0.09em; fill:#83848a; }
+    .crow { display:grid; grid-template-columns:minmax(0,1fr) 96px 74px 120px; gap:16px;
+            align-items:center; padding:10px 0; border-bottom:1px solid rgba(22,22,26,0.09); }
+    .crow:last-child { border-bottom:0; }
+    .crow .m { font-size:12.5px; }
+    .cdim { color:#83848a; font-size:10.5px !important; }
+    .cnum { text-align:right; font-variant-numeric:tabular-nums; }
+    .cver { text-align:right; }
+
+  </style>
+</helmet>
+<div style="width:1440px;height:900px;display:flex;background:#d7d7d0;color:#16161a;
+  font-family:'Geist',system-ui,sans-serif;overflow:hidden;">
+
+  <aside style="width:196px;flex:none;padding:24px 14px;display:flex;flex-direction:column;
+    box-sizing:border-box;">
+    <div style="display:flex;align-items:center;gap:9px;padding:0 12px 26px;">
+      <span class="mark" style="position:relative;display:block;width:16px;height:16px;flex:none;">
+        <i style="left:0;top:6px"></i><i style="left:6px;top:0"></i><i style="left:6px;top:6px"></i>
+        <i style="left:6px;top:12px"></i><i style="left:12px;top:3px"></i><i style="left:12px;top:9px"></i>
+      </span>
+      <span class="m" style="font-size:13px;">valuemaxx</span>
+    </div>
+    <a class="navlink on" href="#">Tasks</a><a class="navlink" href="#">Outcomes</a><a class="navlink" href="#">Setup</a>
+    <div style="margin-top:auto;padding:0 12px;">
+      <div class="k" style="margin-bottom:6px;">Workspace</div>
+      <div style="font-size:13px;">Northwind</div>
+      <div class="k" style="margin-top:16px;">Sign out</div>
+    </div>
+  </aside>
+
+  <main style="flex:1;min-width:0;padding:26px 34px 0;box-sizing:border-box;overflow:hidden;">
+    <header style="display:flex;align-items:flex-end;justify-content:space-between;gap:24px;
+      padding-bottom:20px;">
+      <div>
+        <div class="k" style="margin-bottom:7px;">apps/api/support/reply.py:42</div>
+        <h1 class="fig" style="margin:0;font-size:40px;line-height:1;">Support reply</h1>
+      </div>
+      <button class="pill pill-ghost">Stop</button>
+    </header>
+    
+    <div class="split">
+      <aside class="rail">
+        <div class="k" style="margin-bottom:12px;">Your tasks</div>
+        <a class="trow on" href="#"><span class="tname">Support reply</span><span class="tnum m">$1.62</span><span class="tdot tdot-live"></span></a><a class="trow" href="#"><span class="tname">Invoice classifier</span><span class="tnum m">$0.41</span><span class="tdot tdot-ramp"></span></a><a class="trow" href="#"><span class="tname">Lead enrichment</span><span class="tnum m">$4.08</span><span class="tdot tdot-idle"></span></a><a class="trow" href="#"><span class="tname">Doc summariser</span><span class="tnum m">$0.94</span><span class="tdot tdot-live"></span></a><a class="trow" href="#"><span class="tname">Onboarding email</span><span class="tnum m">—</span><span class="tdot tdot-warn"></span></a><a class="trow" href="#"><span class="tname">Ticket triage</span><span class="tnum m">$0.28</span><span class="tdot tdot-live"></span></a>
+      </aside>
+
+      <div>
+        <div class="stagehead">
+          <div><span class="k">Support reply &middot; cost per resolved ticket</span>
+            <span class="stagefig">$1.62</span></div>
+          <div style="text-align:right;">
+            <span class="k">Searching &middot; 96 setups priced so far</span>
+            <div style="display:flex;align-items:center;gap:8px;justify-content:flex-end;margin-top:8px;">
+              <span style="width:7px;height:7px;border-radius:50%;background:#1f7a52;"></span>
+              <span class="m" style="font-size:12px;">live &middot; 100% of traffic</span>
+            </div>
+          </div>
+        </div>
+
+        <svg viewBox="0 0 590 340" style="width:100%;display:block;margin-top:18px;overflow:visible;">
+          <line x1="40" y1="300" x2="560" y2="300" stroke="#16161a" stroke-opacity="0.24" stroke-dasharray="1 4"/>
+          <line x1="40" y1="20" x2="40" y2="300" stroke="#16161a" stroke-opacity="0.24" stroke-dasharray="1 4"/>
+          <line x1="40" y1="214" x2="560" y2="214" stroke="#b3502c" stroke-opacity="0.5" stroke-dasharray="6 5"/>
+          <text x="560" y="206" text-anchor="end" class="gl" fill="#b3502c">YOUR QUALITY FLOOR</text>
+          <circle cx="79" cy="281" r="4.6" fill="#b3502c" opacity="0.22"/><circle cx="98" cy="255" r="4.6" fill="#b3502c" opacity="0.22"/><circle cx="117" cy="269" r="4.6" fill="#b3502c" opacity="0.22"/><circle cx="136" cy="213" r="4.6" fill="#1f7a52" opacity="1"/><circle cx="157" cy="207" r="4.6" fill="#1f7a52" opacity="1"/><circle cx="178" cy="195" r="4.6" fill="#1f7a52" opacity="1"/><circle cx="196" cy="188" r="4.6" fill="#1f7a52" opacity="1"/><circle cx="220" cy="188" r="4.6" fill="#1f7a52" opacity="1"/><circle cx="239" cy="152" r="4.6" fill="#1f7a52" opacity="1"/><circle cx="260" cy="166" r="4.6" fill="#1f7a52" opacity="1"/><circle cx="284" cy="165" r="4.6" fill="#1f7a52" opacity="1"/><circle cx="311" cy="136" r="4.6" fill="#1f7a52" opacity="1"/><circle cx="321" cy="148" r="4.6" fill="#1f7a52" opacity="1"/><circle cx="352" cy="117" r="4.6" fill="#1f7a52" opacity="1"/><circle cx="371" cy="105" r="4.6" fill="#1f7a52" opacity="1"/><circle cx="396" cy="123" r="4.6" fill="#1f7a52" opacity="1"/><circle cx="415" cy="123" r="4.6" fill="#1f7a52" opacity="1"/><circle cx="428" cy="98" r="4.6" fill="#1f7a52" opacity="1"/><circle cx="456" cy="103" r="4.6" fill="#1f7a52" opacity="1"/><circle cx="472" cy="64" r="4.6" fill="#1f7a52" opacity="1"/><circle cx="496" cy="57" r="4.6" fill="#1f7a52" opacity="1"/><circle cx="519" cy="49" r="4.6" fill="#1f7a52" opacity="1"/>
+          <circle cx="178" cy="195" r="8" fill="#1f7a52"/>
+          <circle cx="178" cy="195" r="14" fill="none" stroke="#1f7a52" stroke-opacity="0.35"/>
+          <text x="178" y="175" text-anchor="middle" class="gl" fill="#1f7a52">$1.62 &middot; LIVE</text>
+          <text x="40" y="14" class="gl">&uarr; ANSWER QUALITY</text>
+          <text x="560" y="324" text-anchor="end" class="gl">COST PER OUTCOME &rarr;</text>
+        </svg>
+
+        <div style="display:flex;align-items:baseline;justify-content:space-between;
+          padding:22px 0 9px;border-bottom:1px solid rgba(22,22,26,0.13);">
+          <span class="k">What it tried, on your own traffic</span>
+          <span class="k">floor &minus;3.0% &middot; budget 1.05&times;</span>
+        </div>
+        <div class="crow"><span class="m">claude-haiku-4-5</span><span class="m cdim">effort=low</span><span class="m cnum">$1.62</span><span class="cver"><span class="tag tag-live">live</span></span></div><div class="crow"><span class="m">gpt-5.5-mini</span><span class="m cdim">effort=med</span><span class="m cnum">$1.71</span><span class="cver"><span class="tag tag-idle">beaten</span></span></div><div class="crow"><span class="m">gpt-5.5-mini</span><span class="m cdim">effort=low</span><span class="m cnum">$1.44</span><span class="cver"><span class="tag tag-warn">below floor</span></span></div><div class="crow"><span class="m">claude-haiku-4-5</span><span class="m cdim">effort=high</span><span class="m cnum">$1.88</span><span class="cver"><span class="tag tag-warn">too slow</span></span></div>
+      </div>
+    </div>
+
+  </main>
+</div>
+</x-dc>
+<script data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {}
+</script>
+</body></html>

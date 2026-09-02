@@ -18,8 +18,11 @@ rather than silently no-op.
 
 from __future__ import annotations
 
+from collections import Counter
 from contextvars import ContextVar
 from dataclasses import dataclass
+from datetime import datetime, timedelta
+from decimal import Decimal
 from typing import TYPE_CHECKING
 from uuid import UUID
 from weakref import WeakKeyDictionary
@@ -28,7 +31,14 @@ from pydantic import BaseModel
 from valuemaxx.attribution.binding.baggage_header import parse_baggage_header
 from valuemaxx.attribution.cascade import Cascade
 from valuemaxx.capabilities import Mode, Surface, capability
-from valuemaxx.core import AtmError, AttributionResult, OutcomeEvent, Run, RunId
+from valuemaxx.core import (
+    AtmError,
+    AttributionResult,
+    BindingTier,
+    OutcomeEvent,
+    Run,
+    RunId,
+)
 from valuemaxx.core.ids import TenantId
 from valuemaxx.core.outcome import OutcomeBinding
 from valuemaxx.core.wire import BAGGAGE_RUN_ID_KEY
@@ -36,16 +46,84 @@ from valuemaxx.core.wire import BAGGAGE_RUN_ID_KEY
 if TYPE_CHECKING:
     from collections.abc import Mapping
     from contextvars import Token
-    from datetime import timedelta
 
     from valuemaxx.capabilities import Registry
     from valuemaxx.core import LlmJudge, OutcomeEventRepository, ReviewQueue, RunRepository
 
 _SURFACES = Surface.API | Surface.MCP | Surface.CLI
 
+_BILLING_GRADE = frozenset({BindingTier.EXACT, BindingTier.DETERMINISTIC})
+
+
+def _why_not_counted(event: OutcomeEvent) -> str:
+    """The cause in the words of the fix, not the words of the enum."""
+    if event.binding.run_id is None:
+        return "no run id on the request"
+    return "matched, but not at billing grade"
+
+
+def _as_row(event: OutcomeEvent) -> RecentOutcome:
+    return RecentOutcome(
+        outcome_id=str(event.id),
+        name=event.name,
+        occurred_at=event.occurred_at,
+        run_id=None if event.binding.run_id is None else str(event.binding.run_id),
+        value=event.value,
+        tier=None if event.binding.tier is None else event.binding.tier.value,
+        source=event.source,
+    )
+
 
 class AttributionNotWiredError(AtmError):
     """A capability handler was invoked before its runtime was bound (M10)."""
+
+
+class ListRecentOutcomesInput(BaseModel):
+    """The events behind a figure, newest first.
+
+    ``now`` is a parameter rather than read from the clock so the window is
+    reproducible: a test, a replay and a scheduled export all have to be able to
+    ask for the same window twice and get the same answer.
+    """
+
+    tenant_id: str
+    now: datetime
+    name: str | None = None
+    limit: int = 20
+    window: timedelta = timedelta(days=30)
+
+
+class RecentOutcome(BaseModel):
+    """One outcome as it was recorded — nothing here is derived."""
+
+    outcome_id: str
+    name: str
+    occurred_at: datetime
+    run_id: str | None
+    value: Decimal | None
+    tier: str | None
+    source: str
+
+
+class NotCountedReason(BaseModel):
+    """Why some outcomes are out of every figure, and how many for each cause.
+
+    A total on its own says a number is wrong without saying what to change; the
+    fix for an outcome that carried no run id is not the fix for one that matched
+    only weakly.
+    """
+
+    reason: str
+    count: int
+
+
+class ListRecentOutcomesOutput(BaseModel):
+    """The rows, plus what was left out of them and why."""
+
+    events: tuple[RecentOutcome, ...]
+    counted: int
+    not_counted: tuple[NotCountedReason, ...]
+    not_counted_total: int
 
 
 class ListPendingReviewsInput(BaseModel):
@@ -174,6 +252,51 @@ def register(registry: Registry) -> None:
         items = tuple(item for item in pending if isinstance(item, AttributionResult))
         return ListPendingReviewsOutput(items=items, count=len(items))
 
+    def list_recent_outcomes_handler(
+        request: ListRecentOutcomesInput,
+    ) -> ListRecentOutcomesOutput:
+        runtime = holder.require()
+        if runtime.outcome_repo is None:
+            raise AttributionNotWiredError(
+                "no outcome repository is wired: the recent outcomes are read from "
+                "stored events, and without a store there are none to read"
+            )
+        tenant = TenantId(UUID(request.tenant_id))
+        window = runtime.outcome_repo.list_in_window(
+            tenant, request.now - request.window, request.now
+        )
+        matching = [e for e in window if request.name is None or e.name == request.name]
+        newest_first = sorted(matching, key=lambda e: e.occurred_at, reverse=True)
+
+        counted = sum(1 for e in matching if e.binding.tier in _BILLING_GRADE)
+        reasons = Counter(
+            _why_not_counted(e) for e in matching if e.binding.tier not in _BILLING_GRADE
+        )
+        return ListRecentOutcomesOutput(
+            events=tuple(_as_row(e) for e in newest_first[: request.limit]),
+            counted=counted,
+            not_counted=tuple(
+                NotCountedReason(reason=reason, count=count)
+                for reason, count in sorted(reasons.items(), key=lambda kv: -kv[1])
+            ),
+            not_counted_total=sum(reasons.values()),
+        )
+
+    registry.register(
+        capability(
+            name="list_recent_outcomes",
+            input_model=ListRecentOutcomesInput,
+            output_model=ListRecentOutcomesOutput,
+            handler=list_recent_outcomes_handler,
+            description=(
+                "The individual outcomes behind a figure, newest first, with a count "
+                "of the ones that did not reach billing grade and the reason each did "
+                "not. Answers 'which events are these?' about a number."
+            ),
+            surfaces=_SURFACES,
+            mode=Mode.REQUEST_RESPONSE,
+        )
+    )
     registry.register(
         capability(
             name="bind_outcome",

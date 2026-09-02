@@ -1266,3 +1266,21 @@ fieldset.field {
 .table-conns {
   --tr-columns: 160px minmax(0, 1fr) 200px 140px;
 }
+
+/* The part of a day's arrivals that did not reach billing grade, drawn at the
+   top of its own bar so the whole bar is still the day's total. */
+.trend-uncounted {
+  position: absolute;
+  inset: 0 0 auto 0;
+  background: var(--vmx-fail);
+  opacity: 0.34;
+  border-radius: 2px 2px 0 0;
+}
+
+.trend-bar {
+  position: relative;
+}
+
+.table-recent {
+  --tr-columns: 96px 150px 92px minmax(0, 1fr) 116px;
+}

@@ -74,6 +74,49 @@ export function costPerOutcome(): Promise<MetricResult> {
  * Recorded-versus-bound is the comparison that answers the question: an outcome
  * we were told about that could not be tied to its work at billing grade is
  * exactly what the review queue holds. */
+/* `day` is already a member of the metric grammar's dimension allowlist, so the
+ * arrival chart needed no new backend — the same metric, grouped differently. */
+export function outcomesByDay(): Promise<MetricResult> {
+  return capability<MetricResult>("run_metric", {
+    name: "outcome_volume",
+    numerator: "outcome_count",
+    denominator: "verified_outcome_count",
+    filters: {},
+    group_by: ["day"],
+  });
+}
+
+export interface RecentOutcome {
+  readonly outcome_id: string;
+  readonly name: string;
+  readonly occurred_at: string;
+  readonly run_id: string | null;
+  readonly value: string | null;
+  readonly tier: string | null;
+  readonly source: string;
+}
+
+export interface NotCountedReason {
+  readonly reason: string;
+  readonly count: number;
+}
+
+export interface RecentOutcomes {
+  readonly events: readonly RecentOutcome[];
+  readonly counted: number;
+  readonly not_counted: readonly NotCountedReason[];
+  readonly not_counted_total: number;
+}
+
+/** The individual events behind a figure, and why any of them did not count. */
+export function recentOutcomes(name?: string, limit = 20): Promise<RecentOutcomes> {
+  return capability<RecentOutcomes>("list_recent_outcomes", {
+    now: new Date().toISOString(),
+    ...(name === undefined ? {} : { name }),
+    limit,
+  });
+}
+
 export function outcomeVolume(): Promise<MetricResult> {
   return capability<MetricResult>("run_metric", {
     name: "outcome_volume",

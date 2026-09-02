@@ -292,7 +292,7 @@ function buildStatic() {
   const conns = document.getElementById("conns");
   if (conns) {
     conns.innerHTML = CONNECTORS.map(([name, colour, d]) =>
-      `<div class="conn"><svg viewBox="0 0 24 24" width="21" height="21" fill="${colour}" aria-hidden="true"><path d="${d}"/></svg><span class="conn-name">${name}</span></div>`).join("");
+      `<div class="conn"><svg viewBox="0 0 24 24" fill="${colour}" aria-hidden="true"><path d="${d}"/></svg><span class="conn-name">${name}</span></div>`).join("");
   }
 
   const phases = document.getElementById("phases");

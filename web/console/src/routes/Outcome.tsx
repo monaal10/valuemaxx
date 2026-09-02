@@ -17,6 +17,8 @@ import {
   type TrendPoint,
   outcomeByCallSite,
   outcomeTrend,
+  recentOutcomes,
+  type RecentOutcomes,
 } from "../lib/api";
 import { Shell } from "../lib/Shell";
 import { Trend } from "../lib/Trend";
@@ -29,6 +31,16 @@ function money(raw: string | null): string {
   return value >= 1 ? `$${value.toFixed(2)}` : `$${value.toPrecision(4).replace(/0+$/, "")}`;
 }
 
+/* The wire keeps BindingTier's own words; the console shows a strength ladder,
+ * because "candidate" is also what a candidate SETUP is called and both appear
+ * in this product. */
+const EVIDENCE_LABEL: Record<string, string> = {
+  exact: "exact",
+  deterministic: "derived",
+  candidate: "probable",
+  likely: "possible",
+};
+
 export function Outcome(props: {
   readonly name: string;
   readonly navigate: (to: string) => void;
@@ -38,15 +50,21 @@ export function Outcome(props: {
   const [trend, setTrend] = useState<readonly TrendPoint[] | null>(null);
   const [sites, setSites] = useState<readonly CallSiteRow[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [recent, setRecent] = useState<RecentOutcomes | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       try {
-        const [t, s] = await Promise.all([outcomeTrend(name), outcomeByCallSite(name)]);
+        const [t, s, r] = await Promise.all([
+          outcomeTrend(name),
+          outcomeByCallSite(name),
+          recentOutcomes(name),
+        ]);
         if (cancelled) return;
         setTrend(t);
         setSites(s);
+        setRecent(r);
       } catch {
         if (!cancelled) setFailed(true);
       }
@@ -61,7 +79,7 @@ export function Outcome(props: {
     (best, row) => (row.minimumTier !== null && best === null ? row.minimumTier : best),
     null,
   );
-  const excluded = (sites ?? []).reduce((n, r) => n + (r.advisoryExcluded ?? 0), 0);
+  const excluded = recent?.not_counted_total ?? 0;
 
   const latest = trend?.at(-1) ?? null;
   const first = trend?.[0] ?? null;
@@ -153,6 +171,43 @@ export function Outcome(props: {
               />
             </div>
           </section>
+
+          {recent !== null && recent.events.length > 0 && (
+            <section className="panel">
+              <div className="panel-head">
+                <span className="panel-title">Recent</span>
+                <span className="lab">newest first</span>
+              </div>
+              <div className="table table-recent">
+                <div className="tr th">
+                  <span>Time</span>
+                  <span>Run</span>
+                  <span className="right">Value</span>
+                  <span>From</span>
+                  <span className="right">Evidence</span>
+                </div>
+                {recent.events.map((event) => (
+                  <div className="tr" key={event.outcome_id}>
+                    <span className="m">{new Date(event.occurred_at).toLocaleTimeString()}</span>
+                    <span className="m">{event.run_id ?? "—"}</span>
+                    <span className="right m num">{money(event.value)}</span>
+                    <span className="m">{event.source}</span>
+                    <span className="right">
+                      <span
+                        className={`tag ${
+                          event.tier === "exact" || event.tier === "deterministic"
+                            ? "tag-pass"
+                            : "tag-fail"
+                        }`}
+                      >
+                        {EVIDENCE_LABEL[event.tier ?? ""] ?? "unmatched"}
+                      </span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
           </div>
 
           <aside className="detail-side">
@@ -189,9 +244,15 @@ export function Outcome(props: {
                 </div>
                 <div className="panel-body">
                   <p className="panel-note">
-                    Reported, but not tied to a run at billing grade. They sit in
-                    review and are out of every figure on this page.
+                    Reported, but not tied to a run at billing grade — out of every
+                    figure on this page.
                   </p>
+                  {(recent?.not_counted ?? []).map((r) => (
+                    <div className="keyval" key={r.reason}>
+                      <span>{r.reason}</span>
+                      <span className="m">{r.count}</span>
+                    </div>
+                  ))}
                   <button
                     className="btn btn-sm"
                     type="button"

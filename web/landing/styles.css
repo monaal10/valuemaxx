@@ -35,7 +35,7 @@ body {
 }
 .lead {
   font-family: var(--vmx-font-display);
-  font-size: 18.5px;
+  font-size: var(--vmx-size-lead);
   line-height: 1.45;
   color: var(--vmx-muted);
   margin: 14px 0 0;
@@ -166,7 +166,7 @@ body {
 .caps { position: relative; min-height: 56px; margin-bottom: 10px; }
 .cap {
   position: absolute; inset: 0;
-  font-family: var(--vmx-font-display); font-size: 23px; line-height: 1.25;
+  font-family: var(--vmx-font-display); font-size: var(--vmx-size-lead); line-height: 1.3;
   letter-spacing: -0.02em; color: var(--vmx-ink); max-width: 54ch;
   opacity: 0; transform: translateY(9px);
   transition: opacity 0.52s ease, transform 0.52s var(--vmx-ease);
@@ -231,7 +231,7 @@ body {
 .prob-caps { position: relative; min-height: 62px; margin-top: 20px; }
 .pcap {
   position: absolute; inset: 0;
-  font-family: var(--vmx-font-display); font-size: 21px; line-height: 1.35;
+  font-family: var(--vmx-font-display); font-size: var(--vmx-size-lead); line-height: 1.35;
   color: var(--vmx-ink); max-width: 60ch;
   opacity: 0; transform: translateY(8px);
   transition: opacity 0.52s ease, transform 0.52s var(--vmx-ease);
@@ -282,13 +282,16 @@ body {
   gap: 26px; margin: 30px 0 0; padding: 0; list-style: none;
 }
 .ph h4 { margin: 7px 0 6px; font-size: 21px; line-height: 1.2; font-family: var(--vmx-font-display); font-weight: 400; letter-spacing: var(--vmx-track-tight); }
-.ph p { font-size: 13.5px; line-height: 1.6; color: var(--vmx-muted); margin: 0; }
+.ph p { font-size: 14px; line-height: 1.6; color: var(--vmx-muted); margin: 0; }
 
 .frame {
   background: var(--vmx-surface); border-radius: var(--vmx-radius);
   overflow: hidden; box-shadow: var(--vmx-lift-high); margin-top: 40px;
 }
-.stop-line { display: flex; align-items: baseline; gap: 14px; margin: 20px 0 0; flex-wrap: wrap; font-size: 15px; color: var(--vmx-muted); }
+.stop-line {
+  display: flex; align-items: baseline; gap: 14px; margin: 20px 0 0;
+  flex-wrap: wrap; font-size: var(--vmx-size-prose); color: var(--vmx-muted);
+}
 .stop-line .k { white-space: nowrap; }
 
 /* ---- turning it on ----------------------------------------------------- */
@@ -333,26 +336,36 @@ body {
 
 .connect { margin-top: 34px; padding-top: 24px; border-top: 1px solid rgba(255, 255, 255, 0.14); }
 .connect-label { color: var(--vmx-pass-on-dark) !important; }
-.connect-line { font-family: var(--vmx-font-display); font-size: 21px; line-height: 1.4; color: var(--vmx-on-dark); margin: 9px 0 20px; max-width: 60ch; }
+.connect-line { font-family: var(--vmx-font-display); font-size: var(--vmx-size-lead); line-height: 1.4; color: var(--vmx-on-dark); margin: 9px 0 20px; max-width: 60ch; }
 .conns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(104px, 45%), 1fr)); gap: 10px; }
 .conn {
-  display: flex; flex-direction: column; align-items: center; gap: 9px;
-  padding: 16px 8px 12px; border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 6px 10px;
+  border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(255, 255, 255, 0.04);
   color: var(--vmx-on-dark-dim);
 }
+
+.conn svg {
+  width: clamp(30px, 3.4vw, 44px);
+  height: clamp(30px, 3.4vw, 44px);
+}
+
 .conn-name { font-family: var(--vmx-font-mono); font-size: 10px; letter-spacing: 0.04em; }
 
 /* ---- close ------------------------------------------------------------- */
 .band-close { padding: clamp(48px, 6vw, 78px) var(--vmx-gutter) clamp(44px, 5vw, 64px); }
 .close-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 50px; flex-wrap: wrap; }
 .close-title { margin: 0; font-size: var(--vmx-size-hero); line-height: 1.04; max-width: 15ch; font-family: var(--vmx-font-display); font-weight: 400; letter-spacing: var(--vmx-track-tighter); }
-.close-lead { font-size: 16px; color: var(--vmx-muted); margin: 16px 0 0; max-width: 46ch; }
+.close-lead { font-size: var(--vmx-size-prose); color: var(--vmx-muted); margin: 16px 0 0; max-width: 46ch; }
 .close-steps { font-size: 12.5px; line-height: 2; color: var(--vmx-fainter); margin: 0; }
 .close-assurances { display: flex; gap: 52px; margin-top: 44px; padding-top: 22px; border-top: 1px solid var(--vmx-rule); flex-wrap: wrap; }
 .close-assurances > div { max-width: 34ch; }
-.close-assurances p:last-child { font-size: 14.5px; color: var(--vmx-muted); margin: 5px 0 0; }
+.close-assurances p:last-child { font-size: var(--vmx-size-prose); color: var(--vmx-muted); margin: 5px 0 0; }
 
 .footer {
   border-top: 1px solid var(--vmx-rule); padding: 26px var(--vmx-gutter) 34px;

@@ -72,7 +72,11 @@
   --vmx-size-h2: clamp(27px, 2.6vw + 15px, 38px);
   --vmx-size-h3: clamp(19px, 0.9vw + 15px, 22px);
   --vmx-size-figure: clamp(52px, 7vw + 12px, 104px);
-  --vmx-size-lead: 18px;
+  /* Two roles, two sizes. A serif sentence that explains a section is one size
+     wherever it appears; sans prose is another. The page had six sizes between
+     13 and 18.5px doing those two jobs, which is drift rather than hierarchy. */
+  --vmx-size-lead: 20px;
+  --vmx-size-prose: 15px;
   --vmx-size-body: 17px;
   --vmx-size-ui: 13px;
   --vmx-size-data: 12.5px;

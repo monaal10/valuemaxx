@@ -16,8 +16,10 @@ import {
   captureHealth,
   costPerOutcome,
   outcomeVolume,
+  outcomesByDay,
 } from "../lib/api";
 import { Shell } from "../lib/Shell";
+import { Trend } from "../lib/Trend";
 
 const TIER_TIP: Record<string, string> = {
   exact: "Joined on an id you supplied. No time window, nothing inferred.",
@@ -77,21 +79,24 @@ export function Outcomes(props: {
   const [cpo, setCpo] = useState<MetricResult | null>(null);
   const [volume, setVolume] = useState<MetricResult | null>(null);
   const [health, setHealth] = useState<CaptureHealth | null>(null);
+  const [byDay, setByDay] = useState<MetricResult | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       try {
-        const [a, b, h] = await Promise.all([
+        const [a, b, h, d] = await Promise.all([
           costPerOutcome(),
           outcomeVolume(),
           captureHealth(),
+          outcomesByDay(),
         ]);
         if (!cancelled) {
           setCpo(a);
           setVolume(b);
           setHealth(h);
+          setByDay(d);
         }
       } catch {
         if (!cancelled) setFailed(true);
@@ -172,6 +177,29 @@ export function Outcomes(props: {
             </div>
           )}
 
+          {byDay !== null && byDay.cells.length > 1 && (
+            <section className="panel">
+              <div className="panel-head">
+                <span className="panel-title">Arriving, by day</span>
+                <span className="lab">green counted &middot; rust not</span>
+              </div>
+              <div className="panel-body">
+                <Trend
+                  bars={byDay.cells.map((cell) => {
+                    const all = Number(cell.numerator_value ?? 0);
+                    const bound = Number(cell.denominator_value ?? 0);
+                    const day = Object.fromEntries(cell.group_key)["day"] ?? "";
+                    return {
+                      bucket: day,
+                      value: all,
+                      split: all > 0 ? bound / all : 1,
+                      tip: `${day} · ${bound} counted of ${all}`,
+                    };
+                  })}
+                />
+              </div>
+            </section>
+          )}
           {rows.length > 0 && (
             <>
               <section className="panel figures">

@@ -2,7 +2,11 @@
   "pages": [
     {
       "id": "page-2",
-      "name": "Console"
+      "name": "Console \u2014 today"
+    },
+    {
+      "id": "page-3",
+      "name": "Console \u2014 three directions"
     }
   ],
   "artboards": [
@@ -50,6 +54,33 @@
       "w": 1440,
       "h": 900,
       "page": "page-2"
+    },
+    {
+      "file": "OptA.dc.html",
+      "title": "A \u00b7 Bands",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "page": "page-3"
+    },
+    {
+      "file": "OptB.dc.html",
+      "title": "B \u00b7 The figure leads",
+      "x": 1560,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "page": "page-3"
+    },
+    {
+      "file": "OptC.dc.html",
+      "title": "C \u00b7 The search is the screen",
+      "x": 3120,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "page": "page-3"
     }
   ],
   "annotations": [
@@ -68,6 +99,14 @@
       "w": 620,
       "page": "page-2",
       "text": "THE VOCABULARY, one word per concept, everywhere.\n\nTASK \u2014 a place in your code that calls a model. Was call site, was workload.\nRUN \u2014 one execution of a task. Your id, passed on the call.\nOUTCOME \u2014 the business event that says it worked.\nSETUP \u2014 a model plus its settings. The thing being searched over.\nBASELINE \u2014 the setup you were already running.\nYOUR LIMITS \u2014 the quality floor and the latency budget.\nROLLOUT \u2014 moving traffic to a winner in stages.\nSTOP \u2014 back to baseline. Never 'rollback'.\nEVIDENCE \u2014 how strongly an outcome is tied to a run.\nCONNECTION \u2014 an app that sends outcomes.\nWORKSPACE \u2014 the org.\n\nTWO COLLISIONS FIXED. 'Result' meant the model's output to half the audience and the business event to the other half, so the landing page now says OUTCOME in both places it said result. And BindingTier.CANDIDATE collided with a candidate SETUP \u2014 both appear in this console \u2014 so the tiers read as a strength ladder in the UI: Exact, Derived, Probable, Possible. The API values do not change."
+    },
+    {
+      "id": "why",
+      "x": 0,
+      "y": -430,
+      "w": 700,
+      "page": "page-3",
+      "text": "WHY ANY OF THIS. The console took the landing page's colours and type and then arranged everything into rounded cards \u2014 a shape the landing page uses nowhere. Same palette, opposite character, and the generic SaaS stack you rejected at the start.\n\nAll three keep the palette, the type and the data. What differs is STRUCTURE.\n\nA \u00b7 BANDS \u2014 the landing page's own structure. No panels at all: full-bleed bands separated by one hairline, each opening with a mono kicker. Density comes from alignment. Closest to the page you already signed off, and the least risky.\n\nB \u00b7 THE FIGURE LEADS \u2014 the hero's proportions on a tool. One display figure answers the question before the list enumerates it. Strongest identity; spends the top third of every screen on one number you may already know.\n\nC \u00b7 THE SEARCH IS THE SCREEN \u2014 the product's own object, running. The list becomes a rail and the scatter becomes the page. Most distinctive; only meaningful for a task under optimisation, and Outcomes and Setup would need a different shape."
     }
   ],
   "launch": {
