@@ -32,13 +32,18 @@ from valuemaxx.domain.eval import (
     EvalRunnerSpec,
 )
 from valuemaxx.eval.sandbox import SandboxLaunchRequest
-from valuemaxx.server.sprites import WORKDIR, SpritesClient, SpritesError
+from valuemaxx.server.sprites import WORKDIR, SpritesClient, SpritesError, decode_exec_stream
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
 _POLICY: dict[str, object] = {"rules": [{"domain": "*", "action": "deny"}]}
 _TENANT = TenantId(UUID("11111111-1111-1111-1111-111111111111"))
+
+
+def _framed(text: str, exit_code: int) -> str:
+    """The real exec response shape: a stdout chunk, then the exit marker and code."""
+    return f"\x01{text}\x03{chr(exit_code)}"
 
 
 def _is_write(cmds: list[str]) -> bool:
@@ -78,6 +83,7 @@ class _Api:
         sprite_exists: bool = True,
         output: str | None = '{"results": []}',
         output_name: str = "out.json",
+        command_output: str = "",
         checkpoint_stream: str | None = None,
         missing_checkpoint: bool = False,
     ) -> None:
@@ -88,6 +94,7 @@ class _Api:
         self.sprite_exists = sprite_exists
         self.output = output
         self.output_name = output_name
+        self.command_output = command_output
         self.missing_checkpoint = missing_checkpoint
         self.checkpoint_stream = (
             checkpoint_stream
@@ -129,15 +136,14 @@ class _Api:
                     self.files[target] = self.files.get(target, b"") + chunk
                 else:
                     self.files[target] = chunk
-                return ""
+                return _framed("", 0)
             if _is_read(cmds):
                 target = cmds[-1]
-                if target.endswith(".vmx_exit"):
-                    return f"{self.exit_code}\n"
                 if target.endswith(self.output_name):
-                    return self.output or ""
-                return self.files.get(target, b"").decode()
-            return ""
+                    return _framed(self.output or "", 0 if self.output else 1)
+                stored = self.files.get(target)
+                return _framed(stored.decode(), 0) if stored is not None else _framed("", 1)
+            return _framed(self.command_output, self.exit_code)
         if bare.endswith("/checkpoint"):
             return self.checkpoint_stream
         if bare.endswith("/checkpoints"):
@@ -205,37 +211,29 @@ def test_the_exit_code_is_captured_inside_the_sandbox() -> None:
     )  # the path rides in the query string
 
 
-def test_the_customers_argv_is_never_interpolated_into_shell_text() -> None:
-    """The wrapper that captures the exit code is a FIXED constant and the customer's
-    argv arrives as separate parameters. Interpolating it would turn a confirmed
-    command into a code-execution surface for whatever later edited it."""
+def test_the_customers_argv_is_sent_verbatim_and_never_as_shell_text() -> None:
+    """Their command rides as separate `cmd` parameters. Interpolating it into a shell
+    string would turn a confirmed command into a code-execution surface for whatever
+    later edited it — and the exit-code wrapper that used to do the interpolating is
+    gone entirely now that the stream carries the status."""
     api = _Api()
     SpritesClient(http=api).run(_request(command=("bun", "run", "eval; rm -rf /")))
     cmds = api.exec_query()["cmd"]
-
-    assert cmds[:2] == ["sh", "-c"]
-    # The script never contains the customer's text.
-    assert "rm -rf" not in cmds[2]
-    assert cmds[2].startswith('"$@"')
-    # $0 placeholder, then their argv verbatim as separate entries.
-    assert cmds[3] == "vmx"
-    assert cmds[4:] == ["bun", "run", "eval; rm -rf /"]
+    assert cmds == ["bun", "run", "eval; rm -rf /"]
 
 
 def test_an_unreadable_exit_code_is_a_failure_never_a_success() -> None:
     """A run whose outcome we cannot read must not be recorded as one that worked."""
 
-    class _NoExitFile(_Api):
+    class _NoExitMarker(_Api):
         @override
         def request(self, method: str, path: str, body: object = None) -> str:
-            # Only the `cat` of the exit file, not the run itself: the wrapper names
-            # that path too, and matching the whole URL failed the wrong call.
             cmds = parse_qs(urlparse(path).query).get("cmd", [])
-            if _is_read(cmds) and cmds[-1].endswith(".vmx_exit"):
-                return ""
+            if not _is_read(cmds) and not _is_write(cmds) and "/exec" in path:
+                return "output with no exit marker at all"
             return super().request(method, path, body)
 
-    assert SpritesClient(http=_NoExitFile()).run(_request()).exit_code == 1
+    assert SpritesClient(http=_NoExitMarker()).run(_request()).exit_code == 1
 
 
 def test_a_suite_that_wrote_nothing_is_a_non_result_not_a_crash() -> None:
@@ -472,3 +470,36 @@ def test_the_working_directory_belongs_to_the_user_the_suite_runs_as() -> None:
         "the suite must live in the home of the user it runs as; /root reads but does "
         "not access(), which breaks fs.existsSync and every library built on it"
     )
+
+
+# --- the exec stream's framing ------------------------------------------------------
+
+
+def test_the_exit_code_is_the_byte_after_the_exit_marker() -> None:
+    """Measured against the live API: exit 0 ends \\x03\\x00, exit 7 ends \\x03\\x07,
+    exit 100 ends \\x03d (0x64)."""
+    assert decode_exec_stream("\x01out\n\x03\x00").exit_code == 0
+    assert decode_exec_stream("\x01out\n\x03\x07").exit_code == 7
+    assert decode_exec_stream("\x01out\n\x03\x64").exit_code == 100
+
+
+def test_both_streams_are_kept_in_order() -> None:
+    """When an install fails its error is usually on stderr, and a log missing half of
+    itself is worse than useless."""
+    result = decode_exec_stream("\x02err\n\x01out\n\x03\x01")
+    assert result.text == "err\nout\n"
+    assert result.exit_code == 1
+
+
+def test_a_stream_with_no_exit_marker_reads_as_failure() -> None:
+    """Never success. A run whose outcome we could not read must not be recorded as one
+    that worked — the alternative silently passes broken candidates."""
+    assert decode_exec_stream("just some output").exit_code == 1
+    assert decode_exec_stream("").exit_code == 1
+
+
+def test_the_framing_bytes_never_reach_the_caller() -> None:
+    """They corrupted the parse that read them as text: `int("\\x010\\n\\x03\\x00")`
+    raised, and every run was recorded as a failure."""
+    result = decode_exec_stream('\x01{"results": []}\x03\x00')
+    assert result.text == '{"results": []}'

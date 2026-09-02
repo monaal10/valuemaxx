@@ -26,8 +26,14 @@ upload. The corrections are recorded where they bite:
 * files are written with ``PUT /fs/write?path=`` carrying RAW bytes, not a JSON body;
 * files are read with ``GET /fs/read?path=`` returning RAW content, not a JSON wrapper;
 * a checkpoint is created with ``POST /checkpoint`` (singular), which streams NDJSON;
-* ``POST /exec`` returns the command's STDOUT and no exit status at all, so the exit
-  code is captured inside the sandbox and read back (see :data:`_EXIT_WRAPPER`).
+* ``POST /exec`` returns a FRAMED stream, not plain stdout: ``\x01`` marks a stdout
+  chunk, ``\x02`` a stderr chunk, and a trailing ``\x03`` carries the exit code in the
+  byte after it. Read as plain text it looks like output with stray control bytes and
+  no status, which is what an earlier version concluded — so it captured the exit code
+  by writing it to a file inside the sandbox and reading it back. That was unnecessary,
+  and worse, the file's contents came back framed too: ``int("\x010\n\x03\x00")``
+  raised, the code fell through to its "unreadable" branch, and EVERY run and every
+  install reported failure.
 """
 
 from __future__ import annotations
@@ -64,24 +70,16 @@ if TYPE_CHECKING:
 # there, readable, 3686 bytes. Every eval run in production failed this way.
 WORKDIR = "/home/sprite/suite"
 
-# Where the exit code is parked. Outside WORKDIR so a suite that cleans its own
-# directory cannot delete the one file that says whether it worked.
-_EXIT_PATH = "/home/sprite/.vmx_exit"
-
-# `POST /exec` streams the command's stdout and reports NO exit status — not in a
-# header, not in a trailer, not in the body. The CLI gets one over a control WebSocket
-# we deliberately do not implement.
-#
-# So the exit code is captured inside the sandbox instead. This script is a FIXED
-# CONSTANT and the customer's argv arrives as separate `cmd=` parameters, landing in
-# `"$@"`. That is what keeps the no-shell-injection property the runner spec depends on:
-# nothing from the customer is ever interpolated into this text.
-_EXIT_WRAPPER = f'"$@"; echo $? > {_EXIT_PATH}'
-
 # How much of a file rides in one exec. The payload goes in the query string and the
 # API answers 414 above roughly 64KB; 12KB raw is about 16KB base64, which was measured
 # to work with room to spare.
 _WRITE_CHUNK: Final[int] = 12 * 1024
+
+# The exec stream's chunk markers. A chunk begins with one of these; the exit marker is
+# followed by a single byte holding the status.
+_STDOUT_MARK = "\x01"
+_STDERR_MARK = "\x02"
+_EXIT_MARK = "\x03"
 
 # The checkpoint id in the NDJSON stream: `  ID: v2`.
 _CHECKPOINT_ID = re.compile(r"^\s*ID:\s*(v[1-9][0-9]*)\s*$")
@@ -126,10 +124,11 @@ class SpritesClient:
             "POST",
             f"/v1/sprites/{sprite}/checkpoints/{quote(request.checkpoint, safe='')}/restore",
         )
-        # 3. Only now the customer's command, wrapped so its exit code survives.
-        self._exec(sprite, request.command, env=request.env, workdir=WORKDIR)
-
-        exit_code, timed_out = self._exit_of(sprite)
+        # 3. Only now the customer's command.
+        ran = self._exec(sprite, request.command, env=request.env, workdir=WORKDIR)
+        exit_code = ran.exit_code
+        # Sprites reports a killed command with the conventional timeout code.
+        timed_out = exit_code == 124
         # A suite that produced nothing is a non-result, not a crash: `output=None`
         # becomes a typed reason upstream rather than an exception here.
         output = self._read(sprite, f"{WORKDIR}/{self.output_path}")
@@ -188,8 +187,8 @@ class SpritesClient:
             self.http.request(
                 "POST", f"/v1/sprites/{quoted}/policy/network", build_network_policy()
             )
-            output = self._exec(quoted, tuple(install_command), env={}, workdir=WORKDIR)
-            exit_code, _ = self._exit_of(quoted)
+            installed = self._exec(quoted, tuple(install_command), workdir=WORKDIR)
+            output, exit_code = installed.text, installed.exit_code
             if exit_code != 0:
                 # ValueError, not SpritesError: this is the CALLER's suite failing to
                 # build, not our infrastructure failing. The API projection maps it to
@@ -221,7 +220,6 @@ class SpritesClient:
         self._exec(
             quoted,
             ("sh", "-c", 'rm -rf "$1"/* "$1"/.[!.]* 2>/dev/null; mkdir -p "$1"', "vmx", WORKDIR),
-            env={},
             workdir="/home/sprite",
         )
 
@@ -250,14 +248,12 @@ class SpritesClient:
                 if first
                 else 'printf %s "$2" | base64 -d >> "$1"'
             )
-            self._exec_raw(quoted, ("sh", "-c", script, "vmx", path, blob))
+            self._exec(quoted, ("sh", "-c", script, "vmx", path, blob))
             first = False
         if not content:
             # An empty file still has to exist: a suite may legitimately ship one, and
             # the loop above writes nothing for zero bytes.
-            self._exec_raw(
-                quoted, ("sh", "-c", 'mkdir -p "$(dirname "$1")" && : > "$1"', "vmx", path)
-            )
+            self._exec(quoted, ("sh", "-c", 'mkdir -p "$(dirname "$1")" && : > "$1"', "vmx", path))
 
     def _read(self, quoted: str, path: str) -> str | None:
         """Read a file the RUNNING container produced, or None when it is not there.
@@ -276,60 +272,30 @@ class SpritesClient:
         An empty answer is treated as absent. A genuinely empty output file is a
         non-result too, so the two need not be told apart.
         """
-        raw = self._exec_raw(quoted, ("sh", "-c", 'cat "$1" 2>/dev/null', "vmx", path))
-        return raw if raw.strip() else None
-
-    def _exec_raw(self, quoted: str, command: tuple[str, ...]) -> str:
-        """Run a command WITHOUT the exit-code wrapper, and return its stdout.
-
-        Reads use this. The wrapper writes `$?` to the exit file, so reading the exit
-        file through it would overwrite the very value being read — it happens to work
-        because the wrapper runs the command before the echo, but relying on that
-        ordering to preserve a result is not a thing to build on.
-        """
-        params: list[tuple[str, str]] = [("cmd", part) for part in command]
-        return self.http.request("POST", f"/v1/sprites/{quoted}/exec?{urlencode(params)}")
+        read = self._exec(quoted, ("sh", "-c", 'cat "$1" 2>/dev/null', "vmx", path))
+        return read.text if read.exit_code == 0 and read.text else None
 
     def _exec(
-        self, quoted: str, command: tuple[str, ...], *, env: Mapping[str, str], workdir: str
-    ) -> str:
-        """Run one command, wrapped so its exit code is recoverable.
+        self,
+        quoted: str,
+        command: tuple[str, ...],
+        *,
+        env: Mapping[str, str] | None = None,
+        workdir: str | None = None,
+    ) -> ExecResult:
+        """Run one command and return its output and exit status.
 
-        The wrapper is a fixed constant and the customer's argv rides in ``"$@"``, so
-        nothing they supply is ever interpolated into shell text.
+        The customer's argv rides as separate ``cmd`` parameters and is never
+        interpolated into shell text, which is what keeps a confirmed command from
+        becoming a code-execution surface for whatever later edited it.
         """
-        params: list[tuple[str, str]] = [
-            ("cmd", "sh"),
-            ("cmd", "-c"),
-            ("cmd", _EXIT_WRAPPER),
-            # $0 for the wrapper. Never the customer's, so their argv starts at $1.
-            ("cmd", "vmx"),
-        ]
-        params.extend(("cmd", part) for part in command)
-        params.append(("dir", workdir))
-        params.extend(("env", f"{name}={value}") for name, value in sorted(env.items()))
-        # The response IS the command's stdout. Returned rather than discarded: when an
-        # install fails it is the only thing that says why, and an exit code alone
-        # leaves the customer with nothing to fix.
-        return self.http.request("POST", f"/v1/sprites/{quoted}/exec?{urlencode(params)}")
-
-    def _exit_of(self, quoted: str) -> tuple[int, bool]:
-        """Read the captured exit code, treating unreadable as failure not success."""
-        raw = self._read_exit_file(quoted)
-        if raw is None:
-            # Never default to 0. A run whose outcome we cannot read must not be
-            # recorded as one that succeeded.
-            return 1, False
-        try:
-            code = int(raw.strip())
-        except ValueError:
-            return 1, False
-        # A killed command reports the conventional timeout code.
-        return code, code == 124
-
-    def _read_exit_file(self, quoted: str) -> str | None:
-        """The exit code the wrapper parked, read from the live container."""
-        return self._read(quoted, _EXIT_PATH)
+        params: list[tuple[str, str]] = [("cmd", part) for part in command]
+        if workdir is not None:
+            params.append(("dir", workdir))
+        if env:
+            params.extend(("env", f"{name}={value}") for name, value in sorted(env.items()))
+        raw = self.http.request("POST", f"/v1/sprites/{quoted}/exec?{urlencode(params)}")
+        return decode_exec_stream(raw)
 
     def _checkpoint(self, quoted: str) -> str:
         """Freeze the filesystem and return the new checkpoint's id.
@@ -368,6 +334,36 @@ class SpritesClient:
                 if isinstance(value, str):
                     ids.add(value)
         return frozenset(ids)
+
+
+@dataclass(frozen=True, slots=True)
+class ExecResult:
+    """What one command produced: its output, and how it ended."""
+
+    text: str
+    exit_code: int
+
+
+def decode_exec_stream(raw: str) -> ExecResult:
+    """Split a framed exec response into its output and exit status.
+
+    The stream interleaves chunks, each opening with a marker: ``\x01`` for stdout,
+    ``\x02`` for stderr, and a final ``\x03`` whose next byte is the exit code. Both
+    streams are kept, in order, because when an install fails its error is usually on
+    stderr and a log missing half of itself is worse than useless.
+
+    An absent exit marker is reported as failure, never success. A run whose outcome we
+    could not read must not be recorded as one that worked — and that is the direction
+    this must fail, because the alternative silently passes broken candidates.
+    """
+    exit_code = 1
+    body = raw
+    marker = raw.rfind(_EXIT_MARK)
+    if marker != -1 and marker + 1 < len(raw):
+        exit_code = ord(raw[marker + 1])
+        body = raw[:marker]
+    text = body.replace(_STDOUT_MARK, "").replace(_STDERR_MARK, "")
+    return ExecResult(text=text, exit_code=exit_code)
 
 
 def _tail(output: str, *, lines: int = 20) -> str:
@@ -445,4 +441,12 @@ class UrllibSpritesHttp:
             raise SpritesError(f"{method} {path} failed: {exc}") from exc
 
 
-__all__ = ["WORKDIR", "SpritesClient", "SpritesError", "SpritesHttp", "UrllibSpritesHttp"]
+__all__ = [
+    "WORKDIR",
+    "ExecResult",
+    "SpritesClient",
+    "SpritesError",
+    "SpritesHttp",
+    "UrllibSpritesHttp",
+    "decode_exec_stream",
+]
