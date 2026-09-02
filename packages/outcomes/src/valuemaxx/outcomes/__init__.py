@@ -11,9 +11,9 @@ instrumentation that emits signal-classed, attributable :class:`~valuemaxx.core.
   (:func:`~valuemaxx.outcomes.instrument.install_function_rules`) and the system-owned
   emitter (:class:`~valuemaxx.outcomes.instrument.OutcomeEmitter`, function/HTTP never
   ``outcome_confirmed``).
-* **OUT-C** — T3 ``run_id`` injection
-  (:func:`~valuemaxx.outcomes.instrument.install_run_id_injection`, copy-on-write merge
-  + init-ordering warning).
+* **OUT-C** — T3 ``run_id`` injection, whose PRODUCER half lives in
+  :mod:`valuemaxx.capture.instrument` (published open source). What stays here is the
+  consumer half: the webhook echo below that recovers the injected id.
 * **OUT-D** — webhook ingest (:func:`~valuemaxx.outcomes.webhook.receive_webhook`,
   verify-before-parse, T3 echo / T4 fallback).
 * **OUT-E** — retraction (:func:`~valuemaxx.outcomes.retraction.retract_outcome`) and
@@ -39,10 +39,8 @@ from .errors import (
 from .instrument import (
     EmitRequest,
     FunctionInstallReport,
-    InjectionReport,
     OutcomeEmitter,
     install_function_rules,
-    install_run_id_injection,
 )
 from .loader import load_rules
 from .predicate import (
@@ -51,7 +49,7 @@ from .predicate import (
     compile_predicate,
 )
 from .retraction import RetractionResult, retract_outcome
-from .schema import MatchSpec, OutcomeRule, RunIdInjectionSpec
+from .schema import MatchSpec, OutcomeRule
 from .signal import SystemSignalClassMapper
 from .webhook import (
     WebhookRequest,
@@ -63,7 +61,6 @@ from .webhook import (
 __all__ = [
     "EmitRequest",
     "FunctionInstallReport",
-    "InjectionReport",
     "MatchSpec",
     "OutcomeEmitter",
     "OutcomeRule",
@@ -71,7 +68,6 @@ __all__ = [
     "OutcomeRuleSchemaError",
     "PredicateValidationError",
     "RetractionResult",
-    "RunIdInjectionSpec",
     "SafePredicateValidator",
     "SystemSignalClassMapper",
     "WebhookRequest",
@@ -80,7 +76,6 @@ __all__ = [
     "compile_expr",
     "compile_predicate",
     "install_function_rules",
-    "install_run_id_injection",
     "load_rules",
     "receive_webhook",
     "register",

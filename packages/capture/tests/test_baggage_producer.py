@@ -15,9 +15,9 @@ import types
 from typing import TYPE_CHECKING, cast
 
 import pytest
+from valuemaxx.capture.instrument.baggage import install_run_id_baggage
 from valuemaxx.core import RunId, active_run_id
 from valuemaxx.core.wire import BAGGAGE_RUN_ID_KEY
-from valuemaxx.outcomes.instrument.baggage import install_run_id_baggage
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

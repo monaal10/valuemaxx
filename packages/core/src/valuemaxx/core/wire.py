@@ -12,6 +12,10 @@ This module is the single source of truth for those two constants:
   :class:`~valuemaxx.attribution.binding.t2_baggage.BaggageResolver` reads.
 * :data:`INJECTED_RUN_ID_FIELD` — the default dotted passthrough path the T3 injector
   merges run_id into, and the field onboarding proposes in ``run_id_injection``.
+* :class:`RunIdInjectionSpec` — one declared T3 round-trip: which call to wrap, where to
+  stamp, and where the run_id comes back. It sits beside the constants rather than with
+  the outcome rules because the producer needs it and the producer ships open source;
+  ``OutcomeRule`` merely holds one.
 
 :func:`generate_wire_fixture` serialises both into the JSON fixture the TypeScript SDK
 consumes; CI regenerates it and ``git diff --exit-code``s it, so a drift between the
@@ -21,6 +25,7 @@ Python constants and the TS copy fails the build (mirrors the semconv fixture, H
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:
@@ -31,6 +36,21 @@ BAGGAGE_RUN_ID_KEY: Final = "valuemaxx.run_id"
 
 INJECTED_RUN_ID_FIELD: Final = "metadata.atm_run_id"
 """The default dotted passthrough path the run id is merged into on an outbound call (T3)."""
+
+
+@dataclass(frozen=True, slots=True)
+class RunIdInjectionSpec:
+    """The T3 round-trip block (§6.1): stamp run_id outbound, recover it inbound.
+
+    ``sdk_call`` is the outbound symbol we auto-wrap (e.g. ``stripe.PaymentIntent.create``);
+    ``inject_into`` is the passthrough path we merge run_id into (e.g. ``metadata.run_id``);
+    ``webhook_event`` is the echo event; ``extract_from`` is where run_id comes back.
+    """
+
+    sdk_call: str
+    inject_into: str
+    webhook_event: str
+    extract_from: str
 
 
 def generate_wire_fixture(path: Path) -> None:
@@ -47,4 +67,9 @@ def generate_wire_fixture(path: Path) -> None:
     path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")
 
 
-__all__ = ["BAGGAGE_RUN_ID_KEY", "INJECTED_RUN_ID_FIELD", "generate_wire_fixture"]
+__all__ = [
+    "BAGGAGE_RUN_ID_KEY",
+    "INJECTED_RUN_ID_FIELD",
+    "RunIdInjectionSpec",
+    "generate_wire_fixture",
+]

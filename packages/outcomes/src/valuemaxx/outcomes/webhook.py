@@ -35,8 +35,8 @@ from valuemaxx.core import (
     RunId,
     WebhookResult,
 )
+from valuemaxx.core.safelog import get_logger
 from valuemaxx.outcomes.predicate import compile_expr
-from valuemaxx.outcomes.safelog import get_logger
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

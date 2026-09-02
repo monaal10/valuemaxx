@@ -5,8 +5,9 @@ from __future__ import annotations
 import dataclasses
 
 import pytest
+from valuemaxx.core.wire import RunIdInjectionSpec
 from valuemaxx.outcomes.errors import OutcomeRuleSchemaError
-from valuemaxx.outcomes.schema import MatchSpec, OutcomeRule, RunIdInjectionSpec
+from valuemaxx.outcomes.schema import MatchSpec, OutcomeRule
 
 
 def test_match_spec_exactly_one_kind() -> None:

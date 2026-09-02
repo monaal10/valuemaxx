@@ -127,15 +127,21 @@ from valuemaxx.core.repositories import (
     ReviewQueue,
     RunRepository,
 )
+from valuemaxx.core.resolve import resolve_target
 from valuemaxx.core.rollup import RollupConfidence, RunCostRollup, compose_label
 from valuemaxx.core.run import Run
+from valuemaxx.core.safelog import get_logger, redact_secrets
 from valuemaxx.core.tokens import TokenVector
 from valuemaxx.core.webhook import (
     OutcomesPredicateValidator,
     SignalClassMapper,
     WebhookResult,
 )
-from valuemaxx.core.wire import BAGGAGE_RUN_ID_KEY, INJECTED_RUN_ID_FIELD
+from valuemaxx.core.wire import (
+    BAGGAGE_RUN_ID_KEY,
+    INJECTED_RUN_ID_FIELD,
+    RunIdInjectionSpec,
+)
 
 __all__ = [
     "BAGGAGE_RUN_ID_KEY",
@@ -239,6 +245,7 @@ __all__ = [
     "Run",
     "RunCostRollup",
     "RunId",
+    "RunIdInjectionSpec",
     "RunRepository",
     "SignalClass",
     "SignalClassMapper",
@@ -252,6 +259,9 @@ __all__ = [
     "WebhookResult",
     "active_run_id",
     "compose_label",
+    "get_logger",
+    "redact_secrets",
     "resolve_aliases",
+    "resolve_target",
     "run_in_context",
 ]

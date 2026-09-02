@@ -7,7 +7,7 @@ import types
 from typing import TYPE_CHECKING
 
 import pytest
-from valuemaxx.outcomes.instrument._resolve import resolve_target
+from valuemaxx.core.resolve import resolve_target
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

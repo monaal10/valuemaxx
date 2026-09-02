@@ -22,8 +22,7 @@ from uuid import uuid4
 import pytest
 from valuemaxx.core import RunId, active_run_id
 from valuemaxx.core.ids import TenantId
-from valuemaxx.core.wire import BAGGAGE_RUN_ID_KEY
-from valuemaxx.outcomes.schema import RunIdInjectionSpec
+from valuemaxx.core.wire import BAGGAGE_RUN_ID_KEY, RunIdInjectionSpec
 from valuemaxx.sdk import InitResult, init
 
 if TYPE_CHECKING:

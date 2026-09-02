@@ -7,9 +7,9 @@ import types
 from typing import TYPE_CHECKING
 
 import pytest
+from valuemaxx.capture.instrument.injection import install_run_id_injection
 from valuemaxx.core import RunId, active_run_id
-from valuemaxx.outcomes.instrument.injection import install_run_id_injection
-from valuemaxx.outcomes.schema import RunIdInjectionSpec
+from valuemaxx.core.wire import RunIdInjectionSpec
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

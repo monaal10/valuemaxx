@@ -17,9 +17,12 @@ ties them together with ``value``/``bind``/``signal`` (a declared preference; th
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 from valuemaxx.outcomes.errors import OutcomeRuleSchemaError
+
+if TYPE_CHECKING:
+    from valuemaxx.core.wire import RunIdInjectionSpec
 
 # The five match kinds, in the order they are probed when exactly-one is enforced.
 _MATCH_KINDS: Final[tuple[str, ...]] = (
@@ -72,21 +75,6 @@ class MatchSpec:
 
 
 @dataclass(frozen=True, slots=True)
-class RunIdInjectionSpec:
-    """The T3 round-trip block (§6.1): stamp run_id outbound, recover it inbound.
-
-    ``sdk_call`` is the outbound symbol we auto-wrap (e.g. ``stripe.PaymentIntent.create``);
-    ``inject_into`` is the passthrough path we merge run_id into (e.g. ``metadata.run_id``);
-    ``webhook_event`` is the echo event; ``extract_from`` is where run_id comes back.
-    """
-
-    sdk_call: str
-    inject_into: str
-    webhook_event: str
-    extract_from: str
-
-
-@dataclass(frozen=True, slots=True)
 class OutcomeRule:
     """One declared outcome: a match, a value/bind, a declared signal, and optional T3 block."""
 
@@ -98,4 +86,4 @@ class OutcomeRule:
     run_id_injection: RunIdInjectionSpec | None = None
 
 
-__all__ = ["MatchSpec", "OutcomeRule", "RunIdInjectionSpec"]
+__all__ = ["MatchSpec", "OutcomeRule"]
