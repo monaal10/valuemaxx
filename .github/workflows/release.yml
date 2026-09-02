@@ -154,3 +154,62 @@ jobs:
             ghcr.io/${{ github.repository_owner }}/valuemaxx-backend:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # 4. Mirror the open-source subset to the public gateway repo.
+  #
+  # The public repo is DERIVED, never hand-maintained: `scripts/assemble_public_repo.py`
+  # regenerates it from this workspace, and this job pushes the result. Runs only after
+  # every publish job succeeds, so the mirror never advertises a release that failed to
+  # ship, and only on a tag — the public repo should show what is released, not what is
+  # in progress.
+  #
+  # One commit per release with a real diff, rather than a force-push: `git blame` then
+  # works at release granularity and no private commit message ever leaves this repo.
+  #
+  # Requires a secret `PUBLIC_REPO_TOKEN` — a PAT with `contents: write` on
+  # monaal10/valuemaxx-gateway. The default GITHUB_TOKEN cannot push to another repo.
+  mirror-public-repo:
+    needs: [publish-python, publish-npm, publish-image]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+
+      - name: Derive the version from the tag
+        id: version
+        run: echo "value=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+      # Assemble into a scratch dir, then sync ONTO a clone of the public repo, so the
+      # public history is preserved and each release lands as a diff.
+      - name: Assemble the public tree
+        run: uv run python scripts/assemble_public_repo.py --out /tmp/public
+
+      - name: Clone the public repo
+        run: |
+          git clone --depth 1 \
+            "https://x-access-token:${{ secrets.PUBLIC_REPO_TOKEN }}@github.com/monaal10/valuemaxx-gateway.git" \
+            /tmp/mirror
+
+      # --delete so a file removed from the public set disappears from the mirror too;
+      # a mirror that only ever grows would keep publishing code the split removed.
+      - name: Sync the assembled tree over the mirror
+        run: |
+          rsync -a --delete --exclude '.git/' /tmp/public/ /tmp/mirror/
+
+      - name: Commit and push
+        working-directory: /tmp/mirror
+        run: |
+          git config user.name "valuemaxx release"
+          git config user.email "noreply@valuemaxx.dev"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "public tree unchanged at ${{ steps.version.outputs.value }} — nothing to mirror"
+            exit 0
+          fi
+          git commit -m "v${{ steps.version.outputs.value }}
+
+          Generated from the valuemaxx workspace by scripts/assemble_public_repo.py.
+          This repo is a mirror: fixes are applied upstream and flow out on the next
+          release."
+          git tag "v${{ steps.version.outputs.value }}"
+          git push origin main --tags
