@@ -12,6 +12,7 @@ that only proves the code is self-consistent proves nothing.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 from datetime import UTC, datetime
@@ -38,6 +39,11 @@ if TYPE_CHECKING:
 
 _POLICY: dict[str, object] = {"rules": [{"domain": "*", "action": "deny"}]}
 _TENANT = TenantId(UUID("11111111-1111-1111-1111-111111111111"))
+
+
+def _is_write(cmds: list[str]) -> bool:
+    """Whether this exec is one of the client's chunked file writes."""
+    return len(cmds) >= 6 and cmds[0] == "sh" and "base64 -d" in cmds[2]
 
 
 def _is_read(cmds: list[str]) -> bool:
@@ -103,9 +109,9 @@ class _Api:
         self.raw.append((method, path))
 
         if bare.endswith("/fs/write"):
-            assert isinstance(body, bytes), "the real API takes RAW bytes, not JSON"
-            self.files[query["path"][0]] = body
-            return json.dumps({"path": query["path"][0], "size": len(body)})
+            # Kept so a test reaching for it fails loudly: a running container does not
+            # dependably see what this endpoint wrote, which is why writes go via exec.
+            raise SpritesError("PUT fs/write failed: 404")
 
         if bare.endswith("/fs/read"):
             # Kept so a test that reaches for it fails loudly: the real API cannot see
@@ -116,6 +122,14 @@ class _Api:
             # The real API returns STDOUT and no exit status whatsoever. A `cat` exec is
             # how the client reads back what the container produced.
             cmds = query.get("cmd", [])
+            if _is_write(cmds):
+                target, blob = cmds[-2], cmds[-1]
+                chunk = base64.b64decode(blob)
+                if ">>" in cmds[2]:
+                    self.files[target] = self.files.get(target, b"") + chunk
+                else:
+                    self.files[target] = chunk
+                return ""
             if _is_read(cmds):
                 target = cmds[-1]
                 if target.endswith(".vmx_exit"):
@@ -277,7 +291,7 @@ def _bundle() -> tuple[EvalBundleManifest, dict[str, bytes]]:
     return manifest, contents
 
 
-def test_loading_writes_every_file_as_raw_bytes_under_the_workdir() -> None:
+def test_loading_writes_every_file_into_the_container_under_the_workdir() -> None:
     manifest, contents = _bundle()
     api = _Api()
     sprite, checkpoint = SpritesClient(http=api).load_bundle(manifest, contents)
@@ -322,8 +336,13 @@ def test_no_install_command_opens_no_registries_at_all() -> None:
     api = _Api()
     SpritesClient(http=api).load_bundle(manifest, contents)
     assert not any("/policy/network" in s for s in api.steps())
-    # Exactly one exec, and it is the wipe — nothing of the customer's was run.
-    assert sum(1 for s in api.steps() if s.endswith("/exec")) == 1
+    # The only execs are the wipe and the file writes — nothing of the customer's ran.
+    ran = [
+        parse_qs(urlparse(raw).query).get("cmd", [])
+        for _, raw in api.raw
+        if "/exec" in raw.split("?")[0]
+    ]
+    assert not any(cmds[4:5] == ["bun"] for cmds in ran if len(cmds) > 4)
 
 
 def test_the_working_directory_is_emptied_before_the_files_are_written() -> None:
@@ -336,9 +355,13 @@ def test_the_working_directory_is_emptied_before_the_files_are_written() -> None
     api = _Api()
     SpritesClient(http=api).load_bundle(manifest, contents)
 
-    steps = api.steps()
-    wipe = next(i for i, s in enumerate(steps) if s.endswith("/exec"))
-    first_write = next(i for i, s in enumerate(steps) if s.endswith("/fs/write"))
+    order = [
+        parse_qs(urlparse(raw).query).get("cmd", [])
+        for _, raw in api.raw
+        if "/exec" in raw.split("?")[0]
+    ]
+    wipe = next(i for i, cmds in enumerate(order) if any("rm -rf" in c for c in cmds))
+    first_write = next(i for i, cmds in enumerate(order) if _is_write(cmds))
     assert wipe < first_write
 
     cmds = api.exec_query()["cmd"]

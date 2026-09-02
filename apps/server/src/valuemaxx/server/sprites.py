@@ -32,10 +32,11 @@ upload. The corrections are recorded where they bite:
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol, cast
+from typing import TYPE_CHECKING, Final, Protocol, cast
 from urllib.parse import quote, urlencode
 
 from valuemaxx.core import AtmError
@@ -76,6 +77,11 @@ _EXIT_PATH = "/home/sprite/.vmx_exit"
 # `"$@"`. That is what keeps the no-shell-injection property the runner spec depends on:
 # nothing from the customer is ever interpolated into this text.
 _EXIT_WRAPPER = f'"$@"; echo $? > {_EXIT_PATH}'
+
+# How much of a file rides in one exec. The payload goes in the query string and the
+# API answers 414 above roughly 64KB; 12KB raw is about 16KB base64, which was measured
+# to work with room to spare.
+_WRITE_CHUNK: Final[int] = 12 * 1024
 
 # The checkpoint id in the NDJSON stream: `  ID: v2`.
 _CHECKPOINT_ID = re.compile(r"^\s*ID:\s*(v[1-9][0-9]*)\s*$")
@@ -220,9 +226,38 @@ class SpritesClient:
         )
 
     def _write(self, quoted: str, path: str, content: bytes) -> None:
-        """Write one file. The body is RAW bytes; there is no JSON envelope."""
-        query = urlencode({"path": path})
-        self.http.request("PUT", f"/v1/sprites/{quoted}/fs/write?{query}", content)
+        """Write one file INTO THE RUNNING CONTAINER, in chunks.
+
+        Through exec rather than `PUT /fs/write`, for the same reason reads go through
+        exec: the two filesystems are separate and their visibility to one another is
+        not dependable. A production install failed with "could not read package.json"
+        for files the API had just written and reported back happily.
+
+        Base64 through a fixed shell script, so the customer's bytes are never shell
+        text. Chunked because the payload rides in the query string and the API answers
+        414 above roughly 64KB — 12KB of raw bytes is about 16KB encoded, comfortably
+        inside what was measured to work.
+
+        The cost is one call per chunk, so a multi-megabyte file is many round trips.
+        That is the right trade for a suite, which is configuration and cases; the
+        per-file cap exists to keep it that way.
+        """
+        first = True
+        for start in range(0, len(content), _WRITE_CHUNK) or [0]:
+            blob = base64.b64encode(content[start : start + _WRITE_CHUNK]).decode("ascii")
+            script = (
+                'mkdir -p "$(dirname "$1")" && printf %s "$2" | base64 -d > "$1"'
+                if first
+                else 'printf %s "$2" | base64 -d >> "$1"'
+            )
+            self._exec_raw(quoted, ("sh", "-c", script, "vmx", path, blob))
+            first = False
+        if not content:
+            # An empty file still has to exist: a suite may legitimately ship one, and
+            # the loop above writes nothing for zero bytes.
+            self._exec_raw(
+                quoted, ("sh", "-c", 'mkdir -p "$(dirname "$1")" && : > "$1"', "vmx", path)
+            )
 
     def _read(self, quoted: str, path: str) -> str | None:
         """Read a file the RUNNING container produced, or None when it is not there.
