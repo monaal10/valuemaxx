@@ -1,6 +1,7 @@
 [importlinter]
 root_packages =
     valuemaxx.core
+    valuemaxx.domain
     valuemaxx.capabilities
     valuemaxx.capture
     valuemaxx.outcomes
@@ -65,3 +66,21 @@ forbidden_modules =
     valuemaxx.eval
     valuemaxx.onboarding
     valuemaxx.store
+
+# Contract 4: the published CONTRACT never reaches the private MODEL.
+#
+# `valuemaxx.core` is the cross-party contract and ships in the SDK wheel;
+# `valuemaxx.domain` is the backend's own model and never ships. One import of domain
+# from core would put the backend vocabulary back inside a published artifact, because
+# the wheel carries core's import closure.
+#
+# Also checked by the `contract_does_not_import_domain` conformance rule, which scans
+# core's files directly. Both, deliberately: the conformance rule reads source and this
+# reads the resolved import graph, so a dependency arriving through a re-export is caught
+# here even when no core file names `valuemaxx.domain`.
+[importlinter:contract:contract-does-not-import-domain]
+name = valuemaxx.core must not import valuemaxx.domain
+type = layers
+layers =
+    valuemaxx.domain
+    valuemaxx.core

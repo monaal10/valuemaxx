@@ -153,3 +153,24 @@ def test_every_console_script_points_at_a_module_the_wheel_ships() -> None:
         f"console scripts point at modules the SDK wheel does not ship: {dead}. "
         f"Wheel carries: {sorted(shipped)}"
     )
+
+
+def test_dev_pyproject_carries_no_release_bundle_table() -> None:
+    """test_dev_pyproject_carries_no_release_bundle_table: it breaks editable installs.
+
+    ``bundle_for_release.py`` appends a hatch ``force-include`` table right before
+    ``uv build`` and it must never be committed: uv materialises force-included dirs as
+    STATIC COPIES that shadow the editable workspace packages, so an edit under
+    ``packages/`` silently stops taking effect.
+
+    ``scripts/bundle_for_release.py --check`` already says this, but only the release
+    script runs it. This puts the same assertion in the ordinary suite, because the way
+    it got committed was someone (me) running ``--target=sdk`` to inspect a wheel and
+    then committing the tree — and the symptom was a phantom ImportError an hour later,
+    not anything that pointed at the cause.
+    """
+    pyproject = (_ROOT / "sdks" / "python" / "pyproject.toml").read_text()
+    assert "[tool.hatch.build.targets.wheel.force-include]" not in pyproject, (
+        "the release-only bundle table is committed; run "
+        "`uv run python scripts/bundle_for_release.py --check` and remove it"
+    )

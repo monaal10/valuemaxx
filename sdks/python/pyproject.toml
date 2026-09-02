@@ -108,8 +108,3 @@ dev = [
     "httpx>=0.27",
     "typing-extensions>=4.12",
 ]
-
-[tool.hatch.build.targets.wheel.force-include]
-"../../packages/core/src/valuemaxx/core" = "valuemaxx/core"
-"../../packages/capabilities/src/valuemaxx/capabilities" = "valuemaxx/capabilities"
-"../../packages/capture/src/valuemaxx/capture" = "valuemaxx/capture"
