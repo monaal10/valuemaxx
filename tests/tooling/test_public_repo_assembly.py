@@ -290,3 +290,20 @@ def test_the_readme_run_command_installs_the_members(tmp_path: Path) -> None:
 
     assert "uv sync --all-packages" in readme
     assert "uv sync && uv run pytest" not in readme
+
+
+def test_the_assembler_produces_every_file_the_mirror_keeps(tmp_path: Path) -> None:
+    """test_the_assembler_produces_every_file_the_mirror_keeps: nothing hand-written survives.
+
+    The release job syncs with ``rsync --delete``, so any file the assembler does not
+    generate is deleted from the public repo on the next release. ``.gitignore`` was
+    written by hand when the repo was first staged and would have disappeared on the
+    first release, silently committing ``.venv`` and ``node_modules`` thereafter.
+    """
+    out = tmp_path / "public"
+    _assemble(out)
+
+    assert (out / ".gitignore").is_file(), "the assembler must generate .gitignore"
+    ignored = (out / ".gitignore").read_text()
+    for pattern in (".venv/", "node_modules/", "__pycache__/", "dist/"):
+        assert pattern in ignored, f"{pattern} must be ignored in the public repo"

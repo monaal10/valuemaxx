@@ -234,6 +234,18 @@ Issues and security reports are the fastest path either way.
 Apache 2.0.
 """
 
+_GITIGNORE = """\
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+"""
+
 _LOADER = '''"""Discover every conformance ``rule_*.py`` module and expose its ``RULE``.
 
 Static only. The behavioral rules are runtime, sentinel-driven checks over the backend,
@@ -411,6 +423,10 @@ def assemble(out: Path) -> None:
     # whole self-host claim.
     (out / "docker-compose.yml").write_text(_COMPOSE)
     (out / "README.md").write_text(_README)
+    # Generated, not copied. The mirror job rsyncs with --delete, so a file the
+    # assembler does not produce is removed from the public repo on every release —
+    # a hand-written .gitignore would vanish on the first one.
+    (out / ".gitignore").write_text(_GITIGNORE)
 
     # fly/gateway/Dockerfile builds with `uv sync --frozen`, which refuses to run
     # without a lock. Resolving it here rather than by hand keeps it in step with the
