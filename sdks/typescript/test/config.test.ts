@@ -15,38 +15,17 @@ import { resolveConfig } from "../src/config.js";
 
 const BASE = { tenantId: "t", ingestKey: "ik" } as const;
 
-describe("resolveConfig endpoint normalization", () => {
-  it("appends /v1/traces to a base endpoint with no path", () => {
+describe("resolveConfig endpoint", () => {
+  it("keeps the gateway base URL verbatim", () => {
+    // It used to append `/v1/traces` for the OTLP exporter. Capture moved to the
+    // gateway, so the endpoint is now the base URL the host already points its
+    // provider calls at — appending anything would send every outcome POST to
+    // `<base>/v1/traces/v1/outcome`.
     expect(resolveConfig({ ...BASE, endpoint: "http://127.0.0.1:8000" }).endpoint).toBe(
-      "http://127.0.0.1:8000/v1/traces",
+      "http://127.0.0.1:8000",
     );
-  });
-
-  it("appends /v1/traces to a base endpoint whose path is just a slash", () => {
-    expect(resolveConfig({ ...BASE, endpoint: "https://ingest.valuemaxx.dev/" }).endpoint).toBe(
-      "https://ingest.valuemaxx.dev/v1/traces",
-    );
-  });
-
-  it("leaves an endpoint that already targets /v1/traces untouched", () => {
-    const url = "https://ingest.valuemaxx.dev/v1/traces";
-    expect(resolveConfig({ ...BASE, endpoint: url }).endpoint).toBe(url);
-  });
-
-  it("leaves a custom-path endpoint verbatim (a deliberate full URL is never mangled)", () => {
-    const url = "https://gw.example.com/otel/custom";
-    expect(resolveConfig({ ...BASE, endpoint: url }).endpoint).toBe(url);
-  });
-
-  it("preserves a port and base path when appending", () => {
-    expect(resolveConfig({ ...BASE, endpoint: "http://localhost:4318" }).endpoint).toBe(
-      "http://localhost:4318/v1/traces",
-    );
-  });
-
-  it("still rejects a non-http(s) endpoint", () => {
-    expect(() => resolveConfig({ ...BASE, endpoint: "ftp://nope" })).toThrowError(
-      /endpoint must be http/,
+    expect(resolveConfig({ ...BASE, endpoint: "https://gw.valuemaxx.dev" }).endpoint).toBe(
+      "https://gw.valuemaxx.dev",
     );
   });
 });

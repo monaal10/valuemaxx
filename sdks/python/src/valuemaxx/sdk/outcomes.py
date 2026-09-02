@@ -25,19 +25,19 @@ import json
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
-from uuid import uuid4
 
 from valuemaxx.core.context import active_entity_keys, active_run_id
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
+    from decimal import Decimal
 
-    from valuemaxx.core.ids import TenantId
 
-_BIND_OUTCOME_PATH = "/bind_outcome"
-_INGEST_KEY_HEADER = "x-api-key"
-_DEFAULT_SIGNAL_CLASS = "outcome_confirmed"
-_SOURCE = "valuemaxx-sdk"
+# The gateway forwards this to the backend's `/outcome` alias. Posting to the backend's
+# `bind_outcome` directly would make the host configure a SECOND address and hand-build a
+# full OutcomeEvent envelope — the thing the alias exists to avoid.
+_OUTCOME_PATH = "/v1/outcome"
+_KEY_HEADER = "x-vmx-key"
 
 
 class _Response(Protocol):
@@ -61,47 +61,47 @@ class OutcomeRecorderConfig:
     ``post``, ``now`` and ``new_id`` are injectable so tests stay deterministic.
     """
 
-    tenant_id: TenantId
     ingest_key: str
     endpoint: str
     post: _Post
     now: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
-    new_id: Callable[[], str] = field(default=lambda: uuid4().hex)
 
 
 def record_outcome_now(
     name: str,
     *,
     config: OutcomeRecorderConfig,
+    value: Decimal | None = None,
     signal: str | None = None,
+    identifier: str | None = None,
 ) -> None:
-    """Record one outcome NOW, bound to whatever run is ambient at this moment."""
+    """Record one outcome NOW, bound to whatever run is ambient at this moment.
+
+    ``identifier`` is the caller's own id for this outcome and becomes the store's dedup
+    key: an at-least-once sender that repeats one overwrites its own row instead of
+    inflating the outcome denominator. Omitted, the backend assigns a random id and a
+    retry records the outcome twice.
+    """
+    body: dict[str, object] = {"name": name, "occurred_at": config.now().isoformat()}
+
     run_id = active_run_id.get()
-    entity_keys = active_entity_keys.get() or {}
-    body = {
-        "tenant_id": str(config.tenant_id),
-        "id": config.new_id(),
-        "name": name,
-        "signal_class": signal or _DEFAULT_SIGNAL_CLASS,
-        "value": None,
-        "occurred_at": config.now().isoformat(),
-        # Tier is null ON PURPOSE: the backend cascade decides it and revalidates the
-        # run id. A caller cannot promote its own outcome to a billing-grade tier.
-        "binding": {
-            "run_id": str(run_id) if run_id is not None else None,
-            "tier": None,
-            "bound_by": None,
-        },
-        "entity_keys": [[key, value] for key, value in entity_keys.items()],
-        "correlation_id": None,
-        "source": _SOURCE,
-        "raw": {},
-    }
-    url = f"{config.endpoint.rstrip('/')}{_BIND_OUTCOME_PATH}"
-    headers = {"content-type": "application/json", _INGEST_KEY_HEADER: config.ingest_key}
+    if run_id is not None:
+        body["run_id"] = str(run_id)
+    entity_keys = active_entity_keys.get()
+    if entity_keys:
+        body["entity"] = dict(entity_keys)
+    if value is not None:
+        body["value"] = str(value)
+    if signal is not None:
+        body["signal"] = signal
+    if identifier is not None:
+        body["identifier"] = identifier
+
+    url = f"{config.endpoint.rstrip('/')}{_OUTCOME_PATH}"
+    headers = {"content-type": "application/json", _KEY_HEADER: config.ingest_key}
     response = config.post(url, headers, json.dumps(body).encode())
     if not 200 <= response.status_code < 300:
-        raise RuntimeError(f"bind_outcome responded {response.status_code}")
+        raise RuntimeError(f"outcome POST responded {response.status_code}")
 
 
 __all__ = ["OutcomeRecorderConfig", "record_outcome_now"]

@@ -34,21 +34,13 @@
  */
 
 export { init } from "./init.js";
-export type { ClientTarget, EffectiveConfigEcho, InitOptions, InitResult } from "./init.js";
+export type { InitOptions, InitResult } from "./init.js";
 
 export { run } from "./run.js";
 export type { RunOptions } from "./run.js";
 
-export { installOutcomes, recordOutcomeNow } from "./outcomes.js";
-export type {
-  DirectOutcome,
-  InstallOutcomesResult,
-  OutcomeHandle,
-  OutcomeRecorderConfig,
-  OutcomeRule,
-  OutcomesDocument,
-  OutcomeTargets,
-} from "./outcomes.js";
+export { recordOutcomeNow } from "./outcomes.js";
+export type { DirectOutcome, OutcomeRecorderConfig } from "./outcomes.js";
 
 export { InitConfigError } from "./config.js";
 export type { EffectiveConfig, InitConfig } from "./config.js";

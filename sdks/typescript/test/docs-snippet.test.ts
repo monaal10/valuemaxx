@@ -2,20 +2,21 @@
  * The documented TypeScript integration snippet must stay TRUE of the real SDK.
  *
  * The docs' whole promise is that an agent can integrate valuemaxx without reading our
- * source. That promise breaks silently when the shipped types drift from the snippet — and
- * it did: the docs once showed `const { tracer } = init(...)` passed straight to
- * `experimental_telemetry`, which does not compile against `tracer: Tracer | undefined`
- * under `exactOptionalPropertyTypes`. These tests pin the API shape the docs describe.
+ * source. That promise breaks silently when the shipped types drift from the snippet —
+ * and it has: the docs once showed `const { tracer } = init(...)` for a tracer that no
+ * longer exists, because capture moved to the gateway and `init()` now wires only the
+ * run carry.
  *
- * If one of these fails, fix the DOCS (docs/onboarding/SKILL.md + the `## integrating`
- * section generated into llms.txt) in the same change — not just the assertion.
+ * If one of these fails, fix the DOCS (README.md, docs/onboarding/SKILL.md, and the
+ * `## integrating` section generated into llms.txt) in the same change — not just the
+ * assertion.
  */
 
 import { describe, expect, it } from "vitest";
 
-import { init, run } from "../src/index.js";
-import { activeRunId } from "../src/run.js";
 import { InitConfigError } from "../src/config.js";
+import { init, recordOutcomeNow, run } from "../src/index.js";
+import { activeRunId } from "../src/run.js";
 
 const CONFIG = {
   tenantId: "6f1c3b2a-0000-4a00-8000-000000000001",
@@ -24,49 +25,31 @@ const CONFIG = {
 } as const;
 
 describe("documented integration snippet", () => {
-  it("exports init/run from the package root (no subpath export)", () => {
+  it("exports init/run/recordOutcomeNow from the package root (no subpath export)", () => {
     expect(typeof init).toBe("function");
     expect(typeof run).toBe("function");
+    expect(typeof recordOutcomeNow).toBe("function");
   });
 
   it("accepts tenantId as a plain string (the docs contrast this with Python's UUID)", () => {
+    expect(init(CONFIG).effective.tenantId).toBe(CONFIG.tenantId);
+  });
+
+  it("returns only warnings and the config echo — no tracer, no flush, no handles", () => {
     const vmx = init(CONFIG);
-    expect(vmx.effective.tenantId).toBe(CONFIG.tenantId);
+    expect(Object.keys(vmx).sort()).toEqual(["effective", "warnings"]);
   });
 
-  it("exposes forceFlush/shutdown as METHODS, so the docs must not destructure them", () => {
-    const vmx = init(CONFIG);
-    expect(typeof vmx.forceFlush).toBe("function");
-    expect(typeof vmx.shutdown).toBe("function");
+  it("never leaks the ingest key into the config echo", () => {
+    expect(JSON.stringify(init(CONFIG).effective)).not.toContain("dev");
   });
 
-  // The docs tell integrators to guard `vmx.tracer` rather than pass it through directly.
-  // That instruction is only correct while `tracer` remains optional on InitResult.
-  it("declares tracer as possibly-undefined (why the docs spread instead of passing it)", () => {
-    const vmx = init(CONFIG);
-    const telemetry = vmx.tracer
-      ? { experimental_telemetry: { isEnabled: true, tracer: vmx.tracer } }
-      : {};
-    expect(typeof telemetry).toBe("object");
-  });
-
-  // "Inert" in the docs means NOT calling init() — because config validation throws rather
-  // than degrading. If this ever stopped throwing, the documented inert pattern would be wrong.
-  it("throws InitConfigError on a missing/non-http endpoint (so inert = don't call init)", () => {
-    expect(() => init({ ...CONFIG, endpoint: "" })).toThrow(InitConfigError);
-    expect(() => init({ ...CONFIG, endpoint: "ftp://nope" })).toThrow(InitConfigError);
-  });
-
-  it("binds a run id inside run() and leaves none outside (the `exact`-tier carry)", () => {
-    expect(activeRunId()).toBeUndefined();
-    run("checkout-agent-42", () => {
-      expect(activeRunId()).toBe("checkout-agent-42");
-    });
+  it("binds an ambient run id the docs tell hosts to wrap their work in", () => {
+    expect(run("run-doc", () => activeRunId())).toBe("run-doc");
     expect(activeRunId()).toBeUndefined();
   });
 
-  it("forceFlush() resolves even with no backend listening (never blocks the host)", async () => {
-    const vmx = init(CONFIG);
-    await expect(vmx.forceFlush()).resolves.toBeUndefined();
+  it("throws on bad config at the call site, as the docs say it does", () => {
+    expect(() => init({ ...CONFIG, endpoint: "not-a-url" })).toThrow(InitConfigError);
   });
 });

@@ -66,16 +66,21 @@ greenfield one, and it looks *done* from the outside while producing nothing. Fo
 
 ```bash
 grep -rn "valuemaxx" package.json pyproject.toml   # is the SDK a dependency, at what version?
-grep -rn "init(" --include=*.ts --include=*.py . | grep -i valuemaxx   # is capture stood up?
+grep -rn "gw.valuemaxx\|base_url\|baseURL" --include=*.ts --include=*.py .   # is the base URL repointed?
+grep -rn "init(" --include=*.ts --include=*.py . | grep -i valuemaxx   # is the run carry wired?
 grep -rn "run(" --include=*.ts --include=*.py . | grep -i valuemaxx    # is ANY run boundary wired?
 ls valuemaxx.yaml *outcomes.yaml 2>/dev/null   # were the gates ever completed?
 # (the outcome file is `valuemaxx.outcomes.yaml`; the glob also catches a bare outcomes.yaml)
 ```
 
-The revealing combination is **`init()` present, `run()` absent, no `valuemaxx.yaml`**:
+The revealing combination is **base URL repointed, `run()` absent, no `valuemaxx.yaml`**:
 capture is live, every call is unbound, and the repo can never reach `exact` tier. It
 means an earlier pass wired the easy half and skipped the gates. Do not treat that as
 "already onboarded" — the unit-of-work gate is still owed, and it is gate 1.
+
+Note `init()` no longer stands capture up. Capture is the gateway seeing the request;
+`init()` only wires the run CARRY (T1 header, T2 baggage, T3 injection). An `init()`
+with no repointed base URL captures nothing at all.
 
 Report what you found before proposing anything, including the installed version versus
 the pinned one. Then run the gates in the normal order; nothing here lets you skip one.
