@@ -7,7 +7,8 @@ copied files" but **the assembled tree cannot import a package that stays closed
 
 That is a real failure, already caught once: ``sdks/python`` was on the plan's public
 list while ``_bootstrap.py`` imported ``valuemaxx.outcomes.instrument`` at runtime.
-Nothing else would have noticed until the published package failed to import.
+Nothing else would have noticed until the published package failed to import. That
+import moved to ``valuemaxx.capture.instrument`` on 2026-09-02 and the SDK now ships.
 """
 
 from __future__ import annotations
@@ -41,7 +42,6 @@ _PRIVATE = frozenset(
         "notify",
         "eval_runner",
         "agent_integrability",
-        "sdk",
     }
 )
 
@@ -108,15 +108,20 @@ def test_assembled_tree_carries_the_planned_paths(tmp_path: Path) -> None:
         assert (out / expected).is_file(), f"missing from the assembled tree: {expected}"
 
 
-def test_python_sdk_is_held_back(tmp_path: Path) -> None:
-    """test_python_sdk_is_held_back: sdks/python depends on outcomes and cannot ship yet.
+def test_python_sdk_ships(tmp_path: Path) -> None:
+    """test_python_sdk_ships: sdks/python is public, and its private import is gone.
 
-    Held back deliberately, not forgotten. When ``outcomes.instrument`` moves into
-    ``capture`` this test is what has to be deleted, in the change that makes it wrong.
+    Replaces ``test_python_sdk_is_held_back``, which asserted the opposite while
+    ``_bootstrap.py`` imported ``valuemaxx.outcomes.instrument``. That code moved to
+    ``valuemaxx.capture.instrument``/``valuemaxx.core.wire``, so the hold-back is wrong
+    and this is the inverse guardrail: the SDK runs inside the customer's own process,
+    which is the strongest reason anything here has to be readable.
     """
     out = tmp_path / "public"
     _assemble(out)
-    assert not (out / "sdks" / "python").exists()
+
+    assert (out / "sdks" / "python" / "src" / "valuemaxx" / "sdk" / "__init__.py").is_file()
+    assert (out / "sdks" / "python" / "pyproject.toml").is_file()
 
 
 def test_conformance_rules_guarding_public_code_come_along(tmp_path: Path) -> None:

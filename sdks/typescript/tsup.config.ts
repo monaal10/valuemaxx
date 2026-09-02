@@ -20,7 +20,11 @@ export default defineConfig([
     entry: ["src/index.ts"],
     format: ["esm", "cjs"],
     dts: true,
-    sourcemap: true,
+    // No source maps in the published tarball. `files: ["dist"]` ships everything under
+    // dist/, and a tsup source map embeds `sourcesContent` — the original TypeScript,
+    // comments and all. Up to 0.6.3 `npm install valuemaxx` handed over the full SDK
+    // source in dist/index.js.map. Debuggability is not worth publishing the source.
+    sourcemap: false,
     clean: true,
     treeshake: true,
     target: "es2022",

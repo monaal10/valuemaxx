@@ -173,28 +173,124 @@ question this raises is a product question, not a packaging one:
 Until that is decided the split proceeds as a **repo** split, which is correct under
 either answer. Nothing below depends on it.
 
-## Repo layout
+## Repo layout — two repos, one workspace
 
-A separate public repo, not a `public/` directory. The private repo depends on published
-versions of `valuemaxx-core`, `valuemaxx-capabilities`, `valuemaxx-capture` and
-`valuemaxx-gateway` instead of `{ workspace = true }`.
+A separate public repo, and this is cheaper than it sounds because **the public repo is
+generated, not maintained.**
 
-That is the real cost of this split and it should be stated plainly: **you lose the
-single-workspace edit-and-test loop for the capture path.** A change to `capture` becomes
-a publish plus a bump in the private repo. That is the price of the trust artifact.
+```sh
+python scripts/assemble_public_repo.py --out ../valuemaxx-gateway
+```
+
+`scripts/assemble_public_repo.py` mirrors the public subset out of this workspace and
+writes the public `pyproject.toml` (whose uv workspace lists only the four public
+members — the private root's `packages/*` glob resolves to nothing there). It also brings
+the conformance harness and the rules that read public source, so the public tree ships
+with its own guardrails. `tests/tooling/test_public_repo_assembly.py` proves the result
+stands alone and imports no private package.
+
+**Your development loop does not change.** You keep working in this monorepo, with every
+package as a workspace member. On release you re-run the assembler and push. A change to
+`packages/capture` is re-synced by running the script again.
+
+> An earlier revision of this document claimed the split "loses the single-workspace
+> edit-and-test loop" and that a capture change "becomes a publish plus a bump in the
+> private repo." That was wrong — it predates the assembler, which makes the public tree
+> derived output rather than a second working copy.
+
+### Why not simply make this repo public
+
+Not primarily a history problem: `.env` was never committed, and the only secret-shaped
+match across recent history is a fixture in `packages/onboarding/tests/`, a package that
+stays closed regardless.
+
+The reason is ongoing, not historical. A public repo publishes **every future commit** —
+`packages/optimization`, `packages/eval`, the binding cascade. Making this repo public is
+a decision to open-source everything from now on, which is a different decision from the
+one this plan makes.
+
+## The principle (added after review)
+
+**Open what the customer must trust or must run themselves. Close what produces the
+value. Everything else is a dependency, not a decision.**
+
+- **Must be trusted:** `apps/gateway` - it holds the provider key and sees the request
+  bytes. This is the only component whose secrecy actively costs sales.
+- **Must be trusted, more strongly:** the SDKs. They execute *inside* the customer's
+  process. A closed binary running in someone's production app is a harder ask than a
+  proxy.
+- **Produces the value:** the binding cascade, reconciliation, eval, optimization. Closed.
+- **Neither:** `packages/core`, `packages/capabilities`. These are published only because
+  the import graph forces it, not on merit.
+
+### Do not over-publish
+
+The first draft of this document published all 3,829 lines of `packages/core` and
+justified it because `core/__init__.py` re-exports every submodule, so a subset will not
+import. That is a packaging fact, not a reason.
+
+The real cost of publishing the type spine is **not secrecy - it is API commitment.**
+Every pydantic model becomes an interface people pin to and file issues about. At two
+part-time people who need to change these types freely, that is the tax that matters.
+
+**Decision:** still publish `core` and `capabilities`, because carving a subset breaks
+the `no_type_outside_core` conformance rule and AGENTS.md §5a forbids loosening a rule.
+But publish them **explicitly as unstable internals**: a header in each README and a
+note in `core/__init__.py` stating they are published so the gateway is auditable and
+self-hostable, carry no stability guarantee, and are not a supported library. No
+semver promise, no deprecation policy.
 
 ## Licence
 
-**Apache 2.0.** Permissive, which is what a trust artifact needs — a licence that makes
-self-hosting legally awkward defeats the purpose. Nothing worth protecting is in the
-public repo.
+**Apache 2.0 everywhere.** One licence, no split.
+
+An earlier revision proposed GPL-3.0 on the gateway and Apache 2.0 on the SDKs, copying
+Helicone (platform Apache 2.0, standalone AI Gateway GPL-3.0). That was over-engineering.
+Applying our own test: copyleft on the gateway guards against a competitor forking it —
+but the gateway is a reverse proxy plus a pricing table, and "What is already public"
+above shows the genuinely valuable packages already ship to anyone with `pip`. A second
+licence buys protection for the cheap half while adding dual-licence complexity and
+contributor friction, at two part-time people.
+
+Permissive is also what the artifact is *for*. This split is about a readable, auditable,
+self-hostable gateway, not secrecy.
 
 **Fix before anything ships:** `sdks/typescript/LICENSE` is already Apache 2.0 while
 `sdks/typescript/package.json` says `"license": "UNLICENSED"`, and both are in the
-published tarball. npm is currently being told two different things. `sdks/python`
-declares `LicenseRef-Proprietary` and needs the same correction.
+published tarball — npm is being told two different things. `sdks/python` declares
+`LicenseRef-Proprietary` and needs the same correction.
 
 The root `LICENSE` stays all-rights-reserved for the private repo.
+
+## SDK public surface — measured against comparables
+
+Every export becomes a public API the moment the repo is public. Trimming is free now
+and a major version later.
+
+| SDK | Public exports |
+|---|---:|
+| Langfuse (Python) | ~7 |
+| Langfuse (JS/TS) | ~6 |
+| Sentry (Python, top-level API) | 24, for a far larger SDK |
+| **valuemaxx (TS)** | **~30** |
+| valuemaxx (Python) | 6 |
+
+Shape matters more than count. Sentry's 24 are all user-facing verbs (`capture_exception`,
+`set_tag`, `start_span`). Langfuse's docs do not list token counters, span-attribute
+builders or instrumentation helpers as public API at all. Sentry keeps a
+`SENTRY-INTERNAL-API.md` and namespaces internals under `SentrySDK.internal.*`, with
+public-API changes requiring sign-off.
+
+`sdks/typescript/src/index.ts` currently exports `instrumentMethod`, `extractNonStreaming`,
+`extractGeminiUsage`, `buildSpanAttributes`, `rangeContains`, `KNOWN_GOOD`,
+`AttemptObservation`, all three stream accumulators and the whole `semconv` namespace.
+These are instrumentation internals; nobody integrating valuemaxx calls
+`extractGeminiUsage`.
+
+**Target surface, both languages, ~6 names:** `init`, the run-binding context, an outcome
+recorder, the config type, the effective-config echo, the error type. Everything else
+moves behind an explicitly unstable `valuemaxx/internal` subpath with no stability
+promise — the same framing applied to `core` above.
 
 ## Sequencing
 

@@ -33,4 +33,4 @@ def test_every_shipped_provider_has_a_section_in_the_guide() -> None:
 def test_the_prompt_sends_the_agent_to_the_guide() -> None:
     """A guide the prompt never names is a guide no agent reads."""
     prompt = (REPO_ROOT / "docs/onboarding/PROMPTS.md").read_text(encoding="utf-8")
-    assert "valuemaxx-landing.fly.dev/integrations" in prompt
+    assert "valuemaxx.dev/integrations" in prompt

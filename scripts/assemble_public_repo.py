@@ -15,8 +15,12 @@ Two things it does beyond copying, both because a repo is not a subdirectory:
   that stops seeing its subject keeps passing, and a guardrail that silently narrows is
   worse than one that breaks.
 
-``sdks/python`` is deliberately absent — see the plan. Its ``_bootstrap.py`` imports
-``valuemaxx.outcomes.instrument`` at runtime.
+``sdks/python`` is included as of 2026-09-02. It was absent while ``_bootstrap.py``
+imported ``valuemaxx.outcomes.instrument`` at runtime — a private package — which would
+have made the public tree fail to stand alone. That code now lives in
+``valuemaxx.capture.instrument`` and ``valuemaxx.core.wire``, all public, so the SDK
+joins the mirror. It belongs here more than anything else does: it executes inside the
+customer's own process, which is the strongest case for being readable.
 
     python scripts/assemble_public_repo.py --out ../valuemaxx-gateway
 """
@@ -39,6 +43,7 @@ _TREES: tuple[tuple[str, str], ...] = (
     ("packages/capture", "packages/capture"),
     ("apps/gateway", "apps/gateway"),
     ("sdks/typescript", "sdks/typescript"),
+    ("sdks/python", "sdks/python"),
     ("fly/gateway", "fly/gateway"),
 )
 
@@ -112,6 +117,7 @@ members = [
     "packages/capabilities",
     "packages/capture",
     "apps/gateway",
+    "sdks/python",
 ]
 
 [tool.uv]

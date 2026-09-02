@@ -132,7 +132,7 @@ class ServerSettings(BaseSettings):
         ),
     )
     gateway_url: str = Field(
-        default="https://valuemaxx-gw.fly.dev",
+        default="https://gw.valuemaxx.dev",
         description=(
             "The gateway base URL handed to a user with a newly issued ingest key, and "
             "the one a customer's eval runner is told to send its arms through. The "

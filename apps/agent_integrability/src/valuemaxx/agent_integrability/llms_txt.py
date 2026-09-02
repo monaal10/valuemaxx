@@ -304,10 +304,11 @@ Check the host's dependency manifest FIRST:
   you pass in `clients`. One call covers both kinds of route.
 
 LANGUAGE SUPPORT IS NOT SYMMETRIC. TypeScript: `init()` + `run(id, opts, fn)` with
-`agentName`/`entityKeys`. Python: `init()` (keyword-only, snake_case) + a run boundary
-at `valuemaxx.sdk.track.run(run_id=...)` — a contextmanager, NOT re-exported at top
-level — which takes `run_id` ONLY; entity keys are not supported, so a unit spanning
-several runs is not expressible in Python today. Any other language (Go, Ruby, Java)
+`agentName`/`entityKeys`. Python: `init()` (keyword-only, snake_case) + `run(run_id=...)`,
+a contextmanager re-exported at top level so `from valuemaxx.sdk import init, run`
+mirrors the TypeScript entry point. It takes `run_id` ONLY; `agentName` and entity keys
+are not supported, so a unit spanning several runs is not expressible in Python today.
+Any other language (Go, Ruby, Java)
 has NO SDK: the only route is emitting OTLP spans directly, and that span contract is
 not published here — report it as a gap and treat the host as unsupported rather than
 improvising attribute names.

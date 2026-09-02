@@ -49,14 +49,14 @@ jobs:
       - name: Stamp version from the tag
         run: uv run python scripts/stamp_version.py "${GITHUB_REF_NAME}"
       - name: Inject the single-wheel bundle config (release-only; never committed)
-        run: uv run python scripts/bundle_for_release.py
+        run: uv run python scripts/bundle_for_release.py --target=sdk
       # Build the WHEEL ONLY (not an sdist): the wheel force-includes every valuemaxx.*
       # module from its sibling package dirs, and an sdist cannot carry files outside the
       # package tree — `uv build` (sdist+wheel) rebuilds the wheel FROM the sdist and fails
       # with "Forced include not found". `-o dist` pins the output into sdks/python/dist so
       # the publish step finds it (in a uv workspace, a bare `uv build` writes to the
       # workspace-root dist/, not here).
-      - name: Build the Python SDK wheel (bundles every valuemaxx.* module + the CLI)
+      - name: Build the Python SDK wheel (capture path only — never the backend)
         working-directory: sdks/python
         run: uv build --wheel --package valuemaxx -o dist
       - name: Validate the wheel (PyPI metadata check)
