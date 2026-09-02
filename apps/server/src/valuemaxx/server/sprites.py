@@ -162,12 +162,16 @@ class SpritesClient:
             self.http.request(
                 "POST", f"/v1/sprites/{quoted}/policy/network", build_network_policy()
             )
-            self._exec(quoted, tuple(install_command), env={}, workdir=WORKDIR)
+            output = self._exec(quoted, tuple(install_command), env={}, workdir=WORKDIR)
             exit_code, _ = self._exit_of(quoted)
             if exit_code != 0:
-                raise SpritesError(
+                # ValueError, not SpritesError: this is the CALLER's suite failing to
+                # build, not our infrastructure failing. The API projection maps it to
+                # 422 with the message, so the customer sees what their install said
+                # instead of an opaque 500 they cannot act on.
+                raise ValueError(
                     f"installing dependencies failed with exit {exit_code}; refusing to "
-                    "checkpoint a half-built suite"
+                    f"checkpoint a half-built suite. The install said:\n{_tail(output)}"
                 )
 
         return sprite, self._checkpoint(quoted)
@@ -200,7 +204,7 @@ class SpritesClient:
 
     def _exec(
         self, quoted: str, command: tuple[str, ...], *, env: Mapping[str, str], workdir: str
-    ) -> None:
+    ) -> str:
         """Run one command, wrapped so its exit code is recoverable.
 
         The wrapper is a fixed constant and the customer's argv rides in ``"$@"``, so
@@ -216,7 +220,10 @@ class SpritesClient:
         params.extend(("cmd", part) for part in command)
         params.append(("dir", workdir))
         params.extend(("env", f"{name}={value}") for name, value in sorted(env.items()))
-        self.http.request("POST", f"/v1/sprites/{quoted}/exec?{urlencode(params)}")
+        # The response IS the command's stdout. Returned rather than discarded: when an
+        # install fails it is the only thing that says why, and an exit code alone
+        # leaves the customer with nothing to fix.
+        return self.http.request("POST", f"/v1/sprites/{quoted}/exec?{urlencode(params)}")
 
     def _exit_of(self, quoted: str) -> tuple[int, bool]:
         """Read the captured exit code, treating unreadable as failure not success."""
@@ -269,6 +276,12 @@ class SpritesClient:
                 if isinstance(value, str):
                     ids.add(value)
         return frozenset(ids)
+
+
+def _tail(output: str, *, lines: int = 20) -> str:
+    """The last few lines of command output, for an error a human has to act on."""
+    kept = [line for line in output.splitlines() if line.strip()][-lines:]
+    return "\n".join(kept) if kept else "(the install produced no output)"
 
 
 def _checkpoint_id_in(stream: str) -> str | None:

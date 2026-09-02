@@ -308,12 +308,36 @@ def test_no_install_command_opens_no_registries_at_all() -> None:
 
 def test_a_failed_install_is_not_checkpointed() -> None:
     """Freezing a half-built suite would make every later run fail in a way that looks
-    like a bad candidate rather than a bad load."""
+    like a bad candidate rather than a bad load.
+
+    ValueError rather than SpritesError: the CALLER's suite failed to build, not our
+    infrastructure, and the projection maps that to 422 with the message rather than an
+    opaque 500 nobody can act on.
+    """
     manifest, contents = _bundle()
     api = _Api(exit_code=1)
-    with pytest.raises(SpritesError, match="half-built"):
+    with pytest.raises(ValueError, match="half-built"):
         SpritesClient(http=api).load_bundle(manifest, contents, install_command=["bun", "install"])
     assert not any(s.endswith("/checkpoint") for s in api.steps())
+
+
+def test_a_failed_install_reports_what_the_install_said() -> None:
+    """An exit code alone leaves the customer with nothing to fix. The install's own
+    output is the only thing that says why it failed."""
+
+    class _NoisyFailure(_Api):
+        @override
+        def request(self, method: str, path: str, body: object = None) -> str:
+            if "/exec" in path:
+                super().request(method, path, body)
+                return "error: could not resolve package 'promptfoo'\n"
+            return super().request(method, path, body)
+
+    manifest, contents = _bundle()
+    with pytest.raises(ValueError, match="could not resolve package"):
+        SpritesClient(http=_NoisyFailure(exit_code=1)).load_bundle(
+            manifest, contents, install_command=["bun", "install"]
+        )
 
 
 def test_bytes_are_verified_before_a_sprite_is_touched() -> None:
