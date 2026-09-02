@@ -35,7 +35,7 @@ const STEPS = [
   ["Today", "What you run now, priced by the outcome it earned."],
   ["Search", "It tries other setups on your own traffic — model, prompt, parameters."],
   ["Your limits", "Out goes anything that answers worse than your floor, or slower than your users will wait."],
-  ["Winner", "The cheapest one still standing takes over — $1.62 a ticket once all your traffic is on it."],
+  ["Winner", 'The cheapest one still standing takes over — <span class="m">$1.62</span> a ticket once all your traffic is on it.'],
   ["Rollout", "Your traffic moves to it in stages — then it starts looking again."],
 ];
 
