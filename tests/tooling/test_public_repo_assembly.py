@@ -14,6 +14,7 @@ import moved to ``valuemaxx.capture.instrument`` on 2026-09-02 and the SDK now s
 from __future__ import annotations
 
 import ast
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -247,3 +248,45 @@ def test_the_public_tree_ships_a_permissive_licence(tmp_path: Path) -> None:
     assert "All rights reserved" in (_ROOT / "LICENSE").read_text(), (
         "the PRIVATE repo's LICENSE must stay proprietary"
     )
+
+
+def test_the_public_tree_tests_every_member_it_declares(tmp_path: Path) -> None:
+    """test_the_public_tree_tests_every_member_it_declares: no member ships untested.
+
+    `sdks/python` was added to the workspace members without being added to
+    `testpaths`, so its tests existed in the published repo and never ran. A member
+    whose tests are silently skipped is worse than one that is absent: the repo looks
+    covered and is not.
+    """
+    out = tmp_path / "public"
+    _assemble(out)
+    pyproject = (out / "pyproject.toml").read_text()
+
+    members = re.findall(
+        r'^\s*"([^"]+)",\s*$', pyproject.partition("[tool.uv.workspace]")[2].partition("]")[0], re.M
+    )
+    testpaths = re.search(r"testpaths = \[([^\]]*)\]", pyproject)
+    assert testpaths is not None
+    covered = re.findall(r'"([^"]+)"', testpaths.group(1))
+
+    for member in members:
+        assert any(member == c or member.startswith(f"{c}/") for c in covered), (
+            f"workspace member {member!r} is not covered by testpaths {covered}"
+        )
+
+
+def test_the_readme_run_command_installs_the_members(tmp_path: Path) -> None:
+    """test_the_readme_run_command_installs_the_members: the quickstart must work.
+
+    The README said `uv sync && uv run pytest`, which fails at collection with 68
+    errors because a virtual workspace root does not install its members without
+    `--all-packages`. The first thing anyone does with an open-source repo is clone it
+    and run the tests; a quickstart that fails immediately costs exactly the credibility
+    this repo exists to earn.
+    """
+    out = tmp_path / "public"
+    _assemble(out)
+    readme = (out / "README.md").read_text()
+
+    assert "uv sync --all-packages" in readme
+    assert "uv sync && uv run pytest" not in readme

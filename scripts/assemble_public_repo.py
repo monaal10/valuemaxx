@@ -144,7 +144,7 @@ dev = [
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
-testpaths = ["packages", "apps", "tests"]
+testpaths = ["packages", "apps", "sdks/python", "tests"]
 addopts = "--strict-markers --strict-config --import-mode=importlib"
 consider_namespace_packages = true
 markers = [
@@ -210,7 +210,11 @@ complete list.
 
 ## Tests
 
-    uv sync && uv run pytest
+    uv sync --all-packages && uv run pytest
+
+`--all-packages` is required: the workspace root is a virtual project, so a plain
+`uv sync` installs its dev tools without installing the members, and every test then
+fails at collection with `No module named 'valuemaxx'`.
 
 `tests/conformance/` holds static rules that fail the build when an invariant is
 violated — a streaming response summed from deltas instead of the provider's terminal
