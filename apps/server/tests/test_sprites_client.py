@@ -40,6 +40,11 @@ _POLICY: dict[str, object] = {"rules": [{"domain": "*", "action": "deny"}]}
 _TENANT = TenantId(UUID("11111111-1111-1111-1111-111111111111"))
 
 
+def _is_read(cmds: list[str]) -> bool:
+    """Whether this exec is one of the client's file reads (an unwrapped `cat`)."""
+    return len(cmds) >= 4 and cmds[0] == "sh" and cmds[2].startswith("cat ")
+
+
 def _request(**over: object) -> SandboxLaunchRequest:
     kwargs: dict[str, object] = {
         "sprite": "acme-filter-content",
@@ -66,6 +71,7 @@ class _Api:
         exit_code: int = 0,
         sprite_exists: bool = True,
         output: str | None = '{"results": []}',
+        output_name: str = "out.json",
         checkpoint_stream: str | None = None,
         missing_checkpoint: bool = False,
     ) -> None:
@@ -75,6 +81,7 @@ class _Api:
         self.exit_code = exit_code
         self.sprite_exists = sprite_exists
         self.output = output
+        self.output_name = output_name
         self.missing_checkpoint = missing_checkpoint
         self.checkpoint_stream = (
             checkpoint_stream
@@ -101,19 +108,21 @@ class _Api:
             return json.dumps({"path": query["path"][0], "size": len(body)})
 
         if bare.endswith("/fs/read"):
-            target = query["path"][0]
-            if target.endswith(".vmx_exit"):
-                return f"{self.exit_code}\n"
-            if target.endswith("out.json"):
-                if self.output is None:
-                    raise SpritesError("GET fs/read failed: 404")
-                return self.output
-            if target in self.files:
-                return self.files[target].decode()
+            # Kept so a test that reaches for it fails loudly: the real API cannot see
+            # what a running container wrote, which is why reads go through exec.
             raise SpritesError("GET fs/read failed: 404")
 
         if bare.endswith("/exec"):
-            # The real API returns STDOUT and no exit status whatsoever.
+            # The real API returns STDOUT and no exit status whatsoever. A `cat` exec is
+            # how the client reads back what the container produced.
+            cmds = query.get("cmd", [])
+            if _is_read(cmds):
+                target = cmds[-1]
+                if target.endswith(".vmx_exit"):
+                    return f"{self.exit_code}\n"
+                if target.endswith(self.output_name):
+                    return self.output or ""
+                return self.files.get(target, b"").decode()
             return ""
         if bare.endswith("/checkpoint"):
             return self.checkpoint_stream
@@ -132,7 +141,13 @@ class _Api:
         return parse_qs(urlparse(execs[index]).query)
 
     def read_paths(self) -> list[str]:
-        return [parse_qs(urlparse(p).query)["path"][0] for _, p in self.raw if "/fs/read" in p]
+        """Paths the client read back — the argument of each unwrapped `cat` exec."""
+        paths: list[str] = []
+        for _, raw in self.raw:
+            cmds = parse_qs(urlparse(raw).query).get("cmd", [])
+            if _is_read(cmds):
+                paths.append(cmds[-1])
+        return paths
 
 
 # --- running one arm --------------------------------------------------------------------
@@ -199,13 +214,11 @@ def test_an_unreadable_exit_code_is_a_failure_never_a_success() -> None:
     class _NoExitFile(_Api):
         @override
         def request(self, method: str, path: str, body: object = None) -> str:
-            # Only the READ, not the exec: the wrapper mentions the exit file too, and
-            # matching the whole URL made this fake fail the wrong call.
-            if (
-                "/fs/read" in path
-                and ".vmx_exit" in parse_qs(urlparse(path).query).get("path", [""])[0]
-            ):
-                raise SpritesError("GET fs/read failed: 404")
+            # Only the `cat` of the exit file, not the run itself: the wrapper names
+            # that path too, and matching the whole URL failed the wrong call.
+            cmds = parse_qs(urlparse(path).query).get("cmd", [])
+            if _is_read(cmds) and cmds[-1].endswith(".vmx_exit"):
+                return ""
             return super().request(method, path, body)
 
     assert SpritesClient(http=_NoExitFile()).run(_request()).exit_code == 1
@@ -218,7 +231,7 @@ def test_a_suite_that_wrote_nothing_is_a_non_result_not_a_crash() -> None:
 
 
 def test_the_output_is_read_from_the_working_directory() -> None:
-    api = _Api()
+    api = _Api(output_name="reports/out.json")
     SpritesClient(http=api, output_path="reports/out.json").run(_request())
     assert f"{WORKDIR}/reports/out.json" in api.read_paths()
 
@@ -287,7 +300,11 @@ def test_the_install_runs_under_the_build_policy_and_before_the_checkpoint() -> 
     policy = next(i for i, s in enumerate(steps) if s.endswith("/policy/network"))
     # The FIRST exec is the working-directory wipe; the install is the one after the
     # build policy is applied.
-    ran = next(i for i, s in enumerate(steps) if s.endswith("/exec") and i > policy)
+    ran = next(
+        i
+        for i, (_, raw) in enumerate(api.raw)
+        if "/exec" in raw and "bun" in parse_qs(urlparse(raw).query).get("cmd", []) and i > policy
+    )
     checkpoint = next(i for i, s in enumerate(steps) if s.endswith("/checkpoint"))
     assert policy < ran < checkpoint
 

@@ -225,16 +225,35 @@ class SpritesClient:
         self.http.request("PUT", f"/v1/sprites/{quoted}/fs/write?{query}", content)
 
     def _read(self, quoted: str, path: str) -> str | None:
-        """Read one file back, or None when it is not there.
+        """Read a file the RUNNING container produced, or None when it is not there.
 
-        The response is the file's RAW content, not a JSON wrapper — reading it as one
-        was the bug that made every run look like it produced nothing.
+        Through exec, not the filesystem API, and that distinction is the whole reason
+        this method exists. The two are separate filesystems: the API reads the
+        persistent layer, exec runs in the live container, and they synchronise at
+        restore and checkpoint rather than continuously. Verified both directions on a
+        real sprite — a file written by exec reads 404 through the API, and a file
+        written through the API is "no such file" to a running exec.
+
+        So a suite's results, written by the command we just ran, are invisible to the
+        API. Reading them there made every run report that it produced nothing while
+        `out.json` sat in the container at 7792 bytes.
+
+        An empty answer is treated as absent. A genuinely empty output file is a
+        non-result too, so the two need not be told apart.
         """
-        query = urlencode({"path": path})
-        try:
-            return self.http.request("GET", f"/v1/sprites/{quoted}/fs/read?{query}")
-        except SpritesError:
-            return None
+        raw = self._exec_raw(quoted, ("sh", "-c", 'cat "$1" 2>/dev/null', "vmx", path))
+        return raw if raw.strip() else None
+
+    def _exec_raw(self, quoted: str, command: tuple[str, ...]) -> str:
+        """Run a command WITHOUT the exit-code wrapper, and return its stdout.
+
+        Reads use this. The wrapper writes `$?` to the exit file, so reading the exit
+        file through it would overwrite the very value being read — it happens to work
+        because the wrapper runs the command before the echo, but relying on that
+        ordering to preserve a result is not a thing to build on.
+        """
+        params: list[tuple[str, str]] = [("cmd", part) for part in command]
+        return self.http.request("POST", f"/v1/sprites/{quoted}/exec?{urlencode(params)}")
 
     def _exec(
         self, quoted: str, command: tuple[str, ...], *, env: Mapping[str, str], workdir: str
@@ -261,7 +280,7 @@ class SpritesClient:
 
     def _exit_of(self, quoted: str) -> tuple[int, bool]:
         """Read the captured exit code, treating unreadable as failure not success."""
-        raw = self._read(quoted, _EXIT_PATH)
+        raw = self._read_exit_file(quoted)
         if raw is None:
             # Never default to 0. A run whose outcome we cannot read must not be
             # recorded as one that succeeded.
@@ -272,6 +291,10 @@ class SpritesClient:
             return 1, False
         # A killed command reports the conventional timeout code.
         return code, code == 124
+
+    def _read_exit_file(self, quoted: str) -> str | None:
+        """The exit code the wrapper parked, read from the live container."""
+        return self._read(quoted, _EXIT_PATH)
 
     def _checkpoint(self, quoted: str) -> str:
         """Freeze the filesystem and return the new checkpoint's id.
