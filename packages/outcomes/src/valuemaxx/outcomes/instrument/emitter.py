@@ -27,7 +27,7 @@ from valuemaxx.core import (
     OutcomeEventId,
     SignalClass,
 )
-from valuemaxx.outcomes.safelog import get_logger
+from valuemaxx.core.safelog import get_logger
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

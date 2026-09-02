@@ -120,7 +120,7 @@ def test_every_vmx_header_is_stripped_before_forwarding() -> None:
 
 def test_host_and_content_length_are_dropped() -> None:
     """Host names the gateway; forwarding it routes the request somewhere unintended."""
-    out = forwardable_headers({"host": "gw.valuemaxx.com", "content-length": "42", "a": "b"})
+    out = forwardable_headers({"host": "gw.valuemaxx.dev", "content-length": "42", "a": "b"})
 
     lowered = {k.lower() for k in out}
     assert "host" not in lowered

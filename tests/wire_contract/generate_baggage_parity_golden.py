@@ -4,7 +4,7 @@ Both SDKs' T2 producers stamp the active run_id onto the outbound W3C ``baggage`
 They are the same mechanism expressed in each language's native wrap/context API — but
 "the same by inspection" is fragile. This pins it: a fixed set of input vectors (existing
 baggage members, absent header, a stale run_id to replace, blank) is driven through the
-REAL Python producer (:func:`~valuemaxx.outcomes.instrument.baggage.install_run_id_baggage`),
+REAL Python producer (:func:`~valuemaxx.capture.instrument.baggage.install_run_id_baggage`),
 and the resulting ``baggage`` header string for each is written to ``baggage_parity_golden.json``.
 
 CI regenerates this and ``git diff --exit-code``s it (Python-side drift guard); the TS
@@ -23,8 +23,8 @@ import types
 from pathlib import Path
 from typing import cast
 
+from valuemaxx.capture.instrument.baggage import install_run_id_baggage
 from valuemaxx.core import RunId, active_run_id
-from valuemaxx.outcomes.instrument.baggage import install_run_id_baggage
 
 _HERE = Path(__file__).resolve().parent
 GOLDEN = _HERE / "baggage_parity_golden.json"

@@ -13,8 +13,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, cast
 
 import yaml
+from valuemaxx.core.wire import RunIdInjectionSpec
 from valuemaxx.outcomes.errors import OutcomeRuleSchemaError
-from valuemaxx.outcomes.schema import MatchSpec, OutcomeRule, RunIdInjectionSpec
+from valuemaxx.outcomes.schema import MatchSpec, OutcomeRule
 from valuemaxx.outcomes.signal import SystemSignalClassMapper
 
 if TYPE_CHECKING:

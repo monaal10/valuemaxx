@@ -15,11 +15,29 @@ exclusion with a reason. Silence is not an option.
 
 from __future__ import annotations
 
-import re
+import importlib.util
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from types import ModuleType
 
 _ROOT = Path(__file__).resolve().parents[2]
 _BUNDLER = _ROOT / "scripts" / "bundle_for_release.py"
+
+
+def _bundler() -> ModuleType:
+    """Import the bundler by path so the two lists are read, never re-parsed."""
+    spec = importlib.util.spec_from_file_location("_vmx_bundler", _BUNDLER)
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+#: The capture path — the only modules that may reach a customer's machine.
+SDK_ONLY: frozenset[str] = frozenset({"core", "capabilities", "capture"})
 
 EXCLUDED: dict[str, str] = {
     # Its own deployable, its own image, its own lifecycle. The gateway is the only
@@ -30,9 +48,9 @@ EXCLUDED: dict[str, str] = {
 }
 
 
-def _bundled() -> set[str]:
-    source = _BUNDLER.read_text()
-    return set(re.findall(r'"\.\./\.\./(?:packages|apps)/([a-z_]+)/src/valuemaxx/[a-z_]+"', source))
+def _bundled(target: str = "backend") -> set[str]:
+    entries = _bundler()._TARGETS[target]
+    return {src.split("/")[3] for src, _ in entries}
 
 
 def _workspace_packages() -> set[str]:
@@ -48,7 +66,7 @@ def _workspace_packages() -> set[str]:
 
 
 def test_every_workspace_package_is_bundled_or_explicitly_excluded() -> None:
-    missing = _workspace_packages() - _bundled() - set(EXCLUDED)
+    missing = _workspace_packages() - _bundled("backend") - set(EXCLUDED)
 
     assert not missing, (
         f"{sorted(missing)} are in the workspace but not in the release wheel. "
@@ -62,3 +80,28 @@ def test_no_exclusion_outlives_the_package_it_names() -> None:
     stale = set(EXCLUDED) - _workspace_packages()
 
     assert not stale, f"EXCLUDED names packages that no longer exist: {sorted(stale)}"
+
+
+def test_published_sdk_wheel_carries_only_the_capture_path() -> None:
+    """The published wheel must never regain a proprietary package.
+
+    A Python wheel ships readable source. Up to 0.6.3 the SDK and the backend image
+    shared one bundle list, so ``pip install valuemaxx`` handed over the binding
+    cascade, eval, optimization and reconciliation as ``.py`` files anyone could read.
+    Those versions are permanently public; this rule is what stops the next one being.
+
+    Widening ``_SDK_BUNDLE`` is a product decision (it re-publishes proprietary logic),
+    so it has to break this test rather than pass quietly.
+    """
+    shipped = _bundled("sdk")
+
+    assert shipped == SDK_ONLY, (
+        f"the PUBLISHED wheel would ship {sorted(shipped - SDK_ONLY)} beyond the capture "
+        "path. A wheel is readable source: anything here is public the moment it is "
+        "released, permanently. Backend-only modules belong in _BACKEND_BUNDLE."
+    )
+
+
+def test_the_backend_bundle_is_a_superset_of_the_sdk_bundle() -> None:
+    """The image must contain everything the SDK does, or `valuemaxx[server]` cannot boot."""
+    assert _bundled("sdk") <= _bundled("backend")

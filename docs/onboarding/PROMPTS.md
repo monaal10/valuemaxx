@@ -18,7 +18,7 @@ Two placeholders appear throughout. Both come from the console.
 
 | Placeholder | Where it comes from |
 |---|---|
-| `<GATEWAY>` | `https://valuemaxx-gw.fly.dev`, or whatever your workspace was issued |
+| `<GATEWAY>` | `https://gw.valuemaxx.dev`, or whatever your workspace was issued |
 | `<KEY>` | your ingest key, shown once when it is issued |
 
 ---
@@ -273,7 +273,7 @@ options, in order:
 
 **Read the integration guide for their app before you propose anything:**
 
-    https://valuemaxx-landing.fly.dev/integrations
+    https://valuemaxx.dev/integrations
 
 One section per app. Each answers the same question differently and the differences
 are not guessable — which id to send, whether stamping works at all, and what the

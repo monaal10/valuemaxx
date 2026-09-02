@@ -89,8 +89,8 @@ def _starter(jobs: _Jobs) -> EvalRunStarter:
         bindings=_Bindings(),  # type: ignore[arg-type]
         jobs=jobs,  # type: ignore[arg-type]
         secret=_SECRET,
-        gateway_url="https://gw.valuemaxx.com",
-        result_url="https://api.valuemaxx.com/record_eval_run",
+        gateway_url="https://gw.valuemaxx.dev",
+        result_url="https://api.valuemaxx.dev/record_eval_run",
     )
 
 
@@ -98,7 +98,7 @@ def test_a_runner_is_handed_the_job_and_a_derived_token() -> None:
     payload = _starter(_Jobs()).start(tenant_id=_TENANT, call_site_id="cs_1", experiment_id="exp_1")
     assert payload.spec.command == ("bun", "run", "eval")
     assert payload.job_token == derive_job_token(secret=_SECRET, job_id="job_1")
-    assert payload.job.gateway_url == "https://gw.valuemaxx.com"
+    assert payload.job.gateway_url == "https://gw.valuemaxx.dev"
 
 
 def test_a_call_site_with_no_confirmed_suite_is_refused() -> None:

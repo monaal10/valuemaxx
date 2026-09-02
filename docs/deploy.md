@@ -22,16 +22,35 @@ Four things need a human. Nothing else is outstanding.
    feature than customer credentials under a default key. **Losing it makes every
    stored provider key unrecoverable**, so put it somewhere you would put a
    production database password.
-3. **A domain**, with `valuemaxx.dev`, `app.valuemaxx.dev`, `api.valuemaxx.dev` and
-   `gw.valuemaxx.dev` pointed at the Fly apps below. Until those certs exist the Fly
-   hostnames ARE the addresses — `valuemaxx-gw.fly.dev` and `valuemaxx-app.fly.dev` —
-   and they are what the docs, the landing page and the code default use, so nobody is
-   told to point at a host that does not resolve.
+3. **A domain — done, 2026-09-02.** `valuemaxx.dev` is delegated to Cloudflare
+   (`archer`/`meadow` nameservers) with A + AAAA records, proxy OFF, pointing at the Fly
+   apps below. All four certificates are issued.
+
+   | Host | Fly app | A | AAAA |
+   |---|---|---|---|
+   | `valuemaxx.dev` | `valuemaxx-landing` | `66.241.124.96` | `2a09:8280:1::17d:c02f:0` |
+   | `app.valuemaxx.dev` | `valuemaxx-app` | `66.241.124.108` | `2a09:8280:1::17d:c02d:0` |
+   | `api.valuemaxx.dev` | `valuemaxx-app` | `66.241.124.108` | `2a09:8280:1::17d:c02d:0` |
+   | `gw.valuemaxx.dev` | `valuemaxx-gw` | `66.241.124.109` | `2a09:8280:1::17d:c02e:0` |
+
+   **A + AAAA, not CNAME.** A CNAME to the bare `<app>.fly.dev` hostname resolves to the
+   right IP but Fly will not validate a certificate against it — the cert sits at
+   `Not verified` indefinitely. Fly's own `certs setup` offers either A/AAAA (its
+   recommendation) or a CNAME to a per-app `<hash>.<app>.fly.dev` target. Use A/AAAA.
+
+   **Proxy must stay off (grey cloud).** With Cloudflare proxying on, Cloudflare
+   terminates TLS and Fly's ACME challenge never completes. `gw` should stay unproxied
+   permanently — it is the only thing on the customer request path and does not need a
+   second hop that can fail.
+
+   The zone lives in a personal Cloudflare account, not Alt Inc. Move it.
 4. **Rotate `NEON_API_KEY`.** It was pasted into a chat transcript during setup.
 
 Also outstanding, and not blocking a deploy: counsel review of `/privacy`, a real
 `/terms` (the page says plainly that it is a placeholder), and
-`docs.valuemaxx.dev`, which the landing nav links to and which does not exist.
+`docs.valuemaxx.dev`, which the landing nav links to and which does not exist. Also the
+`security@` / `privacy@` contacts — `/privacy`, `/security` and `/terms` currently link a
+personal Gmail address.
 
 ## The apps
 
@@ -82,7 +101,7 @@ this repo — nothing here holds a client id or secret. Two separate things have
 be true before anyone can sign in at all:
 
 1. **The origin must be trusted.** Add every origin the console is served from
-   (`https://valuemaxx-app.fly.dev`, later `https://app.valuemaxx.dev`) to Neon
+   (`https://app.valuemaxx.dev`, later `https://app.valuemaxx.dev`) to Neon
    Auth's trusted origins. Until then EVERY method fails, email sign-up included —
    the error is `INVALID_ORIGIN`, which reads like an OAuth problem and is not.
 2. **The provider must be enabled**, with credentials from an OAuth app you own.
@@ -94,7 +113,7 @@ github.com/settings/developers → OAuth Apps → New OAuth App:
 
 | Field | Value |
 |---|---|
-| Homepage URL | `https://valuemaxx-app.fly.dev` |
+| Homepage URL | `https://app.valuemaxx.dev` |
 | Authorization callback URL | `<NEON_AUTH_BASE_URL>/callback/github` |
 
 `NEON_AUTH_BASE_URL` is the Neon Auth endpoint in `.env` — the callback belongs to
@@ -108,9 +127,9 @@ Neon console.
 To check what is actually wired, ask the deployed app rather than the dashboard:
 
 ```bash
-curl -s -X POST https://valuemaxx-app.fly.dev/api/auth/sign-in/social \
-  -H 'content-type: application/json' -H 'Origin: https://valuemaxx-app.fly.dev' \
-  -d '{"provider":"github","callbackURL":"https://valuemaxx-app.fly.dev/"}'
+curl -s -X POST https://app.valuemaxx.dev/api/auth/sign-in/social \
+  -H 'content-type: application/json' -H 'Origin: https://app.valuemaxx.dev' \
+  -d '{"provider":"github","callbackURL":"https://app.valuemaxx.dev/"}'
 ```
 
 A configured provider answers with `{"url": …, "redirect": true}`.
@@ -135,7 +154,7 @@ The same walk that has been run against the images locally:
 2. Start free → sign up → name a workspace → issue a key.
 3. Onboarding sits on "no calls captured yet" until you send one. If it advances
    before you do, it is not watching real traffic.
-4. Point a client at `https://valuemaxx-gw.fly.dev/openai/v1` with `x-vmx-key` and make
+4. Point a client at `https://gw.valuemaxx.dev/openai/v1` with `x-vmx-key` and make
    one call. Onboarding advances on its own.
 5. The dashboard shows cost per outcome once you report one.
 

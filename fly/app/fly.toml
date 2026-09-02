@@ -35,7 +35,7 @@ primary_region = "iad"   # keep this next to the Neon project's region
   # baked into the copy-paste onboarding prompt. The code default is the eventual
   # production domain; until that DNS exists this must name the host that answers,
   # or every customer copies a prompt pointing at nothing.
-  VALUEMAXX_GATEWAY_URL = "https://valuemaxx-gw.fly.dev"
+  VALUEMAXX_GATEWAY_URL = "https://gw.valuemaxx.dev"
 
 [http_service]
   internal_port = 8080

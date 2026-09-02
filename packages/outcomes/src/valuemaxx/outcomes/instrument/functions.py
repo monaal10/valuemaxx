@@ -26,10 +26,10 @@ from typing import TYPE_CHECKING
 
 import wrapt
 from valuemaxx.core import active_run_id
-from valuemaxx.outcomes.instrument._resolve import resolve_target
+from valuemaxx.core.resolve import resolve_target
+from valuemaxx.core.safelog import get_logger
 from valuemaxx.outcomes.instrument.emitter import coerce_money
 from valuemaxx.outcomes.predicate import compile_expr, compile_predicate
-from valuemaxx.outcomes.safelog import get_logger
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence

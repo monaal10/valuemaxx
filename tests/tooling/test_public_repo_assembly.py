@@ -7,12 +7,14 @@ copied files" but **the assembled tree cannot import a package that stays closed
 
 That is a real failure, already caught once: ``sdks/python`` was on the plan's public
 list while ``_bootstrap.py`` imported ``valuemaxx.outcomes.instrument`` at runtime.
-Nothing else would have noticed until the published package failed to import.
+Nothing else would have noticed until the published package failed to import. That
+import moved to ``valuemaxx.capture.instrument`` on 2026-09-02 and the SDK now ships.
 """
 
 from __future__ import annotations
 
 import ast
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -41,7 +43,6 @@ _PRIVATE = frozenset(
         "notify",
         "eval_runner",
         "agent_integrability",
-        "sdk",
     }
 )
 
@@ -108,15 +109,20 @@ def test_assembled_tree_carries_the_planned_paths(tmp_path: Path) -> None:
         assert (out / expected).is_file(), f"missing from the assembled tree: {expected}"
 
 
-def test_python_sdk_is_held_back(tmp_path: Path) -> None:
-    """test_python_sdk_is_held_back: sdks/python depends on outcomes and cannot ship yet.
+def test_python_sdk_ships(tmp_path: Path) -> None:
+    """test_python_sdk_ships: sdks/python is public, and its private import is gone.
 
-    Held back deliberately, not forgotten. When ``outcomes.instrument`` moves into
-    ``capture`` this test is what has to be deleted, in the change that makes it wrong.
+    Replaces ``test_python_sdk_is_held_back``, which asserted the opposite while
+    ``_bootstrap.py`` imported ``valuemaxx.outcomes.instrument``. That code moved to
+    ``valuemaxx.capture.instrument``/``valuemaxx.core.wire``, so the hold-back is wrong
+    and this is the inverse guardrail: the SDK runs inside the customer's own process,
+    which is the strongest reason anything here has to be readable.
     """
     out = tmp_path / "public"
     _assemble(out)
-    assert not (out / "sdks" / "python").exists()
+
+    assert (out / "sdks" / "python" / "src" / "valuemaxx" / "sdk" / "__init__.py").is_file()
+    assert (out / "sdks" / "python" / "pyproject.toml").is_file()
 
 
 def test_conformance_rules_guarding_public_code_come_along(tmp_path: Path) -> None:
@@ -218,3 +224,86 @@ def test_compose_builds_the_gateway_not_the_backend(tmp_path: Path) -> None:
     assert "fly/gateway/Dockerfile" in compose
     assert "postgres" not in compose
     assert "valuemaxx-backend" not in compose
+
+
+def test_the_public_tree_ships_a_permissive_licence(tmp_path: Path) -> None:
+    """test_the_public_tree_ships_a_permissive_licence: not the all-rights-reserved one.
+
+    The assembler used to map the root ``LICENSE`` straight across, so the public repo
+    would have shipped "Copyright (c) 2026 valuemaxx. All rights reserved." A gateway
+    published as readable, auditable and self-hostable, under a licence granting nobody
+    the right to read, audit or host it, is worse than not publishing it: it reads as a
+    mistake or as bad faith, and it is the one file every cautious reader opens first.
+
+    The private repo's LICENSE stays proprietary; only the assembled tree is permissive.
+    """
+    out = tmp_path / "public"
+    _assemble(out)
+    licence = (out / "LICENSE").read_text()
+
+    assert "Apache License" in licence, "the public tree must ship a permissive licence"
+    assert "All rights reserved" not in licence, (
+        "the public tree is shipping the private repo's all-rights-reserved LICENSE"
+    )
+    assert "All rights reserved" in (_ROOT / "LICENSE").read_text(), (
+        "the PRIVATE repo's LICENSE must stay proprietary"
+    )
+
+
+def test_the_public_tree_tests_every_member_it_declares(tmp_path: Path) -> None:
+    """test_the_public_tree_tests_every_member_it_declares: no member ships untested.
+
+    `sdks/python` was added to the workspace members without being added to
+    `testpaths`, so its tests existed in the published repo and never ran. A member
+    whose tests are silently skipped is worse than one that is absent: the repo looks
+    covered and is not.
+    """
+    out = tmp_path / "public"
+    _assemble(out)
+    pyproject = (out / "pyproject.toml").read_text()
+
+    members = re.findall(
+        r'^\s*"([^"]+)",\s*$', pyproject.partition("[tool.uv.workspace]")[2].partition("]")[0], re.M
+    )
+    testpaths = re.search(r"testpaths = \[([^\]]*)\]", pyproject)
+    assert testpaths is not None
+    covered = re.findall(r'"([^"]+)"', testpaths.group(1))
+
+    for member in members:
+        assert any(member == c or member.startswith(f"{c}/") for c in covered), (
+            f"workspace member {member!r} is not covered by testpaths {covered}"
+        )
+
+
+def test_the_readme_run_command_installs_the_members(tmp_path: Path) -> None:
+    """test_the_readme_run_command_installs_the_members: the quickstart must work.
+
+    The README said `uv sync && uv run pytest`, which fails at collection with 68
+    errors because a virtual workspace root does not install its members without
+    `--all-packages`. The first thing anyone does with an open-source repo is clone it
+    and run the tests; a quickstart that fails immediately costs exactly the credibility
+    this repo exists to earn.
+    """
+    out = tmp_path / "public"
+    _assemble(out)
+    readme = (out / "README.md").read_text()
+
+    assert "uv sync --all-packages" in readme
+    assert "uv sync && uv run pytest" not in readme
+
+
+def test_the_assembler_produces_every_file_the_mirror_keeps(tmp_path: Path) -> None:
+    """test_the_assembler_produces_every_file_the_mirror_keeps: nothing hand-written survives.
+
+    The release job syncs with ``rsync --delete``, so any file the assembler does not
+    generate is deleted from the public repo on the next release. ``.gitignore`` was
+    written by hand when the repo was first staged and would have disappeared on the
+    first release, silently committing ``.venv`` and ``node_modules`` thereafter.
+    """
+    out = tmp_path / "public"
+    _assemble(out)
+
+    assert (out / ".gitignore").is_file(), "the assembler must generate .gitignore"
+    ignored = (out / ".gitignore").read_text()
+    for pattern in (".venv/", "node_modules/", "__pycache__/", "dist/"):
+        assert pattern in ignored, f"{pattern} must be ignored in the public repo"

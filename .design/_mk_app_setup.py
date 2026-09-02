@@ -69,7 +69,7 @@ body = f"""
         <div class="panel">
         <div class="k" style="margin-bottom:10px;">Point your calls at us</div>
         <pre class="code">client = OpenAI(
-  base_url=<span class="swap">"https://gw.valuemaxx.com/openai/v1"</span>,
+  base_url=<span class="swap">"https://gw.valuemaxx.dev/openai/v1"</span>,
   api_key=VMX_KEY,
   default_headers={{"x-vmx-run-id": ticket_id}},
 )</pre>

@@ -15,8 +15,12 @@ Two things it does beyond copying, both because a repo is not a subdirectory:
   that stops seeing its subject keeps passing, and a guardrail that silently narrows is
   worse than one that breaks.
 
-``sdks/python`` is deliberately absent — see the plan. Its ``_bootstrap.py`` imports
-``valuemaxx.outcomes.instrument`` at runtime.
+``sdks/python`` is included as of 2026-09-02. It was absent while ``_bootstrap.py``
+imported ``valuemaxx.outcomes.instrument`` at runtime — a private package — which would
+have made the public tree fail to stand alone. That code now lives in
+``valuemaxx.capture.instrument`` and ``valuemaxx.core.wire``, all public, so the SDK
+joins the mirror. It belongs here more than anything else does: it executes inside the
+customer's own process, which is the strongest case for being readable.
 
     python scripts/assemble_public_repo.py --out ../valuemaxx-gateway
 """
@@ -39,11 +43,17 @@ _TREES: tuple[tuple[str, str], ...] = (
     ("packages/capture", "packages/capture"),
     ("apps/gateway", "apps/gateway"),
     ("sdks/typescript", "sdks/typescript"),
+    ("sdks/python", "sdks/python"),
     ("fly/gateway", "fly/gateway"),
 )
 
 _FILES: tuple[tuple[str, str], ...] = (
-    ("LICENSE", "LICENSE"),
+    # NOT the root LICENSE — that one is all-rights-reserved and correct for the
+    # private repo. Shipping it here would publish a "readable, auditable, self-hostable
+    # gateway" under a licence granting nobody the right to read, audit or host it,
+    # which is the whole point of this repo. Apache 2.0, taken from the SDK that already
+    # carries it so there is one copy of the text.
+    ("sdks/typescript/LICENSE", "LICENSE"),
     ("tests/conformance/__init__.py", "tests/conformance/__init__.py"),
     ("tests/conformance/astutil.py", "tests/conformance/astutil.py"),
     ("tests/conformance/rulebase.py", "tests/conformance/rulebase.py"),
@@ -112,6 +122,7 @@ members = [
     "packages/capabilities",
     "packages/capture",
     "apps/gateway",
+    "sdks/python",
 ]
 
 [tool.uv]
@@ -133,7 +144,7 @@ dev = [
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
-testpaths = ["packages", "apps", "tests"]
+testpaths = ["packages", "apps", "sdks/python", "tests"]
 addopts = "--strict-markers --strict-config --import-mode=importlib"
 consider_namespace_packages = true
 markers = [
@@ -173,12 +184,6 @@ cannot be written, your call still goes through. The one exception is a request 
 explicitly addresses an experiment arm, and it is off unless you turn it on
 (`VALUEMAXX_GATEWAY_ENFORCEMENT_ENABLED`).
 
-## What it does not do
-
-Cost per *outcome* — tying a call to the business result it produced, with a confidence
-tier — is not in this repo. That is the binding cascade, and it is not open source.
-This gateway gives you correct cost per call.
-
 ## Run it
 
     docker compose up
@@ -199,16 +204,46 @@ complete list.
 
 ## Tests
 
-    uv sync && uv run pytest
+    uv sync --all-packages && uv run pytest
+
+`--all-packages` is required: the workspace root is a virtual project, so a plain
+`uv sync` installs its dev tools without installing the members, and every test then
+fails at collection with `No module named 'valuemaxx'`.
 
 `tests/conformance/` holds static rules that fail the build when an invariant is
 violated — a streaming response summed from deltas instead of the provider's terminal
 usage, a cost derived from local tokenization, a domain type defined outside `core`.
 They are here rather than in a style guide because each one is a bug that happened.
 
+## This repo is generated
+
+The source of truth is a private monorepo. `scripts/assemble_public_repo.py` mirrors the
+capture path out of it, and a release pushes the result here — one commit per release,
+so `git blame` works at release granularity.
+
+That has a consequence worth knowing before you spend time: **a pull request here cannot
+be merged as-is.** It would be overwritten by the next release. Open an issue, or send
+the PR anyway and we will apply it upstream and credit you — it will appear here on the
+next release rather than as your commit. If that trade is not worth it to you, that is a
+fair call, and saying so is more useful than a stale fork.
+
+Issues and security reports are the fastest path either way.
+
 ## Licence
 
 Apache 2.0.
+"""
+
+_GITIGNORE = """\
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
 """
 
 _LOADER = '''"""Discover every conformance ``rule_*.py`` module and expose its ``RULE``.
@@ -388,6 +423,10 @@ def assemble(out: Path) -> None:
     # whole self-host claim.
     (out / "docker-compose.yml").write_text(_COMPOSE)
     (out / "README.md").write_text(_README)
+    # Generated, not copied. The mirror job rsyncs with --delete, so a file the
+    # assembler does not produce is removed from the public repo on every release —
+    # a hand-written .gitignore would vanish on the first one.
+    (out / ".gitignore").write_text(_GITIGNORE)
 
     # fly/gateway/Dockerfile builds with `uv sync --frozen`, which refuses to run
     # without a lock. Resolving it here rather than by hand keeps it in step with the

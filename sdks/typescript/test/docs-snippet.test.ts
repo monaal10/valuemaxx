@@ -13,7 +13,8 @@
 
 import { describe, expect, it } from "vitest";
 
-import { init, run, activeRunId } from "../src/index.js";
+import { init, run } from "../src/index.js";
+import { activeRunId } from "../src/run.js";
 import { InitConfigError } from "../src/config.js";
 
 const CONFIG = {

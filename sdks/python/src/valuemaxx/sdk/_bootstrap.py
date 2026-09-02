@@ -22,21 +22,21 @@ from uuid import uuid4
 
 from pydantic import SecretStr
 from valuemaxx.capture import Emitter, version_selftest
+from valuemaxx.capture.instrument.baggage import install_run_id_baggage
+from valuemaxx.capture.instrument.injection import install_run_id_injection
 from valuemaxx.capture.patch import instrument_client
-from valuemaxx.outcomes.instrument.baggage import install_run_id_baggage
-from valuemaxx.outcomes.instrument.injection import install_run_id_injection
 from valuemaxx.sdk.config import EffectiveConfig, InitConfig
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
     from valuemaxx.capture import AttemptObservation, InstrumentHandle
+    from valuemaxx.capture.instrument.injection import InjectionReport
     from valuemaxx.core.context import Clock, UuidGen
     from valuemaxx.core.ids import TenantId
     from valuemaxx.core.pricing import PriceBook
     from valuemaxx.core.repositories import CostEventRepository
-    from valuemaxx.outcomes.instrument.injection import InjectionReport
-    from valuemaxx.outcomes.schema import RunIdInjectionSpec
+    from valuemaxx.core.wire import RunIdInjectionSpec
 
 _LOGGER = logging.getLogger("valuemaxx.sdk.init")
 

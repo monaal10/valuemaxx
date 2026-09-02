@@ -256,4 +256,4 @@ function stateOf(row: ConnectionSummary): string {
   return "receiving";
 }
 
-const INTEGRATION_GUIDE = "https://valuemaxx-landing.fly.dev/integrations";
+const INTEGRATION_GUIDE = "https://valuemaxx.dev/integrations";

@@ -27,12 +27,36 @@ _PYPROJECT = _REPO_ROOT / "sdks" / "python" / "pyproject.toml"
 # The marker line the bundle table is appended under (also how --check detects it).
 _MARKER = "[tool.hatch.build.targets.wheel.force-include]"
 
-# Every valuemaxx.* module to bundle into the published wheel, mapped from its sibling
-# workspace package's src dir (relative to sdks/python) to its path inside the wheel.
-_BUNDLE: tuple[tuple[str, str], ...] = (
+# TWO artifacts are built from this workspace, and they must NOT carry the same modules.
+#
+#   sdk      -> the wheel published to PyPI. Runs inside the CUSTOMER'S process.
+#   backend  -> the wheel baked into fly/app/Dockerfile and installed as
+#               `valuemaxx[server]`. Runs only on OUR infrastructure.
+#
+# Python wheels ship readable source; there is no compilation step to hide behind. So the
+# only way not to distribute proprietary logic is not to put it in the published wheel.
+# Up to 0.6.3 both artifacts used one list, and `pip install valuemaxx` therefore handed
+# over the binding cascade, eval, optimization and reconciliation as readable .py files.
+#
+# Those versions are permanently public — PyPI blocks filename reuse and npm blocks
+# unpublish above 300 weekly downloads. This narrows what goes out from here; it does not
+# recall what already went.
+
+# What the SDK needs in the customer's process, and nothing else. This is exactly the
+# import closure: valuemaxx.sdk -> capture, core; capture -> capabilities, core.
+# Adding a package here re-opens the leak and needs the same decision behind it.
+_SDK_BUNDLE: tuple[tuple[str, str], ...] = (
     ("../../packages/core/src/valuemaxx/core", "valuemaxx/core"),
     ("../../packages/capabilities/src/valuemaxx/capabilities", "valuemaxx/capabilities"),
     ("../../packages/capture/src/valuemaxx/capture", "valuemaxx/capture"),
+)
+
+# The backend image. Everything, because `valuemaxx[server]` must boot. A package missing
+# here builds a clean image that dies at startup with ModuleNotFoundError — that is what
+# happened to valuemaxx.auth and valuemaxx.optimization, and why
+# tests/tooling/test_release_bundle.py exists. This wheel is never published.
+_BACKEND_BUNDLE: tuple[tuple[str, str], ...] = (
+    *_SDK_BUNDLE,
     ("../../packages/outcomes/src/valuemaxx/outcomes", "valuemaxx/outcomes"),
     ("../../packages/attribution/src/valuemaxx/attribution", "valuemaxx/attribution"),
     ("../../packages/reconciliation/src/valuemaxx/reconciliation", "valuemaxx/reconciliation"),
@@ -55,21 +79,26 @@ _BUNDLE: tuple[tuple[str, str], ...] = (
     ("../../apps/cli/src/valuemaxx/cli", "valuemaxx/cli"),
 )
 
+_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
+    "sdk": _SDK_BUNDLE,
+    "backend": _BACKEND_BUNDLE,
+}
 
-def _bundle_block() -> str:
+
+def _bundle_block(target: str) -> str:
     lines = [_MARKER]
-    lines += [f'"{src}" = "{dst}"' for src, dst in _BUNDLE]
+    lines += [f'"{src}" = "{dst}"' for src, dst in _TARGETS[target]]
     return "\n".join(lines) + "\n"
 
 
-def inject() -> None:
-    """Append the force-include bundle table to the SDK pyproject (idempotent)."""
+def inject(target: str) -> None:
+    """Append the force-include bundle table for ``target`` to the SDK pyproject."""
     text = _PYPROJECT.read_text()
     if _MARKER in text:
         return  # already bundled — idempotent
     if not text.endswith("\n"):
         text += "\n"
-    _PYPROJECT.write_text(text + "\n" + _bundle_block())
+    _PYPROJECT.write_text(text + "\n" + _bundle_block(target))
 
 
 def check() -> int:
@@ -86,7 +115,14 @@ def check() -> int:
 def main(argv: list[str]) -> int:
     if "--check" in argv:
         return check()
-    inject()
+    target = "sdk"
+    for arg in argv:
+        if arg.startswith("--target="):
+            target = arg.split("=", 1)[1]
+    if target not in _TARGETS:
+        sys.stderr.write(f"unknown --target={target!r}; expected one of {sorted(_TARGETS)}\n")
+        return 2
+    inject(target)
     return 0
 
 

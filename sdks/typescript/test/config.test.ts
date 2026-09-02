@@ -11,7 +11,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { resolveConfig } from "../src/index.js";
+import { resolveConfig } from "../src/config.js";
 
 const BASE = { tenantId: "t", ingestKey: "ik" } as const;
 

@@ -7,7 +7,7 @@ inside an established run, the wrapper reads the active ``run_id`` from
 ``valuemaxx.run_id=<id>`` member into the outbound W3C ``baggage`` header, so the receiving
 service's ingress can parse it back into the cascade's baggage map and bind ``exact`` (T2).
 
-This is the sibling of :func:`~valuemaxx.outcomes.instrument.injection.install_run_id_injection`:
+This is the sibling of :func:`~valuemaxx.capture.instrument.injection.install_run_id_injection`:
 same contextvar source, same copy-on-write / fail-open / unresolved-warns invariants — it
 only targets the ``headers`` kwarg (W3C-baggage-encoded) instead of an SDK-call metadata path.
 
@@ -18,7 +18,7 @@ Invariants:
 * **List-merge, not clobber.** An existing ``baggage`` header keeps its other members; our
   key is appended (or replaced in place if already present), per the W3C list format.
 * **Init-ordering (H10).** A ``target`` that isn't importable at ``init()`` is recorded in
-  :attr:`~valuemaxx.outcomes.instrument.injection.InjectionReport.unresolved` and named in a
+  :attr:`~valuemaxx.capture.instrument.injection.InjectionReport.unresolved` and named in a
   startup warning — never a silent no-op.
 
 If there is no active run, the call passes through untouched. A host error from the wrapped
@@ -30,11 +30,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, cast
 
 import wrapt
+from valuemaxx.capture.instrument.injection import InjectionReport
 from valuemaxx.core import active_run_id
+from valuemaxx.core.resolve import resolve_target
+from valuemaxx.core.safelog import get_logger
 from valuemaxx.core.wire import BAGGAGE_RUN_ID_KEY
-from valuemaxx.outcomes.instrument._resolve import resolve_target
-from valuemaxx.outcomes.instrument.injection import InjectionReport
-from valuemaxx.outcomes.safelog import get_logger
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence

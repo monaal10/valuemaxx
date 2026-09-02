@@ -12,9 +12,10 @@ from uuid import uuid4
 
 import pytest
 from valuemaxx.core import BindingTier, SignalClass, TenantId
+from valuemaxx.core.wire import RunIdInjectionSpec
 from valuemaxx.outcomes.instrument.emitter import OutcomeEmitter
 from valuemaxx.outcomes.repository import InMemoryOutcomeEventRepository
-from valuemaxx.outcomes.schema import MatchSpec, OutcomeRule, RunIdInjectionSpec
+from valuemaxx.outcomes.schema import MatchSpec, OutcomeRule
 from valuemaxx.outcomes.signal import SystemSignalClassMapper
 from valuemaxx.outcomes.webhook import (
     WebhookRequest,

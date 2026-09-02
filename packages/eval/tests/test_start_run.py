@@ -63,8 +63,8 @@ def _payload(**over: object):  # noqa: ANN202 - a test helper
         "binding": _binding(),
         "job": _job(),
         "secret": _SECRET,
-        "gateway_url": "https://gw.valuemaxx.com",
-        "result_url": "https://api.valuemaxx.com/v1/eval-runs/job_1",
+        "gateway_url": "https://gw.valuemaxx.dev",
+        "result_url": "https://api.valuemaxx.dev/v1/eval-runs/job_1",
     }
     kwargs.update(over)
     return build_eval_run_payload(**kwargs)  # type: ignore[arg-type]

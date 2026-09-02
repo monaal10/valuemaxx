@@ -23,7 +23,7 @@ FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim AS build
 
 WORKDIR /src
 COPY . .
-RUN uv run python scripts/bundle_for_release.py \
+RUN uv run python scripts/bundle_for_release.py --target=backend \
     && uv build --wheel --package valuemaxx -o /dist
 
 # ---- stage 3: runtime ---------------------------------------------------------------

@@ -1,7 +1,7 @@
 """OUT-C: T3 ``run_id`` injection — stamp the active run id into an outbound SDK call.
 
 At ``init()`` :func:`install_run_id_injection` wraps each declared
-:attr:`~valuemaxx.outcomes.schema.RunIdInjectionSpec.sdk_call` (e.g.
+:attr:`~valuemaxx.core.wire.RunIdInjectionSpec.sdk_call` (e.g.
 ``stripe.PaymentIntent.create``) with a ``wrapt`` wrapper. When the host issues the
 call, the wrapper reads the active ``run_id`` from :data:`~valuemaxx.core.active_run_id`
 and **copy-on-write** merges it into the configured ``inject_into`` path (e.g.
@@ -28,14 +28,14 @@ from typing import TYPE_CHECKING, cast
 
 import wrapt
 from valuemaxx.core import active_run_id
-from valuemaxx.outcomes.instrument._resolve import resolve_target
-from valuemaxx.outcomes.safelog import get_logger
+from valuemaxx.core.resolve import resolve_target
+from valuemaxx.core.safelog import get_logger
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
     from valuemaxx.core import RunId
-    from valuemaxx.outcomes.schema import RunIdInjectionSpec
+    from valuemaxx.core.wire import RunIdInjectionSpec
 
 _logger = get_logger("valuemaxx.outcomes.injection")
 

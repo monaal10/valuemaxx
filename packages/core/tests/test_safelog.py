@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from valuemaxx.outcomes.safelog import get_logger, redact_secrets
+from valuemaxx.core.safelog import get_logger, redact_secrets
 
 if TYPE_CHECKING:
     import pytest
