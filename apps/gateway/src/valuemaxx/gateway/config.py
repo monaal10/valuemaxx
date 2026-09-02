@@ -24,6 +24,8 @@ import hmac
 import json
 from typing import TYPE_CHECKING, Final, NamedTuple, cast
 
+from valuemaxx.core import is_managed_placeholder
+
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
@@ -386,12 +388,20 @@ _EXISTING_AUTH: Final[frozenset[str]] = frozenset(
 )
 
 
+def _carries_real_credential(present: Iterable[tuple[str, str]]) -> bool:
+    """Whether the caller sent a credential of their own, placeholders aside."""
+    for name, value in present:
+        if name.lower() in _EXISTING_AUTH and not is_managed_placeholder(value):
+            return True
+    return False
+
+
 def injected_auth_header(
     policy: ExperimentPolicy | None,
     *,
     job_token: str | None,
     provider: str,
-    present: Iterable[str],
+    present: Iterable[tuple[str, str]],
     enforcement_enabled: bool,
 ) -> tuple[str, str] | None:
     """The credential header to attach for this arm request, or ``None``.
@@ -413,8 +423,11 @@ def injected_auth_header(
       time, because it is a secret being compared to attacker-supplied input.
     * **The provider does not match.** A key for one provider sent to another is a
       credential disclosed to a party that was never meant to see it.
-    * **The caller already sent a credential.** They are paying; replacing their key
-      would move the bill and the rate limit somewhere they did not choose.
+    * **The caller already sent a REAL credential.** They are paying; replacing their
+      key would move the bill and the rate limit somewhere they did not choose. The
+      managed placeholder is the exception and the whole reason it exists: a sandbox
+      sends it because most SDKs refuse to make a request with no key set at all, and
+      it is recognised here and swapped for the customer's own.
     """
     if not enforcement_enabled:
         return None
@@ -426,8 +439,7 @@ def injected_auth_header(
         return None
     if policy.provider != provider:
         return None
-    lowered = {name.lower() for name in present}
-    if lowered & _EXISTING_AUTH:
+    if _carries_real_credential(present):
         return None
 
     header = _AUTH_HEADER.get(provider)

@@ -938,3 +938,46 @@ def test_no_key_is_attached_when_enforcement_is_off() -> None:
         headers=_unkeyed_headers(),
     )
     assert "x-api-key" not in {k.lower() for k in upstream.seen_headers}
+
+
+def test_the_managed_placeholder_is_swapped_for_the_real_key() -> None:
+    """A sandbox sends the placeholder because most SDKs refuse to make a request with
+    no key set at all — promptfoo said "Missing ANTHROPIC_API_KEY" and never called, so
+    there was nothing for the gateway to fix. The placeholder gets the request made;
+    this swap makes it authenticate."""
+    from valuemaxx.core import MANAGED_PROVIDER_KEY
+
+    upstream = _Upstream()
+    _keyed_client(upstream).post(
+        "/x/jt_a1b2/candidate/anthropic/v1/messages",
+        content=_messages(),
+        headers={**_unkeyed_headers(), "x-api-key": MANAGED_PROVIDER_KEY},
+    )
+    assert upstream.seen_headers.get("x-api-key") == "sk-ant-customer-key"
+
+
+def test_an_unreplaced_placeholder_never_reaches_the_provider() -> None:
+    """It authenticates nothing. Forwarding it turns a clear "no key configured" into a
+    provider auth error the customer reads as their own key being broken."""
+    from valuemaxx.core import MANAGED_PROVIDER_KEY
+
+    upstream = _Upstream()
+    # No policy at all, so nothing is injected and the placeholder stands alone.
+    _client(upstream, _Reports()).post(
+        "/anthropic/v1/messages",
+        content=_messages(),
+        headers={**_unkeyed_headers(), "x-api-key": MANAGED_PROVIDER_KEY},
+    )
+    assert "x-api-key" not in {k.lower() for k in upstream.seen_headers}
+
+
+def test_a_real_key_is_still_never_replaced_by_the_swap() -> None:
+    """The placeholder is recognised exactly. Anything else is the caller's own key and
+    they are paying for it."""
+    upstream = _Upstream()
+    _keyed_client(upstream).post(
+        "/x/jt_a1b2/candidate/anthropic/v1/messages",
+        content=_messages(),
+        headers={**_unkeyed_headers(), "x-api-key": "sk-ant-their-own"},
+    )
+    assert upstream.seen_headers.get("x-api-key") == "sk-ant-their-own"

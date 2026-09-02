@@ -35,6 +35,7 @@ from starlette.background import BackgroundTask
 from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 from valuemaxx.capture.observation import AttemptObservation
+from valuemaxx.core import is_managed_placeholder
 from valuemaxx.core.tokens import TokenVector
 from valuemaxx.gateway.arm import read_arm_address
 from valuemaxx.gateway.capture import (
@@ -295,12 +296,21 @@ def build_gateway(
             parse_experiment_policy(current_policy[0]),
             job_token=arm.job_token if arm is not None else None,
             provider=route.provider,
-            present=upstream_request_headers.keys(),
+            present=upstream_request_headers.items(),
             enforcement_enabled=enforcement_enabled,
         )
         if injected is not None:
             name, value = injected
             upstream_request_headers[name] = value
+        # A placeholder that was NOT replaced must not travel upstream. It authenticates
+        # nothing, and sending it turns a clear "no key configured" into a provider auth
+        # error the customer would read as their own key being broken.
+        for header in [
+            name
+            for name, value in upstream_request_headers.items()
+            if is_managed_placeholder(value)
+        ]:
+            del upstream_request_headers[header]
 
         status, upstream_headers, chunks = await send_upstream(
             request.method, url, upstream_request_headers, body

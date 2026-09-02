@@ -34,6 +34,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, Protocol
 
+from valuemaxx.core import MANAGED_PROVIDER_KEY
 from valuemaxx.domain.eval import (
     CustomerEvalRunResult,
     EvalArmResult,
@@ -44,7 +45,7 @@ from valuemaxx.eval.errors import UnsupportedEvalFormatError
 from valuemaxx.eval.result_adapters import parse_eval_output
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Iterable, Mapping, Sequence
 
     from valuemaxx.domain.eval import CustomerEvalJob, EvalCaseResult, EvalRunnerSpec
 
@@ -93,6 +94,31 @@ def cache_disabling_env(output_format: EvalOutputFormat) -> Mapping[str, str]:
     return _CACHE_OFF[output_format]
 
 
+# What each provider's SDK reads its key from. Set to the managed placeholder in a
+# sandbox: most clients refuse to make a request at all when this is unset, so without
+# it the gateway never sees a call to attach the real key to.
+_KEY_ENV: Final[Mapping[str, str]] = {
+    "anthropic": "ANTHROPIC_API_KEY",
+    "openai": "OPENAI_API_KEY",
+    "gemini": "GEMINI_API_KEY",
+    "deepseek": "DEEPSEEK_API_KEY",
+    "openrouter": "OPENROUTER_API_KEY",
+}
+
+
+def managed_key_env(providers: Iterable[str]) -> dict[str, str]:
+    """The placeholder key variables for ``providers``.
+
+    The value is a sentinel, not a credential. It exists only so a harness will make
+    the request; the gateway recognises it and swaps in the customer's own key. A
+    provider we have no variable name for gets nothing rather than a guess — a wrong
+    variable would be silently ignored and look like the swap failing.
+    """
+    return {
+        _KEY_ENV[provider]: MANAGED_PROVIDER_KEY for provider in providers if provider in _KEY_ENV
+    }
+
+
 def arm_base_url(gateway_url: str, job_token: str, variant: str, provider: str) -> str:
     """Return the base URL that addresses one arm on one provider route.
 
@@ -128,6 +154,9 @@ def run_eval_job(
     for arm in job.arms:
         env = dict(base_env or {})
         env.update(cache_disabling_env(spec.output_format))
+        # See `managed_key_env`: a sandbox holds no credential, and a harness that
+        # refuses to call without one never reaches the gateway that would supply it.
+        env.update(managed_key_env(base.provider for base in spec.base_urls))
         for base_url in spec.base_urls:
             env[base_url.env_var] = arm_base_url(
                 job.gateway_url, job_token, arm.variant, base_url.provider

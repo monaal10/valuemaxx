@@ -38,7 +38,7 @@ from valuemaxx.eval.replay import (
     parse_samples,
 )
 from valuemaxx.eval.report import RecommendationInputs, build_recommendation
-from valuemaxx.eval.runner import arm_base_url, cache_disabling_env
+from valuemaxx.eval.runner import arm_base_url, cache_disabling_env, managed_key_env
 from valuemaxx.eval.sandbox import (
     ExperimentPolicyPublisher,
     SandboxClient,
@@ -254,6 +254,11 @@ class EvalService:
             for base in artifact.spec.base_urls
         }
         env.update(cache_disabling_env(artifact.spec.output_format))
+        # A placeholder, not a credential: most harnesses refuse to make a request with
+        # no key set, so without this the gateway never sees a call to attach the real
+        # key to. promptfoo failed exactly this way — "Missing ANTHROPIC_API_KEY", no
+        # request attempted, nothing for the gateway to fix.
+        env.update(managed_key_env(base.provider for base in artifact.spec.base_urls))
         launcher = SandboxLauncher(
             artifact=artifact, gateway_url=self.gateway_url, client=self.sandbox_client
         )
