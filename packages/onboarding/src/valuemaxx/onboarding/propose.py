@@ -35,7 +35,7 @@ from valuemaxx.onboarding.redact import redact
 from valuemaxx.onboarding.rules import MODULE_SYMBOL
 
 if TYPE_CHECKING:
-    from valuemaxx.core import SignalClassMapper
+    from valuemaxx.domain import SignalClassMapper
     from valuemaxx.onboarding.capabilities import ScanResult
 
 # Map a discovered site kind to the outcomes.yaml match kind.

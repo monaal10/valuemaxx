@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 from _store_helpers import make_tenant
-from valuemaxx.core.allocation import AllocatedLine, AllocatedRollup
 from valuemaxx.core.enums import (
     AllocationTier,
     BindingTier,
@@ -15,8 +14,9 @@ from valuemaxx.core.enums import (
     Provenance,
 )
 from valuemaxx.core.ids import RunId, TenantId
-from valuemaxx.core.reconciliation import ProvenanceBreakdown
-from valuemaxx.core.rollup import RollupConfidence
+from valuemaxx.domain.allocation import AllocatedLine, AllocatedRollup
+from valuemaxx.domain.reconciliation import ProvenanceBreakdown
+from valuemaxx.domain.rollup import RollupConfidence
 from valuemaxx.store.repositories.allocation import PgAllocationRepository
 
 if TYPE_CHECKING:

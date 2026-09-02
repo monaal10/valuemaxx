@@ -31,8 +31,8 @@ if TYPE_CHECKING:
 
     from valuemaxx.capabilities import Registry
     from valuemaxx.core.ids import TenantId
-    from valuemaxx.core.ingest_key import IngestKeyRecord
-    from valuemaxx.core.provider_key import ProviderCredential
+    from valuemaxx.domain.ingest_key import IngestKeyRecord
+    from valuemaxx.domain.provider_key import ProviderCredential
     from valuemaxx.server.store_bridge import StoreBridge
 
 

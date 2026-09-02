@@ -9,7 +9,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from valuemaxx.core.ids import TenantId
-    from valuemaxx.core.optimization import (
+    from valuemaxx.domain.optimization import (
         CallSiteBaseline,
         FrontierEntry,
         LinterFinding,

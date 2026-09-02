@@ -26,7 +26,7 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from valuemaxx.core.eval import CustomerEvalRunResult
+from valuemaxx.domain.eval import CustomerEvalRunResult
 from valuemaxx.eval.capabilities import (
     RecordEvalRunInput,
     RecordEvalRunOutput,
@@ -39,8 +39,8 @@ from valuemaxx.eval.start_run import build_eval_run_payload
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
-    from valuemaxx.core.eval import EvalRunPayload
     from valuemaxx.core.ids import TenantId
+    from valuemaxx.domain.eval import EvalRunPayload
     from valuemaxx.server.store_bridge import (
         SyncEvalJobRepository,
         SyncEvalRepoBindingRepository,

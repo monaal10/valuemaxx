@@ -11,21 +11,14 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from typing_extensions import override
-from valuemaxx.core import (
-    CostEvent,
-    CostEventRepository,
-    OutcomeEvent,
-    OutcomeEventId,
-    OutcomeEventRepository,
-    Run,
-    RunId,
-    RunRepository,
-    TenantId,
-)
+from valuemaxx.core.repositories import CostEventRepository, RunRepository
+from valuemaxx.domain import OutcomeEvent, OutcomeEventRepository
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from datetime import datetime
+
+    from valuemaxx.core import CostEvent, OutcomeEventId, Run, RunId, TenantId
 
 
 class InMemoryCostEventRepository(CostEventRepository):

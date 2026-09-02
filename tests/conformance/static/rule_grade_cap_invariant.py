@@ -48,7 +48,8 @@ def core_rejects_reliable_off_judge() -> bool:
     from decimal import Decimal
     from uuid import UUID
 
-    from valuemaxx.core import EvalGrade, EvalRecommendation, LabelSource, TenantId
+    from valuemaxx.core import EvalGrade, LabelSource, TenantId
+    from valuemaxx.domain import EvalRecommendation
 
     tenant = TenantId(UUID("00000000-0000-0000-0000-000000000001"))
 

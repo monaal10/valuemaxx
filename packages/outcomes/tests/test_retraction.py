@@ -6,13 +6,8 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import uuid4
 
-from valuemaxx.core import (
-    OutcomeBinding,
-    OutcomeEvent,
-    OutcomeEventId,
-    SignalClass,
-    TenantId,
-)
+from valuemaxx.core import OutcomeEventId, SignalClass, TenantId
+from valuemaxx.domain import OutcomeBinding, OutcomeEvent
 from valuemaxx.outcomes.repository import InMemoryOutcomeEventRepository
 from valuemaxx.outcomes.retraction import RetractionResult, retract_outcome
 

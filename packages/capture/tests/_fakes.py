@@ -1,7 +1,7 @@
 """Shared in-memory test doubles for capture tests (no real store; AGENTS.md §1).
 
 These are true boundary fakes — the repository ABC under
-:class:`~valuemaxx.core.repositories.CostEventRepository` — never the thing under
+:class:`~valuemaxx.domain.repositories.CostEventRepository` — never the thing under
 test. Defined once here so every capture test module reuses them (no duplication).
 """
 

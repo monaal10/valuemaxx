@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, Literal
 from pydantic import model_validator
 from valuemaxx.core import BindingTier, Provenance
 from valuemaxx.core.base import StrictModel, TenantScopedModel
-from valuemaxx.core.rollup import RollupConfidence
+from valuemaxx.domain.rollup import RollupConfidence
 
 if TYPE_CHECKING:
     from typing import Self

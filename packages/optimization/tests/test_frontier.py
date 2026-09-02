@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from valuemaxx.core.optimization import (
+from valuemaxx.domain.optimization import (
     CandidateMetrics,
     CandidateStatus,
     EvidenceTier,

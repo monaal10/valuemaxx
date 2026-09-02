@@ -15,12 +15,14 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from typing_extensions import override  # py3.11 target: typing.override is 3.12+
-from valuemaxx.core import OutcomeEventRepository, SignalClass
+from valuemaxx.core import SignalClass
+from valuemaxx.domain import OutcomeEventRepository
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from valuemaxx.core import OutcomeEvent, OutcomeEventId, TenantId
+    from valuemaxx.core import OutcomeEventId, TenantId
+    from valuemaxx.domain import OutcomeEvent
 
 # The idempotency key is either a CorrelationId (str) or a (source, id) tuple.
 _IdemKey = str | tuple[str, "OutcomeEventId"]

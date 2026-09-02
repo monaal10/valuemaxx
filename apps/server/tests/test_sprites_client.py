@@ -21,7 +21,8 @@ from uuid import UUID
 
 import pytest
 from typing_extensions import override
-from valuemaxx.core.eval import (
+from valuemaxx.core.ids import TenantId
+from valuemaxx.domain.eval import (
     EvalBaseUrlEnv,
     EvalBundleFile,
     EvalBundleManifest,
@@ -29,7 +30,6 @@ from valuemaxx.core.eval import (
     EvalOutputFormat,
     EvalRunnerSpec,
 )
-from valuemaxx.core.ids import TenantId
 from valuemaxx.eval.sandbox import SandboxLaunchRequest
 from valuemaxx.server.sprites import WORKDIR, SpritesClient, SpritesError
 

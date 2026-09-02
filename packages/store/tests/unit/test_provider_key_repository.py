@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from _store_helpers import make_tenant
-from valuemaxx.core.provider_key import ProviderCredential
+from valuemaxx.domain.provider_key import ProviderCredential
 from valuemaxx.store.repositories.provider_key import PgProviderKeyRepository
 
 if TYPE_CHECKING:

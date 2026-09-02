@@ -33,7 +33,8 @@ from weakref import WeakKeyDictionary
 from pydantic import BaseModel, Field
 from valuemaxx.capabilities import Mode, Surface, capability
 from valuemaxx.core import AtmError
-from valuemaxx.core.eval import (
+from valuemaxx.core.ids import TenantId
+from valuemaxx.domain.eval import (
     CustomerEvalRunResult,
     EvalArmResult,
     EvalBaseUrlEnv,
@@ -43,7 +44,6 @@ from valuemaxx.core.eval import (
     EvalRunnerSpec,
     EvalRunPayload,
 )
-from valuemaxx.core.ids import TenantId
 from valuemaxx.eval.errors import EvalError
 from valuemaxx.eval.grade import grade_for_label_source
 from valuemaxx.eval.optimization import evaluate_switch
@@ -732,7 +732,7 @@ def register(registry: Registry) -> None:
         from uuid import UUID
 
         from valuemaxx.core import TenantId
-        from valuemaxx.core.eval import (
+        from valuemaxx.domain.eval import (
             EvalBaseUrlEnv,
             EvalBundleFile,
             EvalBundleManifest,
@@ -901,7 +901,8 @@ def register(registry: Registry) -> None:
         # funnel belongs here.
         from uuid import UUID
 
-        from valuemaxx.core import LabelSource, ProviderKeyRef, TenantId
+        from valuemaxx.core import LabelSource, TenantId
+        from valuemaxx.domain import ProviderKeyRef
 
         service = holder.require()
         tenant = TenantId(UUID(request.tenant_id))

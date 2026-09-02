@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import cast
 
-from valuemaxx.core.optimization import RollbackSignal
+from valuemaxx.domain.optimization import RollbackSignal
 
 from tests.conformance.rulebase import Rule, RuleKind
 

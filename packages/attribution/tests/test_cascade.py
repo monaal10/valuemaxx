@@ -26,14 +26,8 @@ from _attribution_helpers import (
     utc,
 )
 from valuemaxx.attribution.cascade import Cascade
-from valuemaxx.core import (
-    BindingTier,
-    OutcomeBinding,
-    OutcomeEvent,
-    OutcomeEventId,
-    RunId,
-    SignalClass,
-)
+from valuemaxx.core import BindingTier, OutcomeEventId, RunId, SignalClass
+from valuemaxx.domain import OutcomeBinding, OutcomeEvent
 
 _OCCURRED = utc(2026, 1, 1, 12, 0)
 

@@ -29,8 +29,8 @@ from valuemaxx.eval.capabilities import (
 )
 
 if TYPE_CHECKING:
-    from valuemaxx.core.eval import EvalRepoBinding
     from valuemaxx.core.ids import TenantId
+    from valuemaxx.domain.eval import EvalRepoBinding
     from valuemaxx.eval.service import EvalService
 
 

@@ -8,6 +8,7 @@ license = "LicenseRef-Proprietary"
 dependencies = [
     "valuemaxx-auth",
     "valuemaxx-core",
+    "valuemaxx-domain",
     "valuemaxx-capabilities",
     "valuemaxx-agent-integrability",
     "valuemaxx-mcp",
@@ -31,6 +32,7 @@ sources = ["src"]
 [tool.uv.sources]
 valuemaxx-auth = { workspace = true }
 valuemaxx-core = { workspace = true }
+valuemaxx-domain = { workspace = true }
 valuemaxx-capabilities = { workspace = true }
 valuemaxx-agent-integrability = { workspace = true }
 valuemaxx-mcp = { workspace = true }

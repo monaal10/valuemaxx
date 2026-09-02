@@ -25,14 +25,14 @@ from dataclasses import dataclass
 from importlib import resources
 from typing import TYPE_CHECKING, cast
 
-from valuemaxx.core import EvalCase, EvalDataset, LabelSource
+from valuemaxx.domain import EvalCase, EvalDataset
 from valuemaxx.eval.types import HumanLabel, Stratum
 from valuemaxx.eval.types import JudgeValidation as JudgeValidationResult
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-    from valuemaxx.core import Rng, TenantId
+    from valuemaxx.core import LabelSource, Rng, TenantId
 
 # Reserved keys under which per-case metadata rides in EvalCase.inputs (so the
 # domain model stays in core, unextended).

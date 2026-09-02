@@ -10,14 +10,8 @@ from valuemaxx.allocation.rollup import build_rollup
 from valuemaxx.allocation.tier1 import Tier1Result, direct_lines
 from valuemaxx.allocation.tier2 import tier2_lines
 from valuemaxx.allocation.tier3 import tier3_lines
-from valuemaxx.core import (
-    AllocatedRollup,
-    AllocationTier,
-    BindingTier,
-    Provenance,
-    RollupConfidence,
-    RunId,
-)
+from valuemaxx.core import AllocationTier, BindingTier, Provenance, RunId
+from valuemaxx.domain import AllocatedRollup, RollupConfidence
 
 
 def _tier1() -> Tier1Result:

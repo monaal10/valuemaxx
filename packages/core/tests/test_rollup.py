@@ -16,10 +16,10 @@ from hypothesis import strategies as st
 from pydantic import ValidationError
 from valuemaxx.core.enums import BindingTier, ConfidenceLabel, EvalGrade, Provenance, TokenClass
 from valuemaxx.core.ids import RunId, TenantId
-from valuemaxx.core.rollup import RollupConfidence, RunCostRollup, compose_label
+from valuemaxx.domain.rollup import RollupConfidence, RunCostRollup, compose_label
 
 _ALL_TIERS = list(BindingTier)
-# least-trusted -> most-trusted (mirrors valuemaxx.core.rollup._TIER_ORDER)
+# least-trusted -> most-trusted (mirrors valuemaxx.domain.rollup._TIER_ORDER)
 _ORDER = (
     BindingTier.LIKELY,
     BindingTier.CANDIDATE,

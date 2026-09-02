@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Final
 
-from valuemaxx.core.eval import EVAL_WORKFLOW_FILENAME
+from valuemaxx.domain.eval import EVAL_WORKFLOW_FILENAME
 from valuemaxx.onboarding.capabilities import DiffHunk, ReviewableDiff
 from valuemaxx.onboarding.redact import assert_no_secret, redact
 from valuemaxx.onboarding.render import render_eval_workflow, render_outcomes_yaml

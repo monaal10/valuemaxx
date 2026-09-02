@@ -25,7 +25,7 @@ import hashlib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
-from valuemaxx.core.eval import (
+from valuemaxx.domain.eval import (
     MAX_BUNDLE_BYTES,
     MAX_BUNDLE_FILE_BYTES,
     MAX_BUNDLE_FILES,

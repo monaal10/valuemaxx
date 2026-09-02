@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from _store_helpers import make_tenant
-from valuemaxx.core.alias import EntityAlias
+from valuemaxx.domain.alias import EntityAlias
 from valuemaxx.store.repositories.entity_alias import PgEntityAliasRepository
 
 if TYPE_CHECKING:

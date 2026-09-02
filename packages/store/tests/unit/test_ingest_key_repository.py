@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from _store_helpers import make_tenant
-from valuemaxx.core.ingest_key import IngestKeyRecord
+from valuemaxx.domain.ingest_key import IngestKeyRecord
 from valuemaxx.store.repositories.ingest_key import PgIngestKeyRepository
 
 if TYPE_CHECKING:

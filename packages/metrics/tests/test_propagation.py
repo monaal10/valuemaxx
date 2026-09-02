@@ -17,14 +17,8 @@ from uuid import uuid4
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
-from valuemaxx.core import (
-    BindingTier,
-    OutcomeBinding,
-    OutcomeEvent,
-    OutcomeEventId,
-    SignalClass,
-    TenantId,
-)
+from valuemaxx.core import BindingTier, OutcomeEventId, SignalClass, TenantId
+from valuemaxx.domain import OutcomeBinding, OutcomeEvent
 from valuemaxx.metrics.propagation import (
     DenominatorBreakdown,
     denominator_outcomes,

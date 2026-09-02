@@ -9,8 +9,8 @@ from typing import TYPE_CHECKING
 import pytest
 from _store_helpers import make_tenant
 from sqlalchemy.exc import IntegrityError
-from valuemaxx.core import ProviderKeyRef
-from valuemaxx.core.optimization import (
+from valuemaxx.domain import ProviderKeyRef
+from valuemaxx.domain.optimization import (
     ApplicationMode,
     ApplicationPolicy,
     BaselineCause,

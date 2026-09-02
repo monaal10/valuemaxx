@@ -24,20 +24,15 @@ from valuemaxx.allocation.rollup import build_rollup
 from valuemaxx.allocation.tier1 import direct_lines
 from valuemaxx.allocation.tier2 import tier2_lines
 from valuemaxx.allocation.tier3 import tier3_lines
-from valuemaxx.core import AllocatedLine, AllocationTier
+from valuemaxx.core import AllocationTier
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
     from decimal import Decimal
 
     from valuemaxx.allocation.config import SharedCostsConfig
-    from valuemaxx.core import (
-        AllocatedRollup,
-        AllocationRepository,
-        CostEvent,
-        RunId,
-        TenantId,
-    )
+    from valuemaxx.core import CostEvent, RunId, TenantId
+    from valuemaxx.domain import AllocatedLine, AllocatedRollup, AllocationRepository
 
 
 def allocate_run(

@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING
 from valuemaxx.metrics.grammar import Measure, validate_definition
 
 if TYPE_CHECKING:
-    from valuemaxx.core import MetricDefinition
+    from valuemaxx.domain import MetricDefinition
 
 
 class JoinStrategy(StrEnum):

@@ -21,12 +21,12 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, Protocol
 from urllib.parse import urlsplit
 
-from valuemaxx.core.eval import EvalEgressTier
+from valuemaxx.domain.eval import EvalEgressTier
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from valuemaxx.core.eval import EvalArtifact
+    from valuemaxx.domain.eval import EvalArtifact
     from valuemaxx.eval.runner import LaunchResult
 
 # The rule that makes an allowlist an allowlist. Emitted last, always.

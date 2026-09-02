@@ -32,7 +32,7 @@ def test_rules_were_discovered() -> None:
     # went with the /v1/traces collector when in-process capture was removed — a rule
     # whose subject no longer exists guards nothing, and leaving it red forever hides
     # the rules that are genuinely failing.
-    assert len(_RULES) == 41, f"expected 41 rules, found {len(_RULES)}: {_IDS}"
+    assert len(_RULES) == 42, f"expected 41 rules, found {len(_RULES)}: {_IDS}"
 
 
 @pytest.mark.conformance
@@ -93,6 +93,7 @@ def test_full_rule_list_present() -> None:
     expected = {
         # static
         "no_type_outside_core",
+        "contract_does_not_import_domain",
         "no_logic_to_surface_import",
         "dependency_direction",
         "no_tiktoken_for_cost",
@@ -149,12 +150,14 @@ def test_no_secret_logging_is_runtime_sentinel() -> None:
 def test_foundation_substantive_assertions() -> None:
     """The foundation-green rules' substantive scans pass against the real tree."""
     from tests.conformance.static import (
+        rule_contract_does_not_import_domain,
         rule_dependency_direction,
         rule_no_tiktoken_for_cost,
         rule_no_type_outside_core,
     )
 
     assert rule_no_type_outside_core.foundation_has_no_stray_domain_models() == []
+    assert rule_contract_does_not_import_domain.contract_modules_importing_domain() == []
     assert rule_dependency_direction.foundation_logic_cross_imports() == {}
     assert rule_no_tiktoken_for_cost.foundation_tiktoken_imports() == []
 

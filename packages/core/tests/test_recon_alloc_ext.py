@@ -7,11 +7,11 @@ from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
-from valuemaxx.core.allocation import AllocatedLine, AllocatedRollup
 from valuemaxx.core.enums import AllocationTier, BindingTier, ConfidenceLabel, Provenance
 from valuemaxx.core.ids import RunId, TenantId
-from valuemaxx.core.reconciliation import DriftAlert, ProvenanceBreakdown
-from valuemaxx.core.rollup import RollupConfidence
+from valuemaxx.domain.allocation import AllocatedLine, AllocatedRollup
+from valuemaxx.domain.reconciliation import DriftAlert, ProvenanceBreakdown
+from valuemaxx.domain.rollup import RollupConfidence
 
 
 def _tenant() -> TenantId:

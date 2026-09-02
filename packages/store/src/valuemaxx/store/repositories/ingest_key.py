@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import select, update
 from valuemaxx.core.ids import TenantId
-from valuemaxx.core.ingest_key import IngestKeyRecord
+from valuemaxx.domain.ingest_key import IngestKeyRecord
 from valuemaxx.store.mappers import as_opt_utc, as_utc
 from valuemaxx.store.repositories._base import BaseRepository, upsert_stmt
 from valuemaxx.store.tables import ingest_key as ingest_key_table

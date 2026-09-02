@@ -44,7 +44,6 @@ import pytest
 from fastapi.testclient import TestClient
 from typing_extensions import override
 from valuemaxx.capture.otlp import semconv
-from valuemaxx.core import MetricDefinition
 from valuemaxx.core.cost import CostEvent
 from valuemaxx.core.enums import (
     BindingTier,
@@ -53,11 +52,12 @@ from valuemaxx.core.enums import (
     SignalClass,
 )
 from valuemaxx.core.ids import AttemptId, CostEventId, OutcomeEventId, RunId, TenantId
-from valuemaxx.core.outcome import OutcomeBinding, OutcomeEvent
 from valuemaxx.core.provenance import ProvenanceLabel
 from valuemaxx.core.repositories import CostEventRepository
 from valuemaxx.core.run import Run
 from valuemaxx.core.tokens import TokenVector
+from valuemaxx.domain import MetricDefinition
+from valuemaxx.domain.outcome import OutcomeBinding, OutcomeEvent
 from valuemaxx.metrics import (
     MetricExecutor,
     MetricRuntime,

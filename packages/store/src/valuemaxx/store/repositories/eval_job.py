@@ -1,7 +1,7 @@
 """Eval repo bindings and dispatched jobs — what a customer's CI fetches to run.
 
-Fulfils :class:`~valuemaxx.core.eval.EvalRepoBindingRepository` and
-:class:`~valuemaxx.core.eval.EvalJobRepository` as virtual subclasses.
+Fulfils :class:`~valuemaxx.domain.eval.EvalRepoBindingRepository` and
+:class:`~valuemaxx.domain.eval.EvalJobRepository` as virtual subclasses.
 
 :meth:`PgEvalJobRepository.resolve_by_token_hash` is the one method here that is NOT
 tenant-scoped, and deliberately so: it is how a job arriving from a customer's CI
@@ -19,9 +19,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, cast
 
 from sqlalchemy import select, update
-from valuemaxx.core.eval.artifact import EvalArtifact
-from valuemaxx.core.eval.customer_eval import EvalJobRecord, EvalJobStatus, EvalRepoBinding
-from valuemaxx.core.eval.repositories import (
+from valuemaxx.domain.eval.artifact import EvalArtifact
+from valuemaxx.domain.eval.customer_eval import EvalJobRecord, EvalJobStatus, EvalRepoBinding
+from valuemaxx.domain.eval.repositories import (
     EvalArtifactRepository,
     EvalJobRepository,
     EvalRepoBindingRepository,

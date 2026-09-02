@@ -10,6 +10,7 @@ dependencies = [
     "pydantic>=2.7",
     "valuemaxx-capabilities",
     "valuemaxx-core",
+    "valuemaxx-domain",
 ]
 
 [build-system]
@@ -23,3 +24,4 @@ sources = ["src"]
 [tool.uv.sources]
 valuemaxx-capabilities = { workspace = true }
 valuemaxx-core = { workspace = true }
+valuemaxx-domain = { workspace = true }

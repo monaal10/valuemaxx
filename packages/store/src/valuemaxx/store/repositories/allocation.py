@@ -1,9 +1,9 @@
 """PgAllocationRepository — per-run allocation lines + the H7-carrying rollup (§5.4).
 
-Fulfils :class:`~valuemaxx.core.repositories.AllocationRepository` (virtual subclass).
+Fulfils :class:`~valuemaxx.domain.repositories.AllocationRepository` (virtual subclass).
 ``upsert_lines`` *replaces* the lines for a run (delete-then-insert, preserving order
 via an ordinal); ``list_for_run`` returns them in order; ``get_rollup`` returns the
-stored :class:`~valuemaxx.core.allocation.AllocatedRollup`, whose nested H7 confidence
+stored :class:`~valuemaxx.domain.allocation.AllocatedRollup`, whose nested H7 confidence
 and provenance breakdown round-trip via a JSON payload.
 
 The core ABC has no rollup-write method (it only takes lines), so this concrete repo
@@ -18,8 +18,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from sqlalchemy import delete, select
-from valuemaxx.core.allocation import AllocatedLine, AllocatedRollup
-from valuemaxx.core.repositories import AllocationRepository
+from valuemaxx.domain.allocation import AllocatedLine, AllocatedRollup
+from valuemaxx.domain.repositories import AllocationRepository
 from valuemaxx.store import mappers
 from valuemaxx.store.repositories._base import BaseRepository, as_row, upsert_stmt
 from valuemaxx.store.tables import allocation_line as line_table

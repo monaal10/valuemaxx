@@ -10,8 +10,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
-    from valuemaxx.core.auth import Principal
     from valuemaxx.core.ids import TenantId
+    from valuemaxx.domain.auth import Principal
 
 
 class SessionVerifier(Protocol):

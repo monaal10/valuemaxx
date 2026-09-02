@@ -24,7 +24,7 @@ from valuemaxx.auth.secrets import SecretBox, generate_master_key
 from valuemaxx.capabilities import Surface
 
 if TYPE_CHECKING:
-    from valuemaxx.core.provider_key import ProviderCredential
+    from valuemaxx.domain.provider_key import ProviderCredential
 
 TENANT = UUID("00000000-0000-4000-8000-000000000001")
 NOW = datetime(2026, 8, 27, 12, 0, tzinfo=UTC)

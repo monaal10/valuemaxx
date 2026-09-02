@@ -1,7 +1,8 @@
 """G1 EXIT — the freeze meta-tests (the barrier; H7).
 
-After G1 the core surface is FROZEN. These meta-tests walk the real core package
-and enforce the freeze criteria so a regression — a model that forgets frozen, an
+After G1 the typed surface is FROZEN. These meta-tests walk the real packages — BOTH
+``valuemaxx.core`` (the published contract) and ``valuemaxx.domain`` (the backend's own
+model) — and enforce the freeze criteria so a regression — a model that forgets frozen, an
 event that drops tenant_id, a repo method that omits tenant_id, a plaintext key
 field, an auto_switch escape hatch, or a rollup missing an H7 field — FAILS a
 test rather than slipping through.
@@ -16,11 +17,12 @@ from typing import Literal, get_args, get_type_hints
 
 import pytest
 import valuemaxx.core
+import valuemaxx.domain
 from pydantic import BaseModel
 from valuemaxx.core.base import TenantScopedModel
 from valuemaxx.core.enums import EvalGrade, ReconciliationState
-from valuemaxx.core.eval import EvalRecommendation, ProviderKeyRef
-from valuemaxx.core.rollup import RollupConfidence
+from valuemaxx.domain.eval import EvalRecommendation, ProviderKeyRef
+from valuemaxx.domain.rollup import RollupConfidence
 
 
 def _abstract_methods(cls: type) -> frozenset[str]:
@@ -30,23 +32,31 @@ def _abstract_methods(cls: type) -> frozenset[str]:
 
 
 def _all_core_modules() -> list[str]:
-    """Every submodule under valuemaxx.core (recursively)."""
+    """Every submodule under valuemaxx.core AND valuemaxx.domain (recursively).
+
+    Both, because the freeze is about the TYPES, not about which package now holds
+    them. Walking only core after the contract/domain split would have quietly halved
+    the subject and let a backend model drop `frozen` with nothing failing.
+    """
     names: list[str] = []
-    for info in pkgutil.walk_packages(valuemaxx.core.__path__, prefix="valuemaxx.core."):
-        names.append(info.name)
+    for package, prefix in (
+        (valuemaxx.core, "valuemaxx.core."),
+        (valuemaxx.domain, "valuemaxx.domain."),
+    ):
+        names.extend(info.name for info in pkgutil.walk_packages(package.__path__, prefix=prefix))
     return names
 
 
 def _all_core_models() -> list[type[BaseModel]]:
     """Every concrete pydantic model class declared in valuemaxx.core."""
     models: dict[str, type[BaseModel]] = {}
-    for mod_name in [*_all_core_modules(), "valuemaxx.core"]:
+    for mod_name in [*_all_core_modules(), "valuemaxx.core", "valuemaxx.domain"]:
         module = importlib.import_module(mod_name)
         for _, obj in inspect.getmembers(module, inspect.isclass):
             if (
                 issubclass(obj, BaseModel)
                 and obj is not BaseModel
-                and obj.__module__.startswith("valuemaxx.core")
+                and obj.__module__.startswith(("valuemaxx.core", "valuemaxx.domain"))
             ):
                 models[obj.__qualname__] = obj
     return list(models.values())
@@ -97,13 +107,15 @@ def test_all_domain_events_tenant_scoped() -> None:
 
 def test_all_repo_methods_tenant_first_full_set() -> None:
     """test_all_repo_methods_tenant_first_full_set: every repo abstractmethod tenant-first."""
-    from valuemaxx.core import repositories as core_repos
-    from valuemaxx.core.eval import repositories as eval_repos
+    from valuemaxx.domain import repositories as core_repos
+    from valuemaxx.domain.eval import repositories as eval_repos
 
     abc_classes: list[type] = []
     for module in (core_repos, eval_repos):
         for _, obj in inspect.getmembers(module, inspect.isclass):
-            if _abstract_methods(obj) and obj.__module__.startswith("valuemaxx.core"):
+            if _abstract_methods(obj) and obj.__module__.startswith(
+                ("valuemaxx.core", "valuemaxx.domain")
+            ):
                 abc_classes.append(obj)
     assert abc_classes, "no repository ABCs discovered"
     for abc_cls in abc_classes:
@@ -174,7 +186,7 @@ def test_provider_key_ref_has_no_plaintext_field_freeze() -> None:
 
 def test_core_all_explicit_and_complete() -> None:
     """The core __all__ is explicit (no wildcard) and exports every discovered model."""
-    exported = set(valuemaxx.core.__all__)
+    exported = set(valuemaxx.core.__all__) | set(valuemaxx.domain.__all__)
     for model in _CORE_MODELS:
         # nested helper models may not be top-level exports, but every model whose
         # module is a direct core submodule and is public (no leading underscore)

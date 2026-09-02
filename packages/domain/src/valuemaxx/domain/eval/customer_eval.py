@@ -33,7 +33,7 @@ from typing import Final
 from pydantic import Field, model_validator
 from valuemaxx.core.base import StrictModel, TenantScopedModel
 from valuemaxx.core.enums import LABEL_SOURCE_STRENGTH, LabelSource
-from valuemaxx.core.eval.paths import ensure_safe_relative_path
+from valuemaxx.domain.eval.paths import ensure_safe_relative_path
 
 
 class EvalAssertionKind(StrEnum):

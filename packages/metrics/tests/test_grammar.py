@@ -9,7 +9,7 @@ allowlist with a :class:`MetricGrammarError`.
 from __future__ import annotations
 
 import pytest
-from valuemaxx.core import MetricDefinition
+from valuemaxx.domain import MetricDefinition
 from valuemaxx.metrics.errors import MetricGrammarError
 from valuemaxx.metrics.grammar import (
     ALLOWED_FILTER_FIELDS,

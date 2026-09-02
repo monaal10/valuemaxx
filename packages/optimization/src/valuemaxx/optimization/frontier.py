@@ -6,12 +6,12 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from valuemaxx.core.optimization import CandidateStatus, FrontierEntry
+from valuemaxx.domain.optimization import CandidateStatus, FrontierEntry
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from valuemaxx.core.optimization import (
+    from valuemaxx.domain.optimization import (
         CandidateMetrics,
         EvidenceTier,
         OptimizationConfig,

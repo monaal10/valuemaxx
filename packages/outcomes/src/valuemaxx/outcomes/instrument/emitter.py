@@ -21,27 +21,15 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING
 
-from valuemaxx.core import (
-    OutcomeBinding,
-    OutcomeEvent,
-    OutcomeEventId,
-    SignalClass,
-)
+from valuemaxx.core import OutcomeEventId, SignalClass
 from valuemaxx.core.safelog import get_logger
+from valuemaxx.domain import OutcomeBinding, OutcomeEvent
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from valuemaxx.core import (
-        BindingTier,
-        Clock,
-        CorrelationId,
-        OutcomeEventRepository,
-        RunId,
-        SignalClassMapper,
-        TenantId,
-        UuidGen,
-    )
+    from valuemaxx.core import BindingTier, Clock, CorrelationId, RunId, TenantId, UuidGen
+    from valuemaxx.domain import OutcomeEventRepository, SignalClassMapper
 
 _logger = get_logger("valuemaxx.outcomes.emitter")
 

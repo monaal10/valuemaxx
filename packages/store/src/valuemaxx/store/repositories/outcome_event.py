@@ -1,6 +1,6 @@
 """PgOutcomeEventRepository — correlation upsert, retraction, the unbound work queue.
 
-Fulfils :class:`~valuemaxx.core.repositories.OutcomeEventRepository` (virtual subclass).
+Fulfils :class:`~valuemaxx.domain.repositories.OutcomeEventRepository` (virtual subclass).
 ``upsert`` is idempotent on the outcome id; ``retract`` enforces the honesty rule that
 only a *confirmed* outcome flips to ``outcome_retracted`` (H8) — it reads the row under
 a row lock, raises ``ValueError`` if the outcome is missing or not confirmed, and
@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import select, update
 from valuemaxx.core.enums import SignalClass
-from valuemaxx.core.repositories import OutcomeEventRepository
+from valuemaxx.domain.repositories import OutcomeEventRepository
 from valuemaxx.store import mappers
 from valuemaxx.store.repositories._base import BaseRepository, as_row, upsert_stmt
 from valuemaxx.store.tables import outcome_event as outcome_event_table
@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from valuemaxx.core.ids import OutcomeEventId, TenantId
-    from valuemaxx.core.outcome import OutcomeEvent
+    from valuemaxx.domain.outcome import OutcomeEvent
 
 _CONFLICT_KEY = ["tenant_id", "id"]
 

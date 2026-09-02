@@ -21,9 +21,9 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from pydantic import field_validator
-from valuemaxx.core.auth import Principal, PrincipalKind
 from valuemaxx.core.base import StrictModel
 from valuemaxx.core.ids import TenantId
+from valuemaxx.domain.auth import Principal, PrincipalKind
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable

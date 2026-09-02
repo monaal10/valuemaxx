@@ -18,8 +18,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
     from datetime import datetime
 
-    from valuemaxx.core.connection import ConnectionRecord
     from valuemaxx.core.ids import TenantId
+    from valuemaxx.domain.connection import ConnectionRecord
 
 
 class ConnectionStore(Protocol):

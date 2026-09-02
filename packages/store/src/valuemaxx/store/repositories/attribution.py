@@ -1,6 +1,6 @@
 """PgAttributionResultRepository — one attribution result per (tenant, outcome).
 
-Fulfils :class:`~valuemaxx.core.repositories.AttributionResultRepository` (virtual
+Fulfils :class:`~valuemaxx.domain.repositories.AttributionResultRepository` (virtual
 subclass). ``upsert`` is idempotent on the outcome id (the natural key); ``get_for_outcome``
 is tenant-scoped.
 """
@@ -10,15 +10,15 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from sqlalchemy import select
-from valuemaxx.core.repositories import AttributionResultRepository
+from valuemaxx.domain.repositories import AttributionResultRepository
 from valuemaxx.store import mappers
 from valuemaxx.store.repositories._base import BaseRepository, as_row, upsert_stmt
 from valuemaxx.store.tables import attribution_result as attribution_result_table
 from valuemaxx.store.tenant_guard import require_tenant
 
 if TYPE_CHECKING:
-    from valuemaxx.core.attribution import AttributionResult
     from valuemaxx.core.ids import OutcomeEventId, TenantId
+    from valuemaxx.domain.attribution import AttributionResult
 
 _CONFLICT_KEY = ["tenant_id", "outcome_id"]
 

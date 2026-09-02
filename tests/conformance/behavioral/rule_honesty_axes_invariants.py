@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 from pydantic import ValidationError
 from valuemaxx.core.enums import BindingTier, Provenance
 from valuemaxx.core.provenance import ProvenanceLabel
-from valuemaxx.core.rollup import RollupConfidence
+from valuemaxx.domain.rollup import RollupConfidence
 
 from tests.conformance.rulebase import Rule, RuleKind
 

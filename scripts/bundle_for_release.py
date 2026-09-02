@@ -45,6 +45,11 @@ _MARKER = "[tool.hatch.build.targets.wheel.force-include]"
 # What the SDK needs in the customer's process, and nothing else. This is exactly the
 # import closure: valuemaxx.sdk -> capture, core; capture -> capabilities, core.
 # Adding a package here re-opens the leak and needs the same decision behind it.
+#
+# `valuemaxx.domain` is deliberately absent and cannot be added by accident: nothing in
+# this closure imports it, because the contract/domain split made the direction one-way.
+# That is why the backend's model — the optimization state machine, the binding
+# cascade's results, the application ramp schedule — no longer rides along.
 _SDK_BUNDLE: tuple[tuple[str, str], ...] = (
     ("../../packages/core/src/valuemaxx/core", "valuemaxx/core"),
     ("../../packages/capabilities/src/valuemaxx/capabilities", "valuemaxx/capabilities"),
@@ -57,6 +62,7 @@ _SDK_BUNDLE: tuple[tuple[str, str], ...] = (
 # tests/tooling/test_release_bundle.py exists. This wheel is never published.
 _BACKEND_BUNDLE: tuple[tuple[str, str], ...] = (
     *_SDK_BUNDLE,
+    ("../../packages/domain/src/valuemaxx/domain", "valuemaxx/domain"),
     ("../../packages/outcomes/src/valuemaxx/outcomes", "valuemaxx/outcomes"),
     ("../../packages/attribution/src/valuemaxx/attribution", "valuemaxx/attribution"),
     ("../../packages/reconciliation/src/valuemaxx/reconciliation", "valuemaxx/reconciliation"),

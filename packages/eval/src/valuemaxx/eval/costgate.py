@@ -27,13 +27,13 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_EVEN, Decimal
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from valuemaxx.core import CostEstimate, CostGatePhase
+from valuemaxx.domain import CostEstimate, CostGatePhase
 from valuemaxx.eval.errors import BudgetExceededError, GateNotApprovedError
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from valuemaxx.core import ProviderKeyRef
+    from valuemaxx.domain import ProviderKeyRef
 
 _CENTS = Decimal("0.01")
 _DEFAULT_SAMPLE_FRACTION = 0.05

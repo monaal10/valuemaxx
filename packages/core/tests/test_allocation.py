@@ -6,8 +6,8 @@ from decimal import Decimal
 
 import pytest
 from pydantic import ValidationError
-from valuemaxx.core.allocation import AllocatedLine
 from valuemaxx.core.enums import AllocationTier, ConfidenceLabel, Provenance
+from valuemaxx.domain.allocation import AllocatedLine
 
 
 def test_direct_must_be_measured() -> None:

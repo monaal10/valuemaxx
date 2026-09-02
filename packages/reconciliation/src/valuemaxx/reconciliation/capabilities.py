@@ -25,12 +25,13 @@ from uuid import UUID
 
 from pydantic import BaseModel
 from valuemaxx.capabilities import Mode, Surface, capability
-from valuemaxx.core import ReconciliationRecord, ReconciliationState, TenantId
+from valuemaxx.core import ReconciliationState, TenantId
 from valuemaxx.reconciliation.query import CostSlice, build_breakdown
 from valuemaxx.reconciliation.service import EstimateRow, reconcile_match_key
 
 if TYPE_CHECKING:
     from valuemaxx.capabilities import Registry
+    from valuemaxx.domain import ReconciliationRecord
 
 _SURFACES = Surface.API | Surface.MCP | Surface.CLI
 

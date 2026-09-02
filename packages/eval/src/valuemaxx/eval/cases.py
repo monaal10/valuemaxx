@@ -31,8 +31,8 @@ from typing import TYPE_CHECKING, cast
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from valuemaxx.core.outcome import OutcomeEvent
     from valuemaxx.core.tokens import TokenVector
+    from valuemaxx.domain.outcome import OutcomeEvent
 
 # An eval spends real tokens per case, so a run is bounded by default. A larger sample
 # tightens the parity estimate; it also multiplies the bill, and the operator approving

@@ -7,6 +7,7 @@ requires-python = ">=3.11"
 license = "LicenseRef-Proprietary"
 dependencies = [
     "valuemaxx-core",
+    "valuemaxx-domain",
     "valuemaxx-capabilities",
     # ``typing_extensions.override`` is recognised by the type checker at our 3.11
     # target (``typing.override`` is 3.12+); used on injected-Protocol fake methods.
@@ -38,4 +39,5 @@ sources = ["src"]
 
 [tool.uv.sources]
 valuemaxx-core = { workspace = true }
+valuemaxx-domain = { workspace = true }
 valuemaxx-capabilities = { workspace = true }

@@ -31,24 +31,20 @@ from pydantic import BaseModel
 from valuemaxx.attribution.binding.baggage_header import parse_baggage_header
 from valuemaxx.attribution.cascade import Cascade
 from valuemaxx.capabilities import Mode, Surface, capability
-from valuemaxx.core import (
-    AtmError,
-    AttributionResult,
-    BindingTier,
-    OutcomeEvent,
-    Run,
-    RunId,
-)
+from valuemaxx.core import AtmError, BindingTier, Run, RunId
 from valuemaxx.core.ids import TenantId
-from valuemaxx.core.outcome import OutcomeBinding
 from valuemaxx.core.wire import BAGGAGE_RUN_ID_KEY
+from valuemaxx.domain import AttributionResult, OutcomeEvent
+from valuemaxx.domain.outcome import OutcomeBinding
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
     from contextvars import Token
 
     from valuemaxx.capabilities import Registry
-    from valuemaxx.core import LlmJudge, OutcomeEventRepository, ReviewQueue, RunRepository
+    from valuemaxx.core import LlmJudge
+    from valuemaxx.core.repositories import RunRepository
+    from valuemaxx.domain import OutcomeEventRepository, ReviewQueue
 
 _SURFACES = Surface.API | Surface.MCP | Surface.CLI
 

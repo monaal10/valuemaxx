@@ -18,7 +18,8 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from valuemaxx.core import DriftAlert, ProvenanceBreakdown, ReconciliationState
+from valuemaxx.core import ReconciliationState
+from valuemaxx.domain import DriftAlert, ProvenanceBreakdown
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

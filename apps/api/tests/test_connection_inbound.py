@@ -13,7 +13,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from valuemaxx.api.connection_inbound import mount_connection_inbound_route
 from valuemaxx.core import TenantId
-from valuemaxx.core.connection import ConnectionRecord, ConnectionStatus
+from valuemaxx.domain.connection import ConnectionRecord, ConnectionStatus
 from valuemaxx.outcomes.connections import hash_inbound_token
 
 if TYPE_CHECKING:

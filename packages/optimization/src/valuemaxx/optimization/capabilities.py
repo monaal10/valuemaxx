@@ -10,8 +10,9 @@ from weakref import WeakKeyDictionary
 
 from pydantic import BaseModel, Field
 from valuemaxx.capabilities import Mode, Surface, capability
-from valuemaxx.core import AtmError, ProviderKeyRef, TenantId
-from valuemaxx.core.optimization import (
+from valuemaxx.core import AtmError, TenantId
+from valuemaxx.domain import ProviderKeyRef
+from valuemaxx.domain.optimization import (
     ApplicationMode,
     ApplicationPolicy,
     FrontierEntry,
@@ -26,7 +27,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
     from valuemaxx.capabilities import Registry
-    from valuemaxx.core.optimization import OptimizationDeployment
+    from valuemaxx.domain.optimization import OptimizationDeployment
     from valuemaxx.optimization.service import OptimizationService
 
 _SURFACES = Surface.API | Surface.MCP | Surface.CLI

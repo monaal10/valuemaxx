@@ -17,7 +17,7 @@ from uuid import UUID
 
 import pytest
 from valuemaxx.auth.neon import NeonAuthSessionVerifier, SessionRow
-from valuemaxx.core.auth import PrincipalKind
+from valuemaxx.domain.auth import PrincipalKind
 
 ORG = UUID("00000000-0000-4000-8000-0000000000aa")
 NOW = datetime(2026, 8, 27, 12, 0, tzinfo=UTC)

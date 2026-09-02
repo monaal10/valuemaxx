@@ -30,7 +30,7 @@ def _foundation_subject() -> object:
     providers = (REPO_ROOT / "packages/eval/src/valuemaxx/eval/providers.py").read_text()
     replay = (REPO_ROOT / "packages/eval/src/valuemaxx/eval/replay.py").read_text()
     service = (REPO_ROOT / "packages/eval/src/valuemaxx/eval/service.py").read_text()
-    core = (REPO_ROOT / "packages/core/src/valuemaxx/core/eval/models.py").read_text()
+    core = (REPO_ROOT / "packages/domain/src/valuemaxx/domain/eval/models.py").read_text()
     return f"{providers}\n{replay}\n{service}\n{core}"
 
 

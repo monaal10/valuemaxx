@@ -1,8 +1,8 @@
 """Unit tests for the sync->async store bridge (drives every sync wrapper method).
 
 The bridge runs the async store on a blocking portal's loop and exposes synchronous
-:class:`~valuemaxx.core.repositories.CostEventRepository` /
-:class:`~valuemaxx.core.repositories.OutcomeEventRepository` facades. These tests
+:class:`~valuemaxx.domain.repositories.CostEventRepository` /
+:class:`~valuemaxx.domain.repositories.OutcomeEventRepository` facades. These tests
 exercise each wrapper method against a real (temp SQLite) store opened by the bridge
 itself (migrations run), and the context-manager lifecycle (engine disposed,
 portal stopped on exit).
@@ -19,7 +19,6 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 from valuemaxx.core.cost import CostEvent
 from valuemaxx.core.enums import CaptureGranularity, Provenance, SignalClass
-from valuemaxx.core.eval.models import ProviderKeyRef
 from valuemaxx.core.ids import (
     AttemptId,
     CostEventId,
@@ -27,7 +26,11 @@ from valuemaxx.core.ids import (
     RunId,
     TenantId,
 )
-from valuemaxx.core.optimization import (
+from valuemaxx.core.provenance import ProvenanceLabel
+from valuemaxx.core.run import Run
+from valuemaxx.core.tokens import TokenVector
+from valuemaxx.domain.eval.models import ProviderKeyRef
+from valuemaxx.domain.optimization import (
     ApplicationMode,
     ApplicationPolicy,
     BaselineCause,
@@ -47,10 +50,7 @@ from valuemaxx.core.optimization import (
     OptimizationDeployment,
     OptimizationExperiment,
 )
-from valuemaxx.core.outcome import OutcomeBinding, OutcomeEvent
-from valuemaxx.core.provenance import ProvenanceLabel
-from valuemaxx.core.run import Run
-from valuemaxx.core.tokens import TokenVector
+from valuemaxx.domain.outcome import OutcomeBinding, OutcomeEvent
 from valuemaxx.server.store_bridge import StoreBridge
 
 if TYPE_CHECKING:

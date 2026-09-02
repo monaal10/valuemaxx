@@ -36,7 +36,8 @@ from valuemaxx.eval.cases import CaseSet
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from valuemaxx.core import ProviderKeyRef, TokenVector
+    from valuemaxx.core import TokenVector
+    from valuemaxx.domain import ProviderKeyRef
 
 _LOG = logging.getLogger(__name__)
 

@@ -32,17 +32,9 @@ from valuemaxx.attribution.capabilities import (
     bind_runtime,
 )
 from valuemaxx.capabilities import Mode, Registry, Surface
-from valuemaxx.core import (
-    AtmError,
-    AttributionResult,
-    BindingTier,
-    OutcomeBinding,
-    OutcomeEvent,
-    OutcomeEventId,
-    RunId,
-    SignalClass,
-)
+from valuemaxx.core import AtmError, BindingTier, OutcomeEventId, RunId, SignalClass
 from valuemaxx.core.wire import BAGGAGE_RUN_ID_KEY
+from valuemaxx.domain import AttributionResult, OutcomeBinding, OutcomeEvent
 
 _OCCURRED = utc(2026, 1, 1, 12, 0)
 

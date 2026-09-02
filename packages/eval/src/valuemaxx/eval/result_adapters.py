@@ -10,7 +10,7 @@ Two rules the adapters keep:
 
 * **Assertion kind is preserved, never flattened.** A ``contains`` check and an
   ``llm-rubric`` call decide a case in different ways and earn different rungs
-  (:mod:`valuemaxx.core.eval.customer_eval`). Merging them would let a suite of
+  (:mod:`valuemaxx.domain.eval.customer_eval`). Merging them would let a suite of
   model-graded opinions claim the rung earned by arithmetic.
 * **An unreadable format is reported, never approximated.** A shape we do not
   recognise raises :class:`~valuemaxx.eval.errors.UnsupportedEvalFormatError` instead
@@ -23,7 +23,7 @@ import json
 from typing import TYPE_CHECKING, Final, cast
 
 from pydantic import ValidationError
-from valuemaxx.core.eval import EvalAssertionKind, EvalAssertionResult, EvalCaseResult
+from valuemaxx.domain.eval import EvalAssertionKind, EvalAssertionResult, EvalCaseResult
 from valuemaxx.eval.errors import UnsupportedEvalFormatError
 
 if TYPE_CHECKING:

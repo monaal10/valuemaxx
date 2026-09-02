@@ -24,19 +24,17 @@ from valuemaxx.core import (
     CaptureGranularity,
     CostEvent,
     CostEventId,
-    OutcomeBinding,
-    OutcomeEvent,
     OutcomeEventId,
     Provenance,
     ProvenanceLabel,
-    RollupConfidence,
     Run,
     RunId,
     SignalClass,
     TenantId,
     TokenVector,
 )
-from valuemaxx.core.alias import EntityAlias
+from valuemaxx.domain import OutcomeBinding, OutcomeEvent, RollupConfidence
+from valuemaxx.domain.alias import EntityAlias
 from valuemaxx.metrics.compiler import compile_plan
 from valuemaxx.metrics.executor import MetricExecutor, MetricWindow
 from valuemaxx.metrics.grammar import Dimension
@@ -482,7 +480,7 @@ def test_every_grammar_dimension_is_handled_by_the_executor() -> None:
 
 
 def compile_plan_cost_per_outcome(group_by: list[Dimension] | None = None):
-    from valuemaxx.core import MetricDefinition
+    from valuemaxx.domain import MetricDefinition
 
     return compile_plan(
         MetricDefinition(
@@ -496,7 +494,7 @@ def compile_plan_cost_per_outcome(group_by: list[Dimension] | None = None):
 
 
 def compile_plan_filtered_cost():
-    from valuemaxx.core import MetricDefinition
+    from valuemaxx.domain import MetricDefinition
 
     return compile_plan(
         MetricDefinition(
@@ -510,7 +508,7 @@ def compile_plan_filtered_cost():
 
 
 def compile_plan_attempts_per_outcome():
-    from valuemaxx.core import MetricDefinition
+    from valuemaxx.domain import MetricDefinition
 
     return compile_plan(
         MetricDefinition(
@@ -524,7 +522,7 @@ def compile_plan_attempts_per_outcome():
 
 
 def compile_plan_grouped_attempts():
-    from valuemaxx.core import MetricDefinition
+    from valuemaxx.domain import MetricDefinition
 
     return compile_plan(
         MetricDefinition(
@@ -538,7 +536,7 @@ def compile_plan_grouped_attempts():
 
 
 def compile_plan_outcomes_per_attempt():
-    from valuemaxx.core import MetricDefinition
+    from valuemaxx.domain import MetricDefinition
 
     return compile_plan(
         MetricDefinition(
@@ -552,7 +550,7 @@ def compile_plan_outcomes_per_attempt():
 
 
 def compile_plan_grouped_by_agent_cost():
-    from valuemaxx.core import MetricDefinition
+    from valuemaxx.domain import MetricDefinition
 
     return compile_plan(
         MetricDefinition(
@@ -566,7 +564,7 @@ def compile_plan_grouped_by_agent_cost():
 
 
 def compile_plan_grouped_by_tenant():
-    from valuemaxx.core import MetricDefinition
+    from valuemaxx.domain import MetricDefinition
 
     return compile_plan(
         MetricDefinition(
@@ -1107,7 +1105,7 @@ def _cost_at_site(run: str, *, usd: str, call_site_id: str | None) -> CostEvent:
 
 
 def _plan_by_call_site():  # noqa: ANN202 — QueryPlan, inferred
-    from valuemaxx.core import MetricDefinition
+    from valuemaxx.domain import MetricDefinition
 
     return compile_plan(
         MetricDefinition(
@@ -1185,7 +1183,7 @@ def _confirmed_outcome(run: str, *, when: datetime) -> OutcomeEvent:
 
 
 def _plan_by_day():  # noqa: ANN202 — QueryPlan, inferred
-    from valuemaxx.core import MetricDefinition
+    from valuemaxx.domain import MetricDefinition
 
     return compile_plan(
         MetricDefinition(
@@ -1246,7 +1244,7 @@ def test_weeks_start_on_monday() -> None:
     """ISO weeks. A week that starts on Sunday shifts every point by a day against
     every other tool the reader has open."""
     executor, costs, _outcomes, _runs = _executor()
-    from valuemaxx.core import MetricDefinition
+    from valuemaxx.domain import MetricDefinition
 
     # Monday 1 June 2026 and the Sunday after it are the same ISO week.
     costs.upsert(_TENANT, _cost_at("run-1", usd="6.00", when=_MONDAY))
@@ -1270,7 +1268,7 @@ def test_weeks_start_on_monday() -> None:
 
 def test_months_bucket_by_calendar_month() -> None:
     executor, costs, _outcomes, _runs = _executor()
-    from valuemaxx.core import MetricDefinition
+    from valuemaxx.domain import MetricDefinition
 
     costs.upsert(_TENANT, _cost_at("run-1", usd="6.00", when=_MONDAY))
     costs.upsert(_TENANT, _cost_at("run-2", usd="4.00", when=_MONDAY + timedelta(days=40)))
@@ -1295,7 +1293,7 @@ def test_months_bucket_by_calendar_month() -> None:
 def test_a_bucket_composes_with_another_dimension() -> None:
     """A trend line per model is the actual shape of the question."""
     executor, costs, _outcomes, _runs = _executor()
-    from valuemaxx.core import MetricDefinition
+    from valuemaxx.domain import MetricDefinition
 
     costs.upsert(
         _TENANT, _cost_at("run-1", usd="6.00", when=_MONDAY).model_copy(update={"model": "opus"})
@@ -1336,7 +1334,7 @@ def test_a_bucket_composes_with_another_dimension() -> None:
 
 
 def _plan_by_call_site_with_outcomes():  # noqa: ANN202 — QueryPlan, inferred
-    from valuemaxx.core import MetricDefinition
+    from valuemaxx.domain import MetricDefinition
 
     return compile_plan(
         MetricDefinition(
@@ -1451,7 +1449,7 @@ def test_every_allowed_filter_field_is_applied_by_the_executor() -> None:
 
 def test_a_filter_the_executor_cannot_apply_is_refused() -> None:
     import pytest
-    from valuemaxx.core import MetricDefinition
+    from valuemaxx.domain import MetricDefinition
     from valuemaxx.metrics.errors import MetricGrammarError
 
     with pytest.raises(MetricGrammarError, match="filter"):
@@ -1467,7 +1465,7 @@ def test_a_filter_the_executor_cannot_apply_is_refused() -> None:
 
 
 def _plan_filtered(field: str, value: str):  # noqa: ANN202 — QueryPlan, inferred
-    from valuemaxx.core import MetricDefinition
+    from valuemaxx.domain import MetricDefinition
 
     return compile_plan(
         MetricDefinition(
@@ -1556,7 +1554,7 @@ def test_a_genuinely_measured_zero_is_still_reported() -> None:
 def test_a_count_metric_is_unaffected() -> None:
     """Only a COST ratio is meaningless without cost. Counting outcomes over
     attempts is a perfectly good zero."""
-    from valuemaxx.core import MetricDefinition
+    from valuemaxx.domain import MetricDefinition
 
     executor, _costs, _outcomes, _runs = _executor()
     plan = compile_plan(
@@ -1589,7 +1587,7 @@ def test_uncosted_outcomes_are_zero_when_everything_is_measured() -> None:
 def test_a_count_metric_keeps_counting_uncosted_outcomes() -> None:
     """ "How many outcomes did we see" is answerable without any cost at all. Only a
     COST ratio needs the spend to exist."""
-    from valuemaxx.core import MetricDefinition
+    from valuemaxx.domain import MetricDefinition
 
     executor, _costs, _outcomes, _runs = _executor()
     plan = compile_plan(
@@ -1687,7 +1685,7 @@ def test_a_partial_recovery_that_did_recover_usage_still_counts() -> None:
 
 
 def _plan_by_entity(name: str = "entity:form_id"):  # noqa: ANN202 — QueryPlan, inferred
-    from valuemaxx.core import MetricDefinition
+    from valuemaxx.domain import MetricDefinition
 
     return compile_plan(
         MetricDefinition(

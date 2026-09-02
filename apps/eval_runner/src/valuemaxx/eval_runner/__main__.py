@@ -17,7 +17,7 @@ import os
 import sys
 from pathlib import Path
 
-from valuemaxx.core.eval import EvalRunPayload
+from valuemaxx.domain.eval import EvalRunPayload
 from valuemaxx.eval.runner import run_eval_job
 from valuemaxx.eval.runner_exec import SubprocessLauncher
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from valuemaxx.core import OutcomesPredicateValidator
+from valuemaxx.domain import OutcomesPredicateValidator
 from valuemaxx.outcomes.errors import PredicateValidationError
 from valuemaxx.outcomes.predicate import (
     SafePredicateValidator,

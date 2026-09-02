@@ -27,7 +27,7 @@ from valuemaxx.core import SignalClass
 from valuemaxx.onboarding.errors import UnsafePredicateError
 
 if TYPE_CHECKING:
-    from valuemaxx.core import OutcomesPredicateValidator, SignalClassMapper
+    from valuemaxx.domain import OutcomesPredicateValidator, SignalClassMapper
     from valuemaxx.onboarding.capabilities import OutcomeRuleCandidate
 
 

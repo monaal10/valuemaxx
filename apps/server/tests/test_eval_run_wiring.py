@@ -7,7 +7,8 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
-from valuemaxx.core.eval import (
+from valuemaxx.core.ids import TenantId
+from valuemaxx.domain.eval import (
     EvalBaseUrlEnv,
     EvalJobArm,
     EvalJobRecord,
@@ -16,7 +17,6 @@ from valuemaxx.core.eval import (
     EvalRepoBinding,
     EvalRunnerSpec,
 )
-from valuemaxx.core.ids import TenantId
 from valuemaxx.eval.errors import EvalRunUnavailableError
 from valuemaxx.eval.job_token import derive_job_token, job_token_hash
 from valuemaxx.server.eval_runs import EvalRunStarter, TokenEvalResultReporter

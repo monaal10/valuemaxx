@@ -13,14 +13,9 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from typing_extensions import override
-from valuemaxx.core import (
-    OutcomeEventId,
-    Run,
-    RunId,
-    RunRepository,
-    TenantId,
-)
-from valuemaxx.core.repositories import ReviewQueue
+from valuemaxx.core import OutcomeEventId, Run, RunId, TenantId
+from valuemaxx.core.repositories import RunRepository
+from valuemaxx.domain.repositories import ReviewQueue
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

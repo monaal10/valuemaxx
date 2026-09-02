@@ -6,7 +6,7 @@ import logging
 from decimal import Decimal
 
 import pytest
-from valuemaxx.core import CostGatePhase, ProviderKeyRef
+from valuemaxx.domain import CostGatePhase, ProviderKeyRef
 from valuemaxx.eval.costgate import (
     Phase1Approval,
     Phase2Approval,

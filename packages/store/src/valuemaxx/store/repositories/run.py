@@ -1,6 +1,6 @@
 """PgRunRepository — the concrete async store for :class:`~valuemaxx.core.run.Run`.
 
-Fulfils the :class:`~valuemaxx.core.repositories.RunRepository` contract. The core
+Fulfils the :class:`~valuemaxx.domain.repositories.RunRepository` contract. The core
 ABC is declared with *synchronous* method signatures (a frozen foundation choice);
 the real storage layer is async SQLAlchemy, so the concrete repo is registered as a
 *virtual* subclass via ``RunRepository.register`` rather than nominally subclassed —

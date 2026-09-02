@@ -1,6 +1,6 @@
 """PgCostEventRepository — the concrete async store for CostEvents (M7 upsert).
 
-Fulfils :class:`~valuemaxx.core.repositories.CostEventRepository` (virtual subclass;
+Fulfils :class:`~valuemaxx.domain.repositories.CostEventRepository` (virtual subclass;
 see :mod:`valuemaxx.store.repositories.run` for why). ``upsert`` is idempotent on the
 ``(tenant_id, run_id, attempt_id)`` unique constraint — at-least-once ingest replays
 land on the same row and update in place, never double-counting. Reads are

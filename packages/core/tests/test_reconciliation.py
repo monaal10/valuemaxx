@@ -7,7 +7,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 from valuemaxx.core.ids import ReconciliationRecordId, TenantId
-from valuemaxx.core.reconciliation import ReconciliationRecord
+from valuemaxx.domain.reconciliation import ReconciliationRecord
 
 
 def _tenant() -> TenantId:

@@ -24,10 +24,10 @@ from __future__ import annotations
 from decimal import ROUND_HALF_EVEN, Decimal
 from typing import TYPE_CHECKING
 
-from valuemaxx.core.eval import EvalGateOutcome
+from valuemaxx.domain.eval import EvalGateOutcome
 
 if TYPE_CHECKING:
-    from valuemaxx.core.eval import CustomerEvalRunResult, EvalArmResult
+    from valuemaxx.domain.eval import CustomerEvalRunResult, EvalArmResult
 
 _INCUMBENT = "incumbent"
 _CANDIDATE = "candidate"

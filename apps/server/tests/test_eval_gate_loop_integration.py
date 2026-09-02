@@ -22,7 +22,8 @@ from uuid import UUID
 
 import pytest
 from typing_extensions import override
-from valuemaxx.core.eval import (
+from valuemaxx.core.ids import TenantId
+from valuemaxx.domain.eval import (
     EvalArtifact,
     EvalBaseUrlEnv,
     EvalEgressTier,
@@ -30,8 +31,7 @@ from valuemaxx.core.eval import (
     EvalRunnerSpec,
     ProviderKeyRef,
 )
-from valuemaxx.core.ids import TenantId
-from valuemaxx.core.optimization import (
+from valuemaxx.domain.optimization import (
     ApplicationMode,
     OptimizationControlPolicy,
     OptimizationCycle,
@@ -45,7 +45,7 @@ from valuemaxx.server.eval_gate import SandboxEvalGate
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-    from valuemaxx.core import EvalRecommendation
+    from valuemaxx.domain import EvalRecommendation
     from valuemaxx.eval.sandbox import SandboxLaunchRequest
 
 _TENANT = TenantId(UUID("00000000-0000-4000-8000-000000000001"))
@@ -174,7 +174,8 @@ def _observation() -> OptimizationObservation:
 
 
 def _recommendation() -> EvalRecommendation:
-    from valuemaxx.core import EvalGrade, EvalRecommendation, LabelSource
+    from valuemaxx.core import EvalGrade, LabelSource
+    from valuemaxx.domain import EvalRecommendation
 
     return EvalRecommendation(
         tenant_id=_TENANT,

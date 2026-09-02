@@ -7,6 +7,7 @@ requires-python = ">=3.11"
 license = "LicenseRef-Proprietary"
 dependencies = [
     "valuemaxx-core",
+    "valuemaxx-domain",
     "valuemaxx-capabilities",
 ]
 
@@ -20,4 +21,5 @@ sources = ["src"]
 
 [tool.uv.sources]
 valuemaxx-core = { workspace = true }
+valuemaxx-domain = { workspace = true }
 valuemaxx-capabilities = { workspace = true }

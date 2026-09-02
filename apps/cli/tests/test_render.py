@@ -14,16 +14,9 @@ from decimal import Decimal
 from uuid import uuid4
 
 from valuemaxx.cli.render import is_rollup_output, render_output
-from valuemaxx.core import (
-    BindingTier,
-    MetricDefinition,
-    OutcomeBinding,
-    OutcomeEvent,
-    OutcomeEventId,
-    SignalClass,
-    TenantId,
-)
-from valuemaxx.core.rollup import RollupConfidence
+from valuemaxx.core import BindingTier, OutcomeEventId, SignalClass, TenantId
+from valuemaxx.domain import MetricDefinition, OutcomeBinding, OutcomeEvent
+from valuemaxx.domain.rollup import RollupConfidence
 
 
 def test_flat_rollup_output_prints_minimum_tier() -> None:
@@ -95,7 +88,8 @@ def test_non_rollup_output_is_not_flagged_as_rollup() -> None:
 
 def test_model_with_direct_confidence_field_is_a_rollup() -> None:
     """A model carrying a top-level ``confidence`` field is a rollup and prints its tier."""
-    from valuemaxx.core import RunCostRollup, RunId
+    from valuemaxx.core import RunId
+    from valuemaxx.domain import RunCostRollup
 
     rollup = RunCostRollup(
         tenant_id=TenantId(uuid4()),

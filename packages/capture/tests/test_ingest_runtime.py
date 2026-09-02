@@ -4,7 +4,7 @@ The ``ingest_otlp_span`` capability declares the contract; the *persistence* is
 wired by the app at startup via :func:`~valuemaxx.capture.capabilities.bind_ingest_runtime`,
 mirroring how attribution/metrics inject their runtime (M10). Capture stays
 framework-free: the runtime carries an injected synchronous
-:class:`~valuemaxx.core.repositories.CostEventRepository` (a true boundary), a
+:class:`~valuemaxx.domain.repositories.CostEventRepository` (a true boundary), a
 ``PriceBook | None``, and an injectable :class:`~valuemaxx.core.context.Clock`.
 
 Until a runtime is bound the handler degrades to an acknowledge-only echo (it

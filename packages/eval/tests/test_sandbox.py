@@ -6,14 +6,14 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
-from valuemaxx.core.eval import (
+from valuemaxx.core.ids import TenantId
+from valuemaxx.domain.eval import (
     EvalArtifact,
     EvalBaseUrlEnv,
     EvalEgressTier,
     EvalOutputFormat,
     EvalRunnerSpec,
 )
-from valuemaxx.core.ids import TenantId
 from valuemaxx.eval.runner import LaunchResult
 from valuemaxx.eval.sandbox import (
     SandboxLauncher,
@@ -156,7 +156,7 @@ def test_a_whole_job_runs_through_the_sandbox_unchanged() -> None:
     """
     import json
 
-    from valuemaxx.core.eval import CustomerEvalJob, EvalJobArm
+    from valuemaxx.domain.eval import CustomerEvalJob, EvalJobArm
     from valuemaxx.eval.runner import run_eval_job
 
     def _promptfoo() -> str:

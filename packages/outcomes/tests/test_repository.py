@@ -7,14 +7,8 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
-from valuemaxx.core import (
-    OutcomeBinding,
-    OutcomeEvent,
-    OutcomeEventId,
-    OutcomeEventRepository,
-    SignalClass,
-    TenantId,
-)
+from valuemaxx.core import OutcomeEventId, SignalClass, TenantId
+from valuemaxx.domain import OutcomeBinding, OutcomeEvent, OutcomeEventRepository
 from valuemaxx.outcomes.repository import InMemoryOutcomeEventRepository
 
 _TENANT = TenantId(uuid4())

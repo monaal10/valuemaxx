@@ -48,7 +48,7 @@ from valuemaxx.onboarding.validate import validate_rule
 
 if TYPE_CHECKING:
     from valuemaxx.capabilities import Registry
-    from valuemaxx.core import OutcomesPredicateValidator, SignalClassMapper
+    from valuemaxx.domain import OutcomesPredicateValidator, SignalClassMapper
     from valuemaxx.onboarding.dryrun import MetricsRollupReader
     from valuemaxx.onboarding.github_app import ReadOnlyGithubApp
 

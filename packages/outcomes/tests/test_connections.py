@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import pytest
 from valuemaxx.core import TenantId
-from valuemaxx.core.connection import ConnectionStatus
+from valuemaxx.domain.connection import ConnectionStatus
 from valuemaxx.outcomes.connections import (
     INBOUND_PREFIX,
     MintedConnection,

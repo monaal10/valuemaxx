@@ -15,7 +15,7 @@ from valuemaxx.auth.keys import hash_ingest_key
 from valuemaxx.capabilities import CapabilitySpec, Mode, Surface
 
 if TYPE_CHECKING:
-    from valuemaxx.core.ingest_key import IngestKeyRecord
+    from valuemaxx.domain.ingest_key import IngestKeyRecord
 
 TENANT = "00000000-0000-4000-8000-000000000001"
 NOW = datetime(2026, 8, 27, 12, 0, tzinfo=UTC)

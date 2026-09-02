@@ -21,12 +21,8 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from typing_extensions import override
-from valuemaxx.core import (
-    DriftAlert,
-    ReconciliationRecord,
-    ReconciliationRepository,
-    TenantId,
-)
+from valuemaxx.core import TenantId
+from valuemaxx.domain import DriftAlert, ReconciliationRecord, ReconciliationRepository
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

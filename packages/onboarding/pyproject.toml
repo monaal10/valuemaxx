@@ -9,6 +9,7 @@ dependencies = [
     "tree-sitter>=0.23",
     "tree-sitter-typescript>=0.23",
     "valuemaxx-core",
+    "valuemaxx-domain",
     "valuemaxx-capabilities",
     "pyyaml>=6",
     "typing-extensions>=4.4",
@@ -29,4 +30,5 @@ sources = ["src"]
 
 [tool.uv.sources]
 valuemaxx-core = { workspace = true }
+valuemaxx-domain = { workspace = true }
 valuemaxx-capabilities = { workspace = true }

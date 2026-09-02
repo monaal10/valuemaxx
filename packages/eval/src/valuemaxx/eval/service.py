@@ -18,17 +18,9 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from valuemaxx.core import (
-    AtmError,
-    BindingTier,
-    EvalCandidateDisposition,
-    EvalCandidateTrial,
-    EvalGrade,
-    LabelSource,
-    ProviderKeyRef,
-    SignalClass,
-)
-from valuemaxx.core.eval import EvalArtifact
+from valuemaxx.core import AtmError, BindingTier, EvalGrade, LabelSource, SignalClass
+from valuemaxx.domain import EvalCandidateDisposition, EvalCandidateTrial, ProviderKeyRef
+from valuemaxx.domain.eval import EvalArtifact
 from valuemaxx.eval.cases import CaseSet, build_case_set
 from valuemaxx.eval.costgate import (
     Phase1Approval,
@@ -59,25 +51,17 @@ from valuemaxx.eval.types import TaskType
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-    from valuemaxx.core import (
-        CostEstimate,
-        Embedder,
-        EvalRecommendation,
-        LlmJudge,
-        TenantId,
-    )
-    from valuemaxx.core.eval import EvalArtifactRepository, EvalBundleManifest
-    from valuemaxx.core.eval.repositories import (
+    from valuemaxx.core import Embedder, LlmJudge, TenantId
+    from valuemaxx.core.pricing import PriceBook, PriceCard
+    from valuemaxx.core.repositories import CostEventRepository, RawRecordRepository
+    from valuemaxx.domain import CostEstimate, EvalRecommendation
+    from valuemaxx.domain.eval import EvalArtifactRepository, EvalBundleManifest
+    from valuemaxx.domain.eval.repositories import (
         EvalDatasetRepository,
         EvalRecommendationRepository,
         EvalRepoBindingRepository,
     )
-    from valuemaxx.core.pricing import PriceBook, PriceCard
-    from valuemaxx.core.repositories import (
-        CostEventRepository,
-        OutcomeEventRepository,
-        RawRecordRepository,
-    )
+    from valuemaxx.domain.repositories import OutcomeEventRepository
     from valuemaxx.eval.bundle_load import BundleLoader
     from valuemaxx.eval.costgate import ProviderTokenizer
     from valuemaxx.eval.replay import CandidateRunnerFactory

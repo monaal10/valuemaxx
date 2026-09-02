@@ -12,7 +12,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 from valuemaxx.core import BindingTier, Provenance, TenantId
-from valuemaxx.core.rollup import RollupConfidence
+from valuemaxx.domain.rollup import RollupConfidence
 from valuemaxx.notify.builder import RollupView, build_digest
 from valuemaxx.notify.sinks.email import render_email
 from valuemaxx.notify.sinks.slack import render_slack

@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 from _store_helpers import make_tenant
 from valuemaxx.core.enums import EvalGrade, LabelSource
-from valuemaxx.core.eval import EvalCase, EvalDataset, EvalRecommendation
+from valuemaxx.domain.eval import EvalCase, EvalDataset, EvalRecommendation
 from valuemaxx.store.repositories.eval_dataset import PgEvalDatasetRepository
 from valuemaxx.store.repositories.eval_recommendation import PgEvalRecommendationRepository
 

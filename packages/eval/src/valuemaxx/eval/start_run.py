@@ -12,12 +12,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from valuemaxx.core.eval import CustomerEvalJob, EvalRunPayload
+from valuemaxx.domain.eval import CustomerEvalJob, EvalRunPayload
 from valuemaxx.eval.errors import EvalRunUnavailableError
 from valuemaxx.eval.job_token import derive_job_token
 
 if TYPE_CHECKING:
-    from valuemaxx.core.eval import EvalJobRecord, EvalRepoBinding
+    from valuemaxx.domain.eval import EvalJobRecord, EvalRepoBinding
 
 
 def build_eval_run_payload(

@@ -10,7 +10,7 @@ import pytest
 from pydantic import ValidationError
 from valuemaxx.core.enums import BindingTier, SignalClass
 from valuemaxx.core.ids import CorrelationId, OutcomeEventId, RunId, TenantId
-from valuemaxx.core.outcome import OutcomeBinding, OutcomeEvent
+from valuemaxx.domain.outcome import OutcomeBinding, OutcomeEvent
 
 
 def _tenant() -> TenantId:

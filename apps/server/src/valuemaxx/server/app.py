@@ -49,7 +49,7 @@ from valuemaxx.auth.neon import NeonAuthSessionVerifier
 from valuemaxx.auth.secrets import SecretBox
 from valuemaxx.capture import IngestRuntime, bind_ingest_runtime, default_pricebook
 from valuemaxx.capture.pricing import compute_cost_usd
-from valuemaxx.core import EvalRecommendation, LabelSource, PriceBook
+from valuemaxx.core import LabelSource, PriceBook
 from valuemaxx.core.enums import Provenance
 from valuemaxx.core.ids import TenantId
 from valuemaxx.eval import EvalService
@@ -86,8 +86,9 @@ if TYPE_CHECKING:
 
     from fastapi import FastAPI
     from valuemaxx.capabilities import Registry
-    from valuemaxx.core.connection import ConnectionRecord
-    from valuemaxx.core.optimization import OptimizationControlPolicy, OptimizationObservation
+    from valuemaxx.domain import EvalRecommendation
+    from valuemaxx.domain.connection import ConnectionRecord
+    from valuemaxx.domain.optimization import OptimizationControlPolicy, OptimizationObservation
 
 
 class _UuidGen:

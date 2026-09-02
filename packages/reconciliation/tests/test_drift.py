@@ -5,7 +5,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 import pytest
-from valuemaxx.core import DriftAlert
+from valuemaxx.domain import DriftAlert
 from valuemaxx.reconciliation.drift import KNOWN_CAUSES, classify_drift, drift_pct
 
 

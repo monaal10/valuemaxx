@@ -34,7 +34,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from fastapi import FastAPI
-    from valuemaxx.core.connection import ConnectionRecord
+    from valuemaxx.domain.connection import ConnectionRecord
 
 
 class ConnectionResolver(Protocol):

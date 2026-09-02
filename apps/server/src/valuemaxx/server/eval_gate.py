@@ -22,7 +22,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
 
 from valuemaxx.core import AtmError
-from valuemaxx.core.eval import CustomerEvalJob, EvalGateOutcome, EvalJobArm
+from valuemaxx.domain.eval import CustomerEvalJob, EvalGateOutcome, EvalJobArm
 from valuemaxx.eval.gate import decide_eval_gate
 from valuemaxx.eval.job_token import derive_job_token
 from valuemaxx.eval.runner import run_eval_job
@@ -32,7 +32,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from decimal import Decimal
 
-    from valuemaxx.core.optimization import OptimizationControlPolicy
+    from valuemaxx.domain.optimization import OptimizationControlPolicy
     from valuemaxx.eval.sandbox import SandboxClient
     from valuemaxx.server.store_bridge import SyncEvalArtifactRepository
 

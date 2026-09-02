@@ -1,21 +1,21 @@
-"""valuemaxx.core.eval — eval models + repository ABCs (§8)."""
+"""valuemaxx.domain.eval — eval models + repository ABCs (§8)."""
 
 from __future__ import annotations
 
-from valuemaxx.core.eval.artifact import (
+from valuemaxx.domain.eval.artifact import (
     MAX_SANDBOX_SECONDS,
     EvalArtifact,
     EvalEgressTier,
     validate_egress_and_hosts,
 )
-from valuemaxx.core.eval.bundle import (
+from valuemaxx.domain.eval.bundle import (
     MAX_BUNDLE_BYTES,
     MAX_BUNDLE_FILE_BYTES,
     MAX_BUNDLE_FILES,
     EvalBundleFile,
     EvalBundleManifest,
 )
-from valuemaxx.core.eval.customer_eval import (
+from valuemaxx.domain.eval.customer_eval import (
     CustomerEvalJob,
     CustomerEvalRunResult,
     EvalArmResult,
@@ -33,7 +33,7 @@ from valuemaxx.core.eval.customer_eval import (
     EvalRunnerSpec,
     EvalRunPayload,
 )
-from valuemaxx.core.eval.models import (
+from valuemaxx.domain.eval.models import (
     CostEstimate,
     CostGatePhase,
     EvalCandidateDisposition,
@@ -44,15 +44,15 @@ from valuemaxx.core.eval.models import (
     ModelCandidate,
     ProviderKeyRef,
 )
-from valuemaxx.core.eval.paths import ensure_safe_relative_path, is_safe_relative_path
-from valuemaxx.core.eval.repositories import (
+from valuemaxx.domain.eval.paths import ensure_safe_relative_path, is_safe_relative_path
+from valuemaxx.domain.eval.repositories import (
     EvalArtifactRepository,
     EvalDatasetRepository,
     EvalJobRepository,
     EvalRecommendationRepository,
     EvalRepoBindingRepository,
 )
-from valuemaxx.core.eval.workflow import EVAL_WORKFLOW_FILENAME
+from valuemaxx.domain.eval.workflow import EVAL_WORKFLOW_FILENAME
 
 __all__ = [
     "EVAL_WORKFLOW_FILENAME",

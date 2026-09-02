@@ -15,8 +15,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from sqlalchemy import select, update
-from valuemaxx.core.connection import ConnectionRecord, ConnectionStatus
 from valuemaxx.core.ids import TenantId
+from valuemaxx.domain.connection import ConnectionRecord, ConnectionStatus
 from valuemaxx.store.mappers import as_opt_utc, as_utc
 from valuemaxx.store.repositories._base import BaseRepository, as_row, upsert_stmt
 from valuemaxx.store.tables import connection as connection_table

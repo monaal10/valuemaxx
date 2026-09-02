@@ -1,6 +1,6 @@
 """PgEvalRecommendationRepository — eval recommendations stored as JSON artifacts (§8.6).
 
-Fulfils :class:`~valuemaxx.core.eval.EvalRecommendationRepository` (virtual subclass).
+Fulfils :class:`~valuemaxx.domain.eval.EvalRecommendationRepository` (virtual subclass).
 A recommendation has no natural id, so the row id is derived deterministically from
 ``(incumbent_model, recommended_model)`` — re-upserting the same comparison overwrites
 rather than accumulating duplicates. The full artifact (confidence label, parity CI,
@@ -13,8 +13,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from sqlalchemy import select
-from valuemaxx.core.eval import EvalRecommendation
-from valuemaxx.core.eval.repositories import EvalRecommendationRepository
+from valuemaxx.domain.eval import EvalRecommendation
+from valuemaxx.domain.eval.repositories import EvalRecommendationRepository
 from valuemaxx.store.repositories._base import BaseRepository, as_row, upsert_stmt
 from valuemaxx.store.tables import eval_recommendation as rec_table
 from valuemaxx.store.tenant_guard import require_tenant

@@ -23,9 +23,9 @@ from typing import Final, Literal
 
 from pydantic import Field, model_validator
 from valuemaxx.core.base import StrictModel, TenantScopedModel
-from valuemaxx.core.eval.artifact import EvalEgressTier, validate_egress_and_hosts
-from valuemaxx.core.eval.customer_eval import EvalRunnerSpec
-from valuemaxx.core.eval.paths import ensure_safe_relative_path
+from valuemaxx.domain.eval.artifact import EvalEgressTier, validate_egress_and_hosts
+from valuemaxx.domain.eval.customer_eval import EvalRunnerSpec
+from valuemaxx.domain.eval.paths import ensure_safe_relative_path
 
 # An eval suite is config, cases and a little glue. These caps are generous for that
 # and hostile to anything else: a repository, a model checkpoint, a node_modules tree.

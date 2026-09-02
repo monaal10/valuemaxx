@@ -15,15 +15,8 @@ from uuid import uuid4
 import pytest
 from _metrics_helpers import InMemoryCostEventRepository, InMemoryOutcomeEventRepository
 from valuemaxx.capabilities import Mode, Registry, Surface
-from valuemaxx.core import (
-    BindingTier,
-    MetricDefinition,
-    OutcomeBinding,
-    OutcomeEvent,
-    OutcomeEventId,
-    SignalClass,
-    TenantId,
-)
+from valuemaxx.core import BindingTier, OutcomeEventId, SignalClass, TenantId
+from valuemaxx.domain import MetricDefinition, OutcomeBinding, OutcomeEvent
 from valuemaxx.metrics import MetricRuntime, bind_runtime, register
 from valuemaxx.metrics.capabilities import MetricsNotWiredError, metric_tenant_scope
 from valuemaxx.metrics.executor import MetricExecutor, MetricWindow

@@ -18,7 +18,7 @@ import hashlib
 import secrets
 from typing import TYPE_CHECKING, NamedTuple
 
-from valuemaxx.core.connection import ConnectionRecord, ConnectionStatus
+from valuemaxx.domain.connection import ConnectionRecord, ConnectionStatus
 
 if TYPE_CHECKING:
     from collections.abc import Callable

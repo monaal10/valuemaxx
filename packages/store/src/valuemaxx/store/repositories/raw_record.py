@@ -1,6 +1,6 @@
 """PgRawRecordRepository — JSONB raw payloads for replay + GDPR erasure (§9, H10).
 
-Fulfils :class:`~valuemaxx.core.repositories.RawRecordRepository` (virtual subclass).
+Fulfils :class:`~valuemaxx.domain.repositories.RawRecordRepository` (virtual subclass).
 ``put`` stores the raw record JSON payload *unmodified* (so inference-matching and
 replay see exactly what arrived) keyed by ``(tenant_id, record_id)``; ``get`` returns
 the payload byte/structure-identical; ``erase_by_entity`` is the GDPR/CCPA delete-by-

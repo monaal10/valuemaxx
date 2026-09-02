@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, TypeVar
 
 from pydantic import BaseModel
 from sqlalchemy import delete, select
-from valuemaxx.core.optimization import (
+from valuemaxx.domain.optimization import (
     CallSiteBaseline,
     FrontierEntry,
     LinterFinding,
@@ -15,7 +15,7 @@ from valuemaxx.core.optimization import (
     OptimizationDeployment,
     OptimizationExperiment,
 )
-from valuemaxx.core.optimization_repositories import (
+from valuemaxx.domain.optimization_repositories import (
     BaselineRepository,
     DeploymentRepository,
     ExperimentRepository,

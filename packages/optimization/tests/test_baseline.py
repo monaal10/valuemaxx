@@ -5,7 +5,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from valuemaxx.core import TenantId
-from valuemaxx.core.optimization import (
+from valuemaxx.domain.optimization import (
     BaselineCause,
     BaselineStatus,
     CallSiteBaseline,

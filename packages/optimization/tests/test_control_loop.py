@@ -8,10 +8,11 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from typing_extensions import override
-from valuemaxx.core import EvalGrade, LabelSource, ProviderKeyRef, TenantId
-from valuemaxx.core.eval import EvalGateOutcome
-from valuemaxx.core.eval.models import EvalRecommendation
-from valuemaxx.core.optimization import (
+from valuemaxx.core import EvalGrade, LabelSource, TenantId
+from valuemaxx.domain import ProviderKeyRef
+from valuemaxx.domain.eval import EvalGateOutcome
+from valuemaxx.domain.eval.models import EvalRecommendation
+from valuemaxx.domain.optimization import (
     ApplicationMode,
     OptimizationControlPolicy,
     OptimizationCycle,
@@ -19,7 +20,7 @@ from valuemaxx.core.optimization import (
     OptimizationObservation,
     OptimizationTrigger,
 )
-from valuemaxx.core.optimization_repositories import (
+from valuemaxx.domain.optimization_repositories import (
     OptimizationCycleRepository,
     OptimizationPolicyRepository,
 )

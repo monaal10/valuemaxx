@@ -28,14 +28,9 @@ import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
-from valuemaxx.core import (
-    AtmError,
-    BindingTier,
-    CorrelationId,
-    RunId,
-    WebhookResult,
-)
+from valuemaxx.core import AtmError, BindingTier, CorrelationId, RunId
 from valuemaxx.core.safelog import get_logger
+from valuemaxx.domain import WebhookResult
 from valuemaxx.outcomes.predicate import compile_expr
 
 if TYPE_CHECKING:

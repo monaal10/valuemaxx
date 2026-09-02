@@ -21,8 +21,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
-from valuemaxx.core.allocation import AllocatedLine
-from valuemaxx.core.attribution import AttributionCandidate, AttributionResult
 from valuemaxx.core.cost import CostEvent
 from valuemaxx.core.enums import (
     AllocationTier,
@@ -40,11 +38,13 @@ from valuemaxx.core.ids import (
     ReconciliationRecordId,
     RunId,
 )
-from valuemaxx.core.outcome import OutcomeBinding, OutcomeEvent
 from valuemaxx.core.provenance import ProvenanceLabel
-from valuemaxx.core.reconciliation import ReconciliationRecord
 from valuemaxx.core.run import Run
 from valuemaxx.core.tokens import TokenVector
+from valuemaxx.domain.allocation import AllocatedLine
+from valuemaxx.domain.attribution import AttributionCandidate, AttributionResult
+from valuemaxx.domain.outcome import OutcomeBinding, OutcomeEvent
+from valuemaxx.domain.reconciliation import ReconciliationRecord
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -211,7 +211,7 @@ def row_to_cost_event(row: Mapping[str, object]) -> CostEvent:
 
 
 def outcome_event_to_row(tenant_id: TenantId, model: OutcomeEvent) -> dict[str, object]:
-    """Flatten an :class:`~valuemaxx.core.outcome.OutcomeEvent` into a row dict."""
+    """Flatten an :class:`~valuemaxx.domain.outcome.OutcomeEvent` into a row dict."""
     b = model.binding
     return {
         "id": model.id,
@@ -231,7 +231,7 @@ def outcome_event_to_row(tenant_id: TenantId, model: OutcomeEvent) -> dict[str, 
 
 
 def row_to_outcome_event(row: Mapping[str, object]) -> OutcomeEvent:
-    """Rebuild an :class:`~valuemaxx.core.outcome.OutcomeEvent` from a row mapping."""
+    """Rebuild an :class:`~valuemaxx.domain.outcome.OutcomeEvent` from a row mapping."""
     bound_run = _as_opt_str(row["bound_run_id"])
     bound_tier = _as_opt_str(row["bound_tier"])
     correlation = _as_opt_str(row["correlation_id"])
@@ -259,7 +259,7 @@ def row_to_outcome_event(row: Mapping[str, object]) -> OutcomeEvent:
 
 
 def attribution_result_to_row(tenant_id: TenantId, model: AttributionResult) -> dict[str, object]:
-    """Flatten an :class:`~valuemaxx.core.attribution.AttributionResult` into a row dict."""
+    """Flatten an :class:`~valuemaxx.domain.attribution.AttributionResult` into a row dict."""
     return {
         "outcome_id": model.outcome_id,
         "tenant_id": tenant_id,
@@ -280,7 +280,7 @@ def attribution_result_to_row(tenant_id: TenantId, model: AttributionResult) -> 
 
 
 def row_to_attribution_result(row: Mapping[str, object]) -> AttributionResult:
-    """Rebuild an :class:`~valuemaxx.core.attribution.AttributionResult` from a row mapping."""
+    """Rebuild an :class:`~valuemaxx.domain.attribution.AttributionResult` from a row mapping."""
     run_id = _as_opt_str(row["run_id"])
     tier = _as_opt_str(row["tier"])
     candidates: list[AttributionCandidate] = []
@@ -311,7 +311,7 @@ def row_to_attribution_result(row: Mapping[str, object]) -> AttributionResult:
 def allocation_line_to_row(
     tenant_id: TenantId, run_id: RunId, ordinal: int, line: AllocatedLine
 ) -> dict[str, object]:
-    """Flatten an :class:`~valuemaxx.core.allocation.AllocatedLine` into a row dict.
+    """Flatten an :class:`~valuemaxx.domain.allocation.AllocatedLine` into a row dict.
 
     The ``ordinal`` preserves line order within a run (the surrogate id is derived from
     it), so ``list_for_run`` returns lines in their original sequence.
@@ -333,7 +333,7 @@ def allocation_line_to_row(
 
 
 def row_to_allocation_line(row: Mapping[str, object]) -> AllocatedLine:
-    """Rebuild an :class:`~valuemaxx.core.allocation.AllocatedLine` from a row mapping."""
+    """Rebuild an :class:`~valuemaxx.domain.allocation.AllocatedLine` from a row mapping."""
     return AllocatedLine(
         tier=AllocationTier(_as_str(row["tier"])),
         label=Provenance(_as_str(row["label"])),
@@ -352,7 +352,7 @@ def row_to_allocation_line(row: Mapping[str, object]) -> AllocatedLine:
 def reconciliation_record_to_row(
     tenant_id: TenantId, model: ReconciliationRecord
 ) -> dict[str, object]:
-    """Flatten a :class:`~valuemaxx.core.reconciliation.ReconciliationRecord` into a row."""
+    """Flatten a :class:`~valuemaxx.domain.reconciliation.ReconciliationRecord` into a row."""
     provider, project, model_name, token_class, day = model.match_key
     return {
         "id": model.id,
@@ -372,7 +372,7 @@ def reconciliation_record_to_row(
 
 
 def row_to_reconciliation_record(row: Mapping[str, object]) -> ReconciliationRecord:
-    """Rebuild a :class:`~valuemaxx.core.reconciliation.ReconciliationRecord` from a row."""
+    """Rebuild a :class:`~valuemaxx.domain.reconciliation.ReconciliationRecord` from a row."""
     return ReconciliationRecord(
         tenant_id=_as_tenant(row["tenant_id"]),
         id=ReconciliationRecordId(_as_str(row["id"])),

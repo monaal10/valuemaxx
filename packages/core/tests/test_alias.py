@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from valuemaxx.core.alias import EntityAlias, resolve_aliases
+from valuemaxx.domain.alias import EntityAlias, resolve_aliases
 
 _SESSION = ("session_id", "abc")
 _LEAD = ("lead_id", "8172")

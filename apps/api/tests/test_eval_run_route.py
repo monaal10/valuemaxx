@@ -9,7 +9,8 @@ from _api_helpers import post
 from fastapi.testclient import TestClient
 from valuemaxx.api.app import build_app
 from valuemaxx.capabilities import Registry
-from valuemaxx.core.eval import (
+from valuemaxx.core.ids import TenantId
+from valuemaxx.domain.eval import (
     CustomerEvalJob,
     EvalBaseUrlEnv,
     EvalJobArm,
@@ -17,7 +18,6 @@ from valuemaxx.core.eval import (
     EvalRunnerSpec,
     EvalRunPayload,
 )
-from valuemaxx.core.ids import TenantId
 from valuemaxx.eval.capabilities import RecordEvalRunOutput
 from valuemaxx.eval.errors import EvalRunUnavailableError
 

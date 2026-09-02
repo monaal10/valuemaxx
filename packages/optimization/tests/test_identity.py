@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from valuemaxx.core.optimization import OptimizationConfig
+from valuemaxx.domain.optimization import OptimizationConfig
 from valuemaxx.optimization.identity import compute_config_identity, infer_system_template
 
 

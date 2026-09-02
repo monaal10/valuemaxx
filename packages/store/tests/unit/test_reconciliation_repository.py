@@ -10,7 +10,7 @@ import pytest
 from _store_helpers import make_tenant
 from sqlalchemy import func, select
 from valuemaxx.core.ids import ReconciliationRecordId, TenantId
-from valuemaxx.core.reconciliation import ReconciliationRecord
+from valuemaxx.domain.reconciliation import ReconciliationRecord
 from valuemaxx.store.repositories.reconciliation import PgReconciliationRepository
 from valuemaxx.store.tables import reconciliation_record as recon_table
 

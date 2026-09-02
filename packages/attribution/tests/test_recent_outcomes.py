@@ -32,16 +32,8 @@ from valuemaxx.attribution.capabilities import (
     bind_runtime,
 )
 from valuemaxx.capabilities import Mode, Registry, Surface
-from valuemaxx.core import (
-    BindingTier,
-    OutcomeBinding,
-    OutcomeEvent,
-    OutcomeEventId,
-    OutcomeEventRepository,
-    RunId,
-    SignalClass,
-    TenantId,
-)
+from valuemaxx.core import BindingTier, OutcomeEventId, RunId, SignalClass, TenantId
+from valuemaxx.domain import OutcomeBinding, OutcomeEvent, OutcomeEventRepository
 
 _NOW = utc(2026, 1, 10, 12, 0)
 

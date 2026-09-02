@@ -1,6 +1,6 @@
 """Resolving an authenticated principal from a session or an ingest key.
 
-The domain type (:class:`~valuemaxx.core.auth.Principal`) lives in ``core`` like every
+The domain type (:class:`~valuemaxx.domain.auth.Principal`) lives in ``core`` like every
 other domain type; this package holds only the mechanics of earning one.
 """
 

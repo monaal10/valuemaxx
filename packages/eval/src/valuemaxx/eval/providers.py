@@ -27,12 +27,14 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, cast
 
-from valuemaxx.core import AtmError, ProviderKeyRef, TokenVector
+from valuemaxx.core import AtmError, TokenVector
 from valuemaxx.eval.replay import CandidateCompletion
 from valuemaxx.eval.types import TaskType, is_reconstructible_task
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
+
+    from valuemaxx.domain import ProviderKeyRef
 
     KeyResolver = Callable[[ProviderKeyRef], str]
 

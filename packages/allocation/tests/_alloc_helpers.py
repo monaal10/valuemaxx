@@ -13,9 +13,6 @@ from uuid import UUID
 
 from typing_extensions import override
 from valuemaxx.core import (
-    AllocatedLine,
-    AllocatedRollup,
-    AllocationRepository,
     AttemptId,
     CaptureGranularity,
     CostEvent,
@@ -26,6 +23,7 @@ from valuemaxx.core import (
     TenantId,
     TokenVector,
 )
+from valuemaxx.domain import AllocatedLine, AllocatedRollup, AllocationRepository
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

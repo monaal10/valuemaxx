@@ -6,7 +6,7 @@ import hashlib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from valuemaxx.core.optimization import EvidenceTier, LinterFinding, LinterFindingKind
+from valuemaxx.domain.optimization import EvidenceTier, LinterFinding, LinterFindingKind
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

@@ -12,7 +12,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 from pydantic import BaseModel
-from valuemaxx.core.rollup import RollupConfidence, RunCostRollup
+from valuemaxx.domain.rollup import RollupConfidence, RunCostRollup
 
 from tests.conformance.rulebase import Rule, RuleKind
 

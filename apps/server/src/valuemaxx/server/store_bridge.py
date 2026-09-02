@@ -11,7 +11,7 @@ caller until the coroutine completes.
 Keeping the engine and all its calls on one loop is mandatory: an ``aiosqlite`` /
 ``asyncpg`` connection is bound to the loop that created it, so the portal owns the
 engine's entire lifecycle. The sync wrappers (:class:`SyncCostEventRepository`) are
-real :class:`~valuemaxx.core.repositories.CostEventRepository` subclasses, so they
+real :class:`~valuemaxx.domain.repositories.CostEventRepository` subclasses, so they
 satisfy the synchronous core ABC the capture/metrics runtimes expect.
 """
 
@@ -22,14 +22,15 @@ from typing import TYPE_CHECKING, Self
 
 from anyio.from_thread import BlockingPortal, start_blocking_portal
 from typing_extensions import override
-from valuemaxx.core.eval.repositories import (
+from valuemaxx.core.repositories import CostEventRepository, RawRecordRepository, RunRepository
+from valuemaxx.domain.eval.repositories import (
     EvalArtifactRepository,
     EvalDatasetRepository,
     EvalJobRepository,
     EvalRecommendationRepository,
     EvalRepoBindingRepository,
 )
-from valuemaxx.core.optimization_repositories import (
+from valuemaxx.domain.optimization_repositories import (
     BaselineRepository,
     DeploymentRepository,
     ExperimentRepository,
@@ -38,13 +39,7 @@ from valuemaxx.core.optimization_repositories import (
     OptimizationCycleRepository,
     OptimizationPolicyRepository,
 )
-from valuemaxx.core.repositories import (
-    CostEventRepository,
-    OutcomeEventRepository,
-    RawRecordRepository,
-    ReviewQueue,
-    RunRepository,
-)
+from valuemaxx.domain.repositories import OutcomeEventRepository, ReviewQueue
 from valuemaxx.store.engine import create_engine, create_sessionmaker
 from valuemaxx.store.migrations_api import upgrade_to_head
 from valuemaxx.store.repositories import (
@@ -78,13 +73,14 @@ if TYPE_CHECKING:
     from types import TracebackType
 
     from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
-    from valuemaxx.core.alias import EntityAlias
-    from valuemaxx.core.connection import ConnectionRecord
     from valuemaxx.core.cost import CostEvent
-    from valuemaxx.core.eval import EvalArtifact, EvalJobRecord, EvalRepoBinding
-    from valuemaxx.core.eval.models import EvalDataset, EvalRecommendation
     from valuemaxx.core.ids import OutcomeEventId, RunId, TenantId
-    from valuemaxx.core.optimization import (
+    from valuemaxx.core.run import Run
+    from valuemaxx.domain.alias import EntityAlias
+    from valuemaxx.domain.connection import ConnectionRecord
+    from valuemaxx.domain.eval import EvalArtifact, EvalJobRecord, EvalRepoBinding
+    from valuemaxx.domain.eval.models import EvalDataset, EvalRecommendation
+    from valuemaxx.domain.optimization import (
         CallSiteBaseline,
         FrontierEntry,
         LinterFinding,
@@ -93,8 +89,7 @@ if TYPE_CHECKING:
         OptimizationDeployment,
         OptimizationExperiment,
     )
-    from valuemaxx.core.outcome import OutcomeEvent
-    from valuemaxx.core.run import Run
+    from valuemaxx.domain.outcome import OutcomeEvent
 
 
 class StoreBridge:
@@ -188,17 +183,17 @@ class StoreBridge:
 
     @property
     def cost_events(self) -> SyncCostEventRepository:
-        """A synchronous :class:`~valuemaxx.core.repositories.CostEventRepository`."""
+        """A synchronous :class:`~valuemaxx.domain.repositories.CostEventRepository`."""
         return SyncCostEventRepository(self._portal, self._cost_events)
 
     @property
     def outcome_events(self) -> SyncOutcomeEventRepository:
-        """A synchronous :class:`~valuemaxx.core.repositories.OutcomeEventRepository`."""
+        """A synchronous :class:`~valuemaxx.domain.repositories.OutcomeEventRepository`."""
         return SyncOutcomeEventRepository(self._portal, self._outcome_events)
 
     @property
     def runs(self) -> SyncRunRepository:
-        """A synchronous :class:`~valuemaxx.core.repositories.RunRepository`.
+        """A synchronous :class:`~valuemaxx.domain.repositories.RunRepository`.
 
         The metrics executor uses this to resolve a cost event's ``run_id`` to its
         ``Run.agent_name`` when a metric groups cost by ``agent_name``.
@@ -227,7 +222,7 @@ class StoreBridge:
 
     @property
     def review_queue(self) -> SyncReviewQueue:
-        """A synchronous :class:`~valuemaxx.core.repositories.ReviewQueue`.
+        """A synchronous :class:`~valuemaxx.domain.repositories.ReviewQueue`.
 
         The attribution cascade writes candidate/likely bindings here for a human to
         confirm; ``list_review_queue`` reads exactly what it wrote.
@@ -328,7 +323,7 @@ class SyncCostEventRepository(CostEventRepository):
 
     Every method forwards the corresponding async repository coroutine into the
     portal and blocks until it completes, so this satisfies the synchronous core
-    :class:`~valuemaxx.core.repositories.CostEventRepository` ABC that the
+    :class:`~valuemaxx.domain.repositories.CostEventRepository` ABC that the
     capture/metrics runtimes are typed against.
     """
 
@@ -392,7 +387,7 @@ class SyncRunRepository(RunRepository):
 
     Every method forwards the corresponding async repository coroutine into the
     portal and blocks until it completes, so this satisfies the synchronous core
-    :class:`~valuemaxx.core.repositories.RunRepository` ABC the metrics executor
+    :class:`~valuemaxx.domain.repositories.RunRepository` ABC the metrics executor
     uses to resolve a run's ``agent_name`` for cost-by-agent grouping.
     """
 

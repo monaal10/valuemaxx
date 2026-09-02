@@ -18,7 +18,8 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from valuemaxx.core import AllocatedLine, AllocationTier, ConfidenceLabel, Provenance
+from valuemaxx.core import AllocationTier, ConfidenceLabel, Provenance
+from valuemaxx.domain import AllocatedLine
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

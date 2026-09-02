@@ -31,8 +31,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from valuemaxx.auth.secrets import SecretBox
-    from valuemaxx.core.eval.models import ProviderKeyRef
-    from valuemaxx.core.provider_key import ProviderCredential
+    from valuemaxx.domain.eval.models import ProviderKeyRef
+    from valuemaxx.domain.provider_key import ProviderCredential
 
     ActiveKeyLookup = Callable[[TenantId, str], "ProviderCredential | None"]
 

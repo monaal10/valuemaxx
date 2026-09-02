@@ -1,6 +1,6 @@
 """PgEvalDatasetRepository — versioned eval datasets stored as JSON artifacts (§8.3).
 
-Fulfils :class:`~valuemaxx.core.eval.EvalDatasetRepository` (virtual subclass). Each
+Fulfils :class:`~valuemaxx.domain.eval.EvalDatasetRepository` (virtual subclass). Each
 dataset is stored as one row per ``(tenant_id, id)`` carrying the full dataset JSON
 (the stratified cases round-trip exactly); ``upsert`` overwrites with the newest
 version so ``get`` returns the latest. Reads are tenant-scoped.
@@ -11,8 +11,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from sqlalchemy import select
-from valuemaxx.core.eval import EvalDataset
-from valuemaxx.core.eval.repositories import EvalDatasetRepository
+from valuemaxx.domain.eval import EvalDataset
+from valuemaxx.domain.eval.repositories import EvalDatasetRepository
 from valuemaxx.store.repositories._base import BaseRepository, upsert_stmt
 from valuemaxx.store.tables import eval_dataset as dataset_table
 from valuemaxx.store.tenant_guard import require_tenant

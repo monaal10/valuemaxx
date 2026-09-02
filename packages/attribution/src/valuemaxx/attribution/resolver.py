@@ -18,11 +18,8 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar, final
 
-from valuemaxx.core import (
-    AttributionCandidate,
-    BindingTier,
-    HonestyInvariantError,
-)
+from valuemaxx.core import BindingTier, HonestyInvariantError
+from valuemaxx.domain import AttributionCandidate
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

@@ -43,9 +43,10 @@ from valuemaxx.attribution.capabilities import (
 from valuemaxx.attribution.capabilities import (
     bind_runtime as bind_attribution_runtime,
 )
-from valuemaxx.core.alias import EntityAlias
-from valuemaxx.core.repositories import ReviewQueue, RunRepository
+from valuemaxx.core.repositories import RunRepository
 from valuemaxx.core.wire import BAGGAGE_RUN_ID_KEY
+from valuemaxx.domain.alias import EntityAlias
+from valuemaxx.domain.repositories import ReviewQueue
 
 _API_KEYS = {"key-a": "tenant-a", "key-b": "tenant-b"}
 _WEBHOOK_SECRET = b"shhh-webhook-secret"

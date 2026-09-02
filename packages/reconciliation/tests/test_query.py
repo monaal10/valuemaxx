@@ -5,7 +5,8 @@ from __future__ import annotations
 from decimal import Decimal
 
 import pytest
-from valuemaxx.core import DriftAlert, ProvenanceBreakdown, ReconciliationState
+from valuemaxx.core import ReconciliationState
+from valuemaxx.domain import DriftAlert, ProvenanceBreakdown
 from valuemaxx.reconciliation.query import CostSlice, ReconciliationView, build_breakdown
 
 

@@ -31,8 +31,9 @@ from decimal import Decimal
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
-from valuemaxx.core import BindingTier, RollupConfidence, SignalClass
-from valuemaxx.core.alias import EntityAlias, resolve_aliases
+from valuemaxx.core import BindingTier, SignalClass
+from valuemaxx.domain import RollupConfidence
+from valuemaxx.domain.alias import EntityAlias, resolve_aliases
 from valuemaxx.metrics.grammar import (
     Dimension,
     Measure,
@@ -49,15 +50,9 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
     from datetime import datetime
 
-    from valuemaxx.core import (
-        CostEvent,
-        CostEventRepository,
-        OutcomeEvent,
-        OutcomeEventRepository,
-        RunId,
-        RunRepository,
-        TenantId,
-    )
+    from valuemaxx.core import CostEvent, RunId, TenantId
+    from valuemaxx.core.repositories import CostEventRepository, RunRepository
+    from valuemaxx.domain import OutcomeEvent, OutcomeEventRepository
     from valuemaxx.metrics.compiler import QueryPlan
     from valuemaxx.metrics.propagation import DenominatorBreakdown
 

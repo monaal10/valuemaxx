@@ -8,7 +8,8 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 from valuemaxx.core.enums import LABEL_SOURCE_STRENGTH, LabelSource
-from valuemaxx.core.eval import (
+from valuemaxx.core.ids import TenantId
+from valuemaxx.domain.eval import (
     CustomerEvalJob,
     CustomerEvalRunResult,
     EvalArmResult,
@@ -18,7 +19,6 @@ from valuemaxx.core.eval import (
     EvalJobArm,
     EvalNotEvaluatedReason,
 )
-from valuemaxx.core.ids import TenantId
 
 _TENANT = TenantId(uuid4())
 _DEADLINE = datetime(2026, 8, 31, 12, 40, tzinfo=UTC)
@@ -64,7 +64,7 @@ def _result(**over: object) -> CustomerEvalRunResult:
 
 def test_customer_eval_is_a_rung_that_can_never_be_reliable() -> None:
     """A customer suite proves their PROXY for the outcome held, not the outcome."""
-    from valuemaxx.core.eval.models import _RELIABLE_LABEL_SOURCES
+    from valuemaxx.domain.eval.models import _RELIABLE_LABEL_SOURCES
 
     assert LabelSource.CUSTOMER_EVAL in LabelSource
     assert LabelSource.CUSTOMER_EVAL not in _RELIABLE_LABEL_SOURCES

@@ -17,8 +17,8 @@ from pydantic import model_validator
 from valuemaxx.core.base import StrictModel, TenantScopedModel
 from valuemaxx.core.enums import AllocationTier, ConfidenceLabel, Provenance
 from valuemaxx.core.ids import RunId
-from valuemaxx.core.reconciliation import ProvenanceBreakdown
-from valuemaxx.core.rollup import RollupConfidence
+from valuemaxx.domain.reconciliation import ProvenanceBreakdown
+from valuemaxx.domain.rollup import RollupConfidence
 
 
 class AllocatedLine(StrictModel):

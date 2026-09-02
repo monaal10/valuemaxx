@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from valuemaxx.core import DriftAlert
+from valuemaxx.domain import DriftAlert
 
 # The fixed catalogue of reconciliation drift causes (§5.3). Ranking reorders this
 # list per drift direction; it never adds a cause outside the catalogue.

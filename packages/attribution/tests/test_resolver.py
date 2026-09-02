@@ -19,13 +19,8 @@ from valuemaxx.attribution.resolver import (
     Resolver,
     no_match,
 )
-from valuemaxx.core import (
-    AttributionCandidate,
-    BindingTier,
-    HonestyInvariantError,
-    OutcomeEventId,
-    RunId,
-)
+from valuemaxx.core import BindingTier, HonestyInvariantError, OutcomeEventId, RunId
+from valuemaxx.domain import AttributionCandidate
 
 
 def _ctx() -> ResolveContext:

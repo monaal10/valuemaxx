@@ -24,7 +24,7 @@ from valuemaxx.onboarding.propose import build_proposal
 from valuemaxx.onboarding.redact import redact
 
 if TYPE_CHECKING:
-    from valuemaxx.core import SignalClassMapper
+    from valuemaxx.domain import SignalClassMapper
     from valuemaxx.onboarding.capabilities import ScanSite
 
 _WORD = re.compile(r"[a-z0-9]+")

@@ -24,7 +24,7 @@ from valuemaxx.capabilities import Registry
 
 if TYPE_CHECKING:
     import httpx
-    from valuemaxx.core.auth import Principal
+    from valuemaxx.domain.auth import Principal
 
 
 class _HttpClient(Protocol):

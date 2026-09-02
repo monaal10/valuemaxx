@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from valuemaxx.core import TenantId
-from valuemaxx.core.connection import ConnectionRecord, ConnectionStatus
+from valuemaxx.domain.connection import ConnectionRecord, ConnectionStatus
 from valuemaxx.outcomes.connection_service import ConnectionService
 from valuemaxx.outcomes.connections import hash_inbound_token
 

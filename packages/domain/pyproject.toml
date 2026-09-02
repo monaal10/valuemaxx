@@ -1,0 +1,22 @@
+[project]
+name = "valuemaxx-domain"
+version = "0.0.0"
+description = "AI Margin Intelligence — the backend's own model. Never published."
+requires-python = ">=3.11"
+license = "LicenseRef-Proprietary"
+classifiers = ["Private :: Do Not Upload"]
+dependencies = [
+    "pydantic>=2.7",
+    "valuemaxx-core",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+only-include = ["src/valuemaxx/domain"]
+sources = ["src"]
+
+[tool.uv.sources]
+valuemaxx-core = { workspace = true }

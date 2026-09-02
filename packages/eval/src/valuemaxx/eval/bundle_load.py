@@ -20,8 +20,8 @@ from valuemaxx.core import AtmError
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-    from valuemaxx.core.eval import EvalBundleManifest
     from valuemaxx.core.ids import TenantId
+    from valuemaxx.domain.eval import EvalBundleManifest
 
 # Long enough that two call sites will not collide, short enough to stay inside the
 # 63-character label limit with the prefix.

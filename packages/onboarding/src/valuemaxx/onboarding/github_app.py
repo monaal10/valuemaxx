@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Final, Protocol
 
-from valuemaxx.core.eval import EVAL_WORKFLOW_FILENAME
+from valuemaxx.domain.eval import EVAL_WORKFLOW_FILENAME
 from valuemaxx.onboarding.capabilities import PullRequest
 from valuemaxx.onboarding.errors import GithubDispatchError, GithubScopeError
 from valuemaxx.onboarding.redact import assert_no_secret

@@ -22,7 +22,9 @@ from valuemaxx.core import BindingTier
 if TYPE_CHECKING:
     from datetime import timedelta
 
-    from valuemaxx.core import AttributionCandidate, LlmJudge, Run, RunRepository
+    from valuemaxx.core import LlmJudge, Run
+    from valuemaxx.core.repositories import RunRepository
+    from valuemaxx.domain import AttributionCandidate
 
 _DEFAULT_THRESHOLD = 0.5
 

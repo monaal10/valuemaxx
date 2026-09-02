@@ -21,7 +21,7 @@ from valuemaxx.outcomes.signal import SystemSignalClassMapper
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-    from valuemaxx.core import OutcomesPredicateValidator
+    from valuemaxx.domain import OutcomesPredicateValidator
 
 _MATCH_KINDS: tuple[str, ...] = (
     "function",

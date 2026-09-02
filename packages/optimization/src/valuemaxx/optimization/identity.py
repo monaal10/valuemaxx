@@ -14,12 +14,12 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from valuemaxx.core.optimization import ConfigIdentity
+from valuemaxx.domain.optimization import ConfigIdentity
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-    from valuemaxx.core.optimization import OptimizationConfig
+    from valuemaxx.domain.optimization import OptimizationConfig
 
 _WEAK_THRESHOLD = Decimal("0.3")
 

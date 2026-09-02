@@ -7,7 +7,7 @@ A rollup is detected three ways:
 
 * a flat ``minimum_tier`` + ``confidence_distribution`` on the model itself
   (e.g. the allocation rollup);
-* a nested :class:`~valuemaxx.core.rollup.RollupConfidence` in a ``confidence``
+* a nested :class:`~valuemaxx.domain.rollup.RollupConfidence` in a ``confidence``
   field;
 * a tuple of cells each carrying a ``confidence`` (e.g. a metric result).
 

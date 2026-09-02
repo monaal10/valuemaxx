@@ -7,14 +7,14 @@ from typing import TYPE_CHECKING
 from uuid import uuid4
 
 import pytest
-from valuemaxx.core.eval import (
+from valuemaxx.core.ids import TenantId
+from valuemaxx.domain.eval import (
     EvalArtifact,
     EvalBaseUrlEnv,
     EvalEgressTier,
     EvalOutputFormat,
     EvalRunnerSpec,
 )
-from valuemaxx.core.ids import TenantId
 from valuemaxx.store.repositories import PgEvalArtifactRepository
 
 if TYPE_CHECKING:

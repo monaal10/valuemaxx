@@ -22,7 +22,7 @@ from valuemaxx.api.dashboard import (
     _SPEND_BY_MODEL,  # pyright: ignore[reportPrivateUsage]
     DashboardMetric,
 )
-from valuemaxx.core import MetricDefinition
+from valuemaxx.domain import MetricDefinition
 from valuemaxx.metrics.grammar import validate_definition
 
 _EMBEDDED: tuple[DashboardMetric, ...] = (

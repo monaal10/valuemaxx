@@ -17,7 +17,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from valuemaxx.allocation._allocator import allocate
-from valuemaxx.core import AllocatedLine, AllocationTier, ConfidenceLabel, Provenance
+from valuemaxx.core import AllocationTier, ConfidenceLabel, Provenance
+from valuemaxx.domain import AllocatedLine
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

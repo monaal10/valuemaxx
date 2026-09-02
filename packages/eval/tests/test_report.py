@@ -7,7 +7,8 @@ from dataclasses import replace
 from decimal import Decimal
 from uuid import UUID
 
-from valuemaxx.core import EvalGrade, EvalRecommendation, LabelSource, TenantId
+from valuemaxx.core import EvalGrade, LabelSource, TenantId
+from valuemaxx.domain import EvalRecommendation
 from valuemaxx.eval.grade import CaseGrade
 from valuemaxx.eval.report import (
     RecommendationInputs,

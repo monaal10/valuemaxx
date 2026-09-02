@@ -22,14 +22,8 @@ from __future__ import annotations
 from decimal import ROUND_HALF_EVEN, Decimal
 from typing import TYPE_CHECKING
 
-from valuemaxx.core import (
-    AllocatedLine,
-    AllocatedRollup,
-    BindingTier,
-    ConfidenceLabel,
-    ProvenanceBreakdown,
-    RollupConfidence,
-)
+from valuemaxx.core import BindingTier, ConfidenceLabel
+from valuemaxx.domain import AllocatedLine, AllocatedRollup, ProvenanceBreakdown, RollupConfidence
 
 if TYPE_CHECKING:
     from valuemaxx.allocation.tier1 import Tier1Result

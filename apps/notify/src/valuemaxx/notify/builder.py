@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from decimal import Decimal
 
     from valuemaxx.core import Provenance, TenantId
-    from valuemaxx.core.rollup import RollupConfidence
+    from valuemaxx.domain.rollup import RollupConfidence
 
 # Least-trusted -> most-trusted (mirrors core's tier order); the rank lets a display
 # floor keep only the metrics that clear it.

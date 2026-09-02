@@ -12,6 +12,7 @@ license = "LicenseRef-Proprietary"
 # web framework. A heavy install is a slow job on someone else's machine.
 dependencies = [
     "valuemaxx-core",
+    "valuemaxx-domain",
     "valuemaxx-eval",
 ]
 
@@ -30,4 +31,5 @@ packages = ["src/valuemaxx"]
 
 [tool.uv.sources]
 valuemaxx-core = { workspace = true }
+valuemaxx-domain = { workspace = true }
 valuemaxx-eval = { workspace = true }

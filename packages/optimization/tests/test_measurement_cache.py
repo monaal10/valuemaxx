@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from valuemaxx.core.optimization import MeasurementStaleReason, MeasurementSubstrate
+from valuemaxx.domain.optimization import MeasurementStaleReason, MeasurementSubstrate
 from valuemaxx.optimization.baseline import (
     ALIAS_MEASUREMENT_TTL,
     measurement_fingerprint,
@@ -139,7 +139,7 @@ def test_customer_evals_are_an_opt_in_addition_never_a_replacement() -> None:
     recommending a change to it, so the policy carries a boolean for the EXTRA gate
     rather than a three-way substrate choice that could switch replay off.
     """
-    from valuemaxx.core.optimization import OptimizationControlPolicy
+    from valuemaxx.domain.optimization import OptimizationControlPolicy
 
     fields = OptimizationControlPolicy.model_fields
     assert "customer_evals_enabled" in fields

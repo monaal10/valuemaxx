@@ -18,7 +18,7 @@ from decimal import Decimal
 
 from valuemaxx.core.base import StrictModel
 from valuemaxx.core.enums import CausalEvidence
-from valuemaxx.core.rollup import RollupConfidence
+from valuemaxx.domain.rollup import RollupConfidence
 
 
 class MetricCell(StrictModel):

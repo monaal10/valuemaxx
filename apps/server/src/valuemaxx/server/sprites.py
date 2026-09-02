@@ -46,7 +46,7 @@ from valuemaxx.eval.sandbox import build_network_policy
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-    from valuemaxx.core.eval import EvalBundleManifest
+    from valuemaxx.domain.eval import EvalBundleManifest
     from valuemaxx.eval.sandbox import SandboxLaunchRequest
 
 # Where an uploaded suite lives inside its sprite, and where its command runs.

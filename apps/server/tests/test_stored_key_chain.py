@@ -18,7 +18,7 @@ import pytest
 from _server_helpers import post_json
 from fastapi.testclient import TestClient
 from valuemaxx.auth.secrets import generate_master_key
-from valuemaxx.core.eval.models import ProviderKeyRef
+from valuemaxx.domain.eval.models import ProviderKeyRef
 from valuemaxx.optimization.capabilities import STORED_SECRET_REF
 from valuemaxx.server.app import create_app
 from valuemaxx.server.settings import ServerSettings

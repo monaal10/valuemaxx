@@ -20,9 +20,10 @@ def package_src(pkg: str, *, app: bool = False) -> Path:
     return root / pkg / "src" / "valuemaxx" / pkg
 
 
-# core and capabilities are the spine every logic package may import; they are not
-# themselves logic, so a rule about logic never scans them.
-_NOT_LOGIC = frozenset({"core", "capabilities"})
+# core, domain and capabilities are type homes and the capability spine, not logic, so
+# a rule about logic never scans them. `domain` joined when core split into the
+# published CONTRACT (core) and the backend's own model (domain).
+_NOT_LOGIC = frozenset({"core", "domain", "capabilities"})
 
 
 def logic_packages() -> tuple[str, ...]:

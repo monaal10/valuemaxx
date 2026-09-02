@@ -17,7 +17,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from sqlalchemy import select
-from valuemaxx.core.alias import EntityAlias
+from valuemaxx.domain.alias import EntityAlias
 from valuemaxx.store.repositories._base import BaseRepository, upsert_stmt
 from valuemaxx.store.tables import entity_alias as alias_table
 from valuemaxx.store.tenant_guard import require_tenant

@@ -20,8 +20,8 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from valuemaxx.api.errors import AuthError
-from valuemaxx.core.auth import Principal, PrincipalKind
 from valuemaxx.core.ids import TenantId
+from valuemaxx.domain.auth import Principal, PrincipalKind
 
 if TYPE_CHECKING:
     from valuemaxx.auth.port import IngestKeyDirectory, SessionVerifier
@@ -103,7 +103,7 @@ class PrincipalResolver:
         where :meth:`resolve` is strict: it returns whatever the key maps to.
 
         A session, by contrast, always yields a real ``TenantId``, because it came
-        through :class:`~valuemaxx.core.auth.Principal` to get here.
+        through :class:`~valuemaxx.domain.auth.Principal` to get here.
 
         Once ingest keys are issued rather than configured (and are therefore always
         UUID-mapped), this should collapse into ``resolve`` and stop being lenient.

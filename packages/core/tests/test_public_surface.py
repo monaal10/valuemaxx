@@ -6,6 +6,7 @@ import ast
 from pathlib import Path
 
 import valuemaxx.core
+import valuemaxx.domain
 
 _INIT_PATH = Path(valuemaxx.core.__file__)
 
@@ -101,12 +102,30 @@ _EXPECTED_PUBLIC = {
 
 
 def test_public_surface_complete() -> None:
-    """test_public_surface_complete: every foundation symbol is importable + in __all__."""
-    exported = set(valuemaxx.core.__all__)
+    """test_public_surface_complete: every foundation symbol is importable + in __all__.
+
+    Checked across BOTH type homes. The contract/domain split moved 73 of these names
+    into ``valuemaxx.domain``; the freeze is over the symbols, not over which package
+    ended up holding them, so narrowing this to core would have halved the subject.
+    """
+    exported = set(valuemaxx.core.__all__) | set(valuemaxx.domain.__all__)
     missing = _EXPECTED_PUBLIC - exported
-    assert not missing, f"missing from valuemaxx.core.__all__: {sorted(missing)}"
+    assert not missing, f"missing from the typed surface: {sorted(missing)}"
     for name in _EXPECTED_PUBLIC:
-        assert hasattr(valuemaxx.core, name), f"valuemaxx.core has no attribute {name!r}"
+        assert hasattr(valuemaxx.core, name) or hasattr(valuemaxx.domain, name), (
+            f"neither valuemaxx.core nor valuemaxx.domain has {name!r}"
+        )
+
+
+def test_each_type_has_exactly_one_home() -> None:
+    """test_each_type_has_exactly_one_home: the two surfaces do not overlap.
+
+    A name exported by both packages would mean two import sites for one type, and the
+    next edit would pick whichever it happened to see. Only possible to state since the
+    split; before it there was one surface and nothing to disagree with.
+    """
+    both = set(valuemaxx.core.__all__) & set(valuemaxx.domain.__all__)
+    assert both == set(), f"exported by both core and domain: {sorted(both)}"
 
 
 def test_all_is_explicit_and_sorted_unique() -> None:

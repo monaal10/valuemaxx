@@ -74,7 +74,7 @@ def test_candidate_factory_runs_deepseek_with_its_native_chat_contract(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Replay is provider-agnostic; the Anthropic judge must not own candidate calls."""
-    from valuemaxx.core import ProviderKeyRef
+    from valuemaxx.domain import ProviderKeyRef
 
     monkeypatch.setenv("DEEPSEEK_EVAL_KEY", "deepseek-secret")
     http = FakePost({"choices": [{"message": {"content": '{"response":["hello"]}'}}]})
@@ -96,7 +96,7 @@ def test_candidate_replay_retains_provider_usage_for_experiment_costing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The paid replay cannot report experiment spend after discarding usage."""
-    from valuemaxx.core import ProviderKeyRef
+    from valuemaxx.domain import ProviderKeyRef
 
     monkeypatch.setenv("DEEPSEEK_EVAL_KEY", "deepseek-secret")
     http = FakePost(
@@ -127,7 +127,7 @@ def test_candidate_replay_preserves_the_captured_chat_contract(
     """System roles and structured-output constraints survive a model replay."""
     import json
 
-    from valuemaxx.core import ProviderKeyRef
+    from valuemaxx.domain import ProviderKeyRef
 
     monkeypatch.setenv("DEEPSEEK_EVAL_KEY", "deepseek-secret")
     http = FakePost({"choices": [{"message": {"content": "{}"}}]})
@@ -167,7 +167,7 @@ def test_anthropic_candidate_replay_preserves_system_and_messages(
 ) -> None:
     import json
 
-    from valuemaxx.core import ProviderKeyRef
+    from valuemaxx.domain import ProviderKeyRef
 
     monkeypatch.setenv("ANTHROPIC_EVAL_KEY", "anthropic-secret")
     http = FakePost({"content": [{"type": "text", "text": "ok"}]})

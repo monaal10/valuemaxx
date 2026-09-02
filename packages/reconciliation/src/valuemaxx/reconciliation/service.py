@@ -26,13 +26,8 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from valuemaxx.core import (
-    DriftAlert,
-    Provenance,
-    ProvenanceLabel,
-    ReconciliationRecord,
-    ReconciliationRecordId,
-)
+from valuemaxx.core import Provenance, ProvenanceLabel, ReconciliationRecordId
+from valuemaxx.domain import DriftAlert, ReconciliationRecord
 from valuemaxx.reconciliation.drift import classify_drift, drift_pct
 from valuemaxx.reconciliation.proration import prorate, proration_factor
 

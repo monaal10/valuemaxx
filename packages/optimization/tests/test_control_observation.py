@@ -10,13 +10,13 @@ from valuemaxx.core import (
     CostEvent,
     CostEventId,
     Provenance,
-    ProviderKeyRef,
     RunId,
     TenantId,
 )
-from valuemaxx.core.optimization import ApplicationMode, OptimizationControlPolicy
 from valuemaxx.core.provenance import ProvenanceLabel
 from valuemaxx.core.tokens import TokenVector
+from valuemaxx.domain import ProviderKeyRef
+from valuemaxx.domain.optimization import ApplicationMode, OptimizationControlPolicy
 from valuemaxx.optimization.control import observe_cost_events
 
 TENANT = TenantId(UUID("44444444-4444-4444-4444-444444444444"))

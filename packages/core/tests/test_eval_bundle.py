@@ -12,7 +12,8 @@ from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
-from valuemaxx.core.eval import (
+from valuemaxx.core.ids import TenantId
+from valuemaxx.domain.eval import (
     MAX_BUNDLE_BYTES,
     MAX_BUNDLE_FILE_BYTES,
     MAX_BUNDLE_FILES,
@@ -23,7 +24,6 @@ from valuemaxx.core.eval import (
     EvalOutputFormat,
     EvalRunnerSpec,
 )
-from valuemaxx.core.ids import TenantId
 
 _TENANT = TenantId(uuid4())
 _NOW = datetime(2026, 9, 1, 12, 0, tzinfo=UTC)

@@ -41,7 +41,8 @@ def foundation_advisory_results_are_not_billing_grade() -> list[str]:
     """
     from uuid import UUID
 
-    from valuemaxx.core import AttributionResult, BindingTier, OutcomeEventId, RunId, TenantId
+    from valuemaxx.core import BindingTier, OutcomeEventId, RunId, TenantId
+    from valuemaxx.domain import AttributionResult
 
     offenders: list[str] = []
     for tier in (BindingTier.CANDIDATE, BindingTier.LIKELY):

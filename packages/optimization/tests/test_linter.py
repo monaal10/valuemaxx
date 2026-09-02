@@ -3,7 +3,7 @@ from __future__ import annotations
 from uuid import UUID
 
 from valuemaxx.core import TenantId
-from valuemaxx.core.optimization import LinterFindingKind
+from valuemaxx.domain.optimization import LinterFindingKind
 from valuemaxx.optimization.linter import PromptBlock, TrafficCall, lint_traffic
 
 TENANT = TenantId(UUID("11111111-1111-1111-1111-111111111111"))

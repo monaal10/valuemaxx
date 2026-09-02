@@ -12,7 +12,7 @@ import inspect
 from dataclasses import FrozenInstanceError
 
 import pytest
-from valuemaxx.core import MetricDefinition
+from valuemaxx.domain import MetricDefinition
 from valuemaxx.metrics.compiler import (
     JoinStrategy,
     QueryPlan,

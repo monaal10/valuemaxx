@@ -9,7 +9,8 @@ from uuid import UUID
 
 import pytest
 from typing_extensions import override
-from valuemaxx.core.eval import (
+from valuemaxx.core.ids import TenantId
+from valuemaxx.domain.eval import (
     EvalBaseUrlEnv,
     EvalBundleFile,
     EvalBundleManifest,
@@ -17,11 +18,10 @@ from valuemaxx.core.eval import (
     EvalOutputFormat,
     EvalRunnerSpec,
 )
-from valuemaxx.core.eval.repositories import (
+from valuemaxx.domain.eval.repositories import (
     EvalDatasetRepository,
     EvalRecommendationRepository,
 )
-from valuemaxx.core.ids import TenantId
 from valuemaxx.eval.errors import EvalError
 from valuemaxx.eval.runner import LaunchResult
 from valuemaxx.eval.service import EvalService, UploadedBundle
@@ -29,7 +29,7 @@ from valuemaxx.eval.service import EvalService, UploadedBundle
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-    from valuemaxx.core import EvalDataset, EvalRecommendation
+    from valuemaxx.domain import EvalDataset, EvalRecommendation
     from valuemaxx.eval.sandbox import SandboxLaunchRequest
     from valuemaxx.eval.types import TaskType
 

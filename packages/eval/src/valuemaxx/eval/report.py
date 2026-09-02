@@ -20,8 +20,9 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from valuemaxx.core import EvalRecommendation, LabelSource
+from valuemaxx.core import LabelSource
 from valuemaxx.core.enums import LABEL_SOURCE_STRENGTH
+from valuemaxx.domain import EvalRecommendation
 from valuemaxx.eval.grade import grade_for_label_source
 from valuemaxx.eval.stats import wilson_ci
 

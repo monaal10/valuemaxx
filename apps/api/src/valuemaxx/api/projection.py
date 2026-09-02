@@ -36,8 +36,8 @@ from valuemaxx.api.principal import (
 from valuemaxx.api.webhooks import verify_signature
 from valuemaxx.attribution.capabilities import attribution_request_scope
 from valuemaxx.capabilities import Mode, Surface
-from valuemaxx.core.alias import EntityAlias
 from valuemaxx.core.ids import TenantId
+from valuemaxx.domain.alias import EntityAlias
 from valuemaxx.eval.errors import EvalNotWiredError, EvalRunUnavailableError
 from valuemaxx.metrics.capabilities import metric_tenant_scope
 

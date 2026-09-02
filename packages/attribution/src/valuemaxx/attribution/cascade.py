@@ -31,19 +31,14 @@ from valuemaxx.attribution.binding.t3_roundtrip import RoundTripResolver
 from valuemaxx.attribution.binding.t4_entity import EntityMatchResolver
 from valuemaxx.attribution.inference.t5_semantic import SemanticInferenceResolver
 from valuemaxx.attribution.resolver import ResolveContext, ResolveOutcome, Resolver
-from valuemaxx.core import AttributionResult
+from valuemaxx.domain import AttributionResult
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-    from valuemaxx.core import (
-        AttributionCandidate,
-        LlmJudge,
-        OutcomeEvent,
-        ReviewQueue,
-        RunId,
-        RunRepository,
-    )
+    from valuemaxx.core import LlmJudge, RunId
+    from valuemaxx.core.repositories import RunRepository
+    from valuemaxx.domain import AttributionCandidate, OutcomeEvent, ReviewQueue
 
 
 class Cascade:

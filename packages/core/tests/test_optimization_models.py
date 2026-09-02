@@ -8,8 +8,9 @@ from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
-from valuemaxx.core import ProviderKeyRef, TenantId
-from valuemaxx.core.optimization import (
+from valuemaxx.core import TenantId
+from valuemaxx.domain import ProviderKeyRef
+from valuemaxx.domain.optimization import (
     ApplicationMode,
     ApplicationPolicy,
     BaselineCause,

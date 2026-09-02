@@ -7,14 +7,14 @@ from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
-from valuemaxx.core.eval import (
+from valuemaxx.core.ids import TenantId
+from valuemaxx.domain.eval import (
     EvalArtifact,
     EvalBaseUrlEnv,
     EvalEgressTier,
     EvalOutputFormat,
     EvalRunnerSpec,
 )
-from valuemaxx.core.ids import TenantId
 
 _TENANT = TenantId(uuid4())
 _NOW = datetime(2026, 9, 1, 12, 0, tzinfo=UTC)
@@ -105,7 +105,7 @@ def test_a_declared_host_is_a_hostname_and_nothing_cleverer() -> None:
 
 def test_an_invocation_is_capped() -> None:
     """A suite is minutes. Anything longer is a hang, not a slow eval."""
-    from valuemaxx.core.eval import MAX_SANDBOX_SECONDS
+    from valuemaxx.domain.eval import MAX_SANDBOX_SECONDS
 
     assert _artifact(spec=_spec(timeout_seconds=MAX_SANDBOX_SECONDS)).spec.timeout_seconds > 0
     with pytest.raises(ValidationError, match="cap"):

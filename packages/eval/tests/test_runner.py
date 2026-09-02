@@ -7,7 +7,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from valuemaxx.core.eval import (
+from valuemaxx.core.ids import TenantId
+from valuemaxx.domain.eval import (
     CustomerEvalJob,
     EvalBaseUrlEnv,
     EvalJobArm,
@@ -15,7 +16,6 @@ from valuemaxx.core.eval import (
     EvalOutputFormat,
     EvalRunnerSpec,
 )
-from valuemaxx.core.ids import TenantId
 from valuemaxx.eval.runner import (
     LaunchResult,
     arm_base_url,

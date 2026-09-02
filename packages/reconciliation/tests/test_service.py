@@ -13,7 +13,8 @@ from _recon_helpers import (
     SequentialIds,
     utc,
 )
-from valuemaxx.core import Provenance, ReconciliationRecord
+from valuemaxx.core import Provenance
+from valuemaxx.domain import ReconciliationRecord
 from valuemaxx.reconciliation.proration import prorate
 from valuemaxx.reconciliation.service import (
     EstimateRow,

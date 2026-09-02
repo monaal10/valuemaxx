@@ -25,7 +25,8 @@ from valuemaxx.core import BindingTier
 if TYPE_CHECKING:
     from datetime import timedelta
 
-    from valuemaxx.core import Run, RunRepository
+    from valuemaxx.core import Run
+    from valuemaxx.core.repositories import RunRepository
 
 _DEFAULT_EPSILON_SECONDS = 1.0
 

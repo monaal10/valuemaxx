@@ -9,14 +9,9 @@ from uuid import UUID
 
 from typing_extensions import override
 from valuemaxx.capabilities import Registry
-from valuemaxx.core import (
-    EvalDataset,
-    EvalRecommendation,
-    LabelSource,
-    ProviderKeyRef,
-    TenantId,
-)
-from valuemaxx.core.eval.repositories import (
+from valuemaxx.core import LabelSource, TenantId
+from valuemaxx.domain import EvalDataset, EvalRecommendation, ProviderKeyRef
+from valuemaxx.domain.eval.repositories import (
     EvalDatasetRepository,
     EvalRecommendationRepository,
 )

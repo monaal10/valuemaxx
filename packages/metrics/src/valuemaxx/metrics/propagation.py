@@ -22,12 +22,13 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from valuemaxx.core import BindingTier, CausalEvidence, RollupConfidence, SignalClass
+from valuemaxx.core import BindingTier, CausalEvidence, SignalClass
+from valuemaxx.domain import RollupConfidence
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from valuemaxx.core import OutcomeEvent
+    from valuemaxx.domain import OutcomeEvent
 
 # The billing-grade tiers (§3.1): only exact/deterministic bindings count toward a
 # billing-grade denominator. candidate/likely are advisory and review-queued.

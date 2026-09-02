@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import inspect
 
-from valuemaxx.core.optimization_repositories import (
+from valuemaxx.domain.optimization_repositories import (
     BaselineRepository,
     DeploymentRepository,
     ExperimentRepository,

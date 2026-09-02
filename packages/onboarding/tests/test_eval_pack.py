@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 import pytest
-from valuemaxx.core.eval import MAX_BUNDLE_FILE_BYTES, MAX_BUNDLE_FILES
+from valuemaxx.domain.eval import MAX_BUNDLE_FILE_BYTES, MAX_BUNDLE_FILES
 from valuemaxx.onboarding.eval_pack import BundlePackError, pack_suite
 
 

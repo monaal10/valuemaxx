@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, cast
 
 from sqlalchemy import select, update
 from valuemaxx.core.ids import TenantId
-from valuemaxx.core.provider_key import ProviderCredential
+from valuemaxx.domain.provider_key import ProviderCredential
 from valuemaxx.store.mappers import as_opt_utc, as_utc
 from valuemaxx.store.repositories._base import BaseRepository, as_row, upsert_stmt
 from valuemaxx.store.tables import provider_key as provider_key_table

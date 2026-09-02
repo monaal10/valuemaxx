@@ -6,14 +6,14 @@ from collections import Counter
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from valuemaxx.core.optimization import OptimizationObservation
+from valuemaxx.domain.optimization import OptimizationObservation
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from datetime import datetime
 
     from valuemaxx.core import CostEvent
-    from valuemaxx.core.optimization import OptimizationControlPolicy
+    from valuemaxx.domain.optimization import OptimizationControlPolicy
 
 
 def observe_cost_events(

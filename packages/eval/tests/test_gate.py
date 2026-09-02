@@ -5,7 +5,8 @@ from __future__ import annotations
 from decimal import Decimal
 from uuid import UUID
 
-from valuemaxx.core.eval import (
+from valuemaxx.core.ids import TenantId
+from valuemaxx.domain.eval import (
     CustomerEvalRunResult,
     EvalArmResult,
     EvalAssertionKind,
@@ -13,7 +14,6 @@ from valuemaxx.core.eval import (
     EvalCaseResult,
     EvalNotEvaluatedReason,
 )
-from valuemaxx.core.ids import TenantId
 from valuemaxx.eval.gate import decide_eval_gate
 
 _TENANT = TenantId(UUID("11111111-1111-1111-1111-111111111111"))

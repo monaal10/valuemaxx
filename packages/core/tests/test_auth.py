@@ -14,8 +14,8 @@ from uuid import UUID
 
 import pytest
 from pydantic import ValidationError
-from valuemaxx.core.auth import Principal, PrincipalKind
 from valuemaxx.core.ids import TenantId
+from valuemaxx.domain.auth import Principal, PrincipalKind
 
 TENANT = TenantId(UUID("00000000-0000-4000-8000-000000000001"))
 EXPIRES = datetime(2026, 9, 1, tzinfo=UTC)

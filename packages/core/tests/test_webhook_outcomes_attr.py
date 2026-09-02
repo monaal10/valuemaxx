@@ -6,8 +6,8 @@ import inspect
 from typing import Literal, get_args, get_type_hints
 
 from valuemaxx.core.ids import RunId
-from valuemaxx.core.repositories import ReviewQueue
-from valuemaxx.core.webhook import (
+from valuemaxx.domain.repositories import ReviewQueue
+from valuemaxx.domain.webhook import (
     OutcomesPredicateValidator,
     SignalClassMapper,
     WebhookResult,

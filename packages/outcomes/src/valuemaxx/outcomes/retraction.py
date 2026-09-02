@@ -21,7 +21,8 @@ from typing import TYPE_CHECKING
 from valuemaxx.core import SignalClass
 
 if TYPE_CHECKING:
-    from valuemaxx.core import OutcomeEventId, OutcomeEventRepository, TenantId
+    from valuemaxx.core import OutcomeEventId, TenantId
+    from valuemaxx.domain import OutcomeEventRepository
 
 
 class RetractionResult(Enum):

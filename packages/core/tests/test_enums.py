@@ -153,7 +153,7 @@ def test_causal_evidence_values() -> None:
 
 def test_causal_evidence_is_an_honesty_axis() -> None:
     """It rides on the binding beside tier, not as a local/display label."""
-    from valuemaxx.core import OutcomeBinding
+    from valuemaxx.domain import OutcomeBinding
 
     binding = OutcomeBinding(
         run_id=None, tier=None, bound_by=None, causal_evidence=CausalEvidence.OBSERVATIONAL

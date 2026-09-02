@@ -7,7 +7,8 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 import pytest
-from valuemaxx.core.eval import (
+from valuemaxx.core.ids import TenantId
+from valuemaxx.domain.eval import (
     EvalBaseUrlEnv,
     EvalBundleFile,
     EvalBundleManifest,
@@ -15,7 +16,6 @@ from valuemaxx.core.eval import (
     EvalOutputFormat,
     EvalRunnerSpec,
 )
-from valuemaxx.core.ids import TenantId
 from valuemaxx.eval.bundle_load import (
     BundleVerificationError,
     sprite_name_for,
@@ -113,7 +113,7 @@ def test_a_sprite_name_is_a_valid_sprite_name() -> None:
     """It has to satisfy the artifact contract's own pattern, or nothing can be built."""
     import re
 
-    from valuemaxx.core.eval.artifact import _SPRITE
+    from valuemaxx.domain.eval.artifact import _SPRITE
 
     for call_site in ("cs_1", "a" * 200, "Weird/Chars: In Here", "üñïçø∂é"):
         name = sprite_name_for(_TENANT, call_site)

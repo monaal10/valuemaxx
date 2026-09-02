@@ -17,7 +17,7 @@ import hashlib
 import secrets
 from typing import TYPE_CHECKING, NamedTuple
 
-from valuemaxx.core.ingest_key import IngestKeyRecord
+from valuemaxx.domain.ingest_key import IngestKeyRecord
 
 if TYPE_CHECKING:
     from collections.abc import Callable

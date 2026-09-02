@@ -6,9 +6,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 from _store_helpers import make_tenant
-from valuemaxx.core.attribution import AttributionCandidate, AttributionResult
 from valuemaxx.core.enums import BindingTier
 from valuemaxx.core.ids import OutcomeEventId, RunId, TenantId
+from valuemaxx.domain.attribution import AttributionCandidate, AttributionResult
 from valuemaxx.store.repositories.attribution import PgAttributionResultRepository
 
 if TYPE_CHECKING:

@@ -1,6 +1,6 @@
 """PgReconciliationRepository — APPEND-ONLY true-up records (§5.3).
 
-Fulfils :class:`~valuemaxx.core.repositories.ReconciliationRepository` (virtual
+Fulfils :class:`~valuemaxx.domain.repositories.ReconciliationRepository` (virtual
 subclass). There is deliberately NO update/mutate/replace/delete method: reconciliation
 is additive and never an UPDATE to an estimate. ``append`` inserts a new record (two
 appends for the same match key yield two rows — the history is preserved);
@@ -15,8 +15,8 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from sqlalchemy import select
-from valuemaxx.core.reconciliation import DriftAlert
-from valuemaxx.core.repositories import ReconciliationRepository
+from valuemaxx.domain.reconciliation import DriftAlert
+from valuemaxx.domain.repositories import ReconciliationRepository
 from valuemaxx.store import mappers
 from valuemaxx.store.repositories._base import BaseRepository, as_row
 from valuemaxx.store.tables import reconciliation_record as recon_table
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from valuemaxx.core.ids import TenantId
-    from valuemaxx.core.reconciliation import ReconciliationRecord
+    from valuemaxx.domain.reconciliation import ReconciliationRecord
 
 # >10% drift = a real miscount that must be alerted (§5.3); <=10% is rounding noise.
 _DRIFT_ALERT_THRESHOLD = Decimal(10)

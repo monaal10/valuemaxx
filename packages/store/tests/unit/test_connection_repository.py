@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from _store_helpers import make_tenant
-from valuemaxx.core.connection import ConnectionRecord, ConnectionStatus
+from valuemaxx.domain.connection import ConnectionRecord, ConnectionStatus
 from valuemaxx.store.repositories.connection import PgConnectionRepository
 
 if TYPE_CHECKING:

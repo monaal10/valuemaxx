@@ -9,17 +9,14 @@ from uuid import UUID
 
 import pytest
 from typing_extensions import override
-from valuemaxx.core import (
-    BindingTier,
+from valuemaxx.core import BindingTier, LabelSource, SignalClass, TenantId
+from valuemaxx.domain import (
     EvalCandidateDisposition,
     EvalDataset,
     EvalRecommendation,
-    LabelSource,
     ProviderKeyRef,
-    SignalClass,
-    TenantId,
 )
-from valuemaxx.core.eval.repositories import (
+from valuemaxx.domain.eval.repositories import (
     EvalDatasetRepository,
     EvalRecommendationRepository,
 )

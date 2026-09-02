@@ -42,7 +42,7 @@ def phase2_refused_before_phase1() -> bool:
     """
     from decimal import Decimal
 
-    from valuemaxx.core import CostEstimate, CostGatePhase
+    from valuemaxx.domain import CostEstimate, CostGatePhase
     from valuemaxx.eval.costgate import Phase1Approval, estimate_full_run_cost
     from valuemaxx.eval.errors import GateNotApprovedError
 

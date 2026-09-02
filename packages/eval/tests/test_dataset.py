@@ -7,7 +7,8 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 import pytest
-from valuemaxx.core import EvalDataset, LabelSource, TenantId
+from valuemaxx.core import LabelSource, TenantId
+from valuemaxx.domain import EvalDataset
 from valuemaxx.eval.dataset import (
     TraceRecord,
     build_dataset,

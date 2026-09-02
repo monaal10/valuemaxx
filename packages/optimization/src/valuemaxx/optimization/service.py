@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from valuemaxx.core.eval import EvalGateOutcome
+from valuemaxx.domain.eval import EvalGateOutcome
 from valuemaxx.optimization.frontier import build_frontier
 from valuemaxx.optimization.linter import lint_traffic
 from valuemaxx.optimization.ramp import next_ramp_percentage, ramp_stage_is_complete
@@ -19,8 +19,9 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
     from datetime import datetime
 
-    from valuemaxx.core import EvalRecommendation, TenantId
-    from valuemaxx.core.optimization import (
+    from valuemaxx.core import TenantId
+    from valuemaxx.domain import EvalRecommendation
+    from valuemaxx.domain.optimization import (
         ApplicationPolicy,
         CandidateMetrics,
         FrontierEntry,
@@ -32,7 +33,7 @@ if TYPE_CHECKING:
         OptimizationDeployment,
         OptimizationObservation,
     )
-    from valuemaxx.core.optimization_repositories import (
+    from valuemaxx.domain.optimization_repositories import (
         DeploymentRepository,
         FindingRepository,
         FrontierRepository,
@@ -142,7 +143,7 @@ class OptimizationService:
         authorized_at: datetime,
     ) -> OptimizationDeployment:
         """Persist a deployment only through the core's explicit opt-in invariant."""
-        from valuemaxx.core.optimization import OptimizationDeployment
+        from valuemaxx.domain.optimization import OptimizationDeployment
 
         if self.deployments is None:
             raise RuntimeError("deployment repository is not configured")
@@ -377,7 +378,7 @@ class OptimizationService:
         """Observe one call site and run an automatic eval only when evidence warrants it."""
         from datetime import timedelta
 
-        from valuemaxx.core.optimization import (
+        from valuemaxx.domain.optimization import (
             OptimizationCycle,
             OptimizationCycleState,
             OptimizationTrigger,

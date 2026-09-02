@@ -20,8 +20,8 @@ import pytest
 from valuemaxx.api.errors import AuthError
 from valuemaxx.api.principal import PrincipalResolver
 from valuemaxx.auth.neon import SessionRow
-from valuemaxx.core.auth import PrincipalKind
 from valuemaxx.core.ids import TenantId
+from valuemaxx.domain.auth import PrincipalKind
 
 TENANT = UUID("00000000-0000-4000-8000-000000000001")
 OTHER_TENANT = UUID("00000000-0000-4000-8000-000000000002")

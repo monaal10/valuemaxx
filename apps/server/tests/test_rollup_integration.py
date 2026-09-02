@@ -27,7 +27,6 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
-from valuemaxx.core import MetricDefinition
 from valuemaxx.core.cost import CostEvent
 from valuemaxx.core.enums import BindingTier, CaptureGranularity, Provenance, SignalClass
 from valuemaxx.core.ids import (
@@ -37,11 +36,12 @@ from valuemaxx.core.ids import (
     RunId,
     TenantId,
 )
-from valuemaxx.core.outcome import OutcomeBinding, OutcomeEvent
 from valuemaxx.core.provenance import ProvenanceLabel
-from valuemaxx.core.rollup import RollupConfidence
 from valuemaxx.core.run import Run
 from valuemaxx.core.tokens import TokenVector
+from valuemaxx.domain import MetricDefinition
+from valuemaxx.domain.outcome import OutcomeBinding, OutcomeEvent
+from valuemaxx.domain.rollup import RollupConfidence
 from valuemaxx.metrics.compiler import QueryPlan, compile_plan
 from valuemaxx.metrics.executor import MetricExecutor, MetricWindow
 from valuemaxx.server.store_bridge import StoreBridge

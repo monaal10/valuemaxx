@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from valuemaxx.core.optimization import RAMP_STAGES
+from valuemaxx.domain.optimization import RAMP_STAGES
 
 if TYPE_CHECKING:
     from datetime import datetime

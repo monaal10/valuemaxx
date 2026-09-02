@@ -20,9 +20,9 @@ from uuid import UUID
 
 import pytest
 from valuemaxx.auth.secrets import SecretBox, generate_master_key
-from valuemaxx.core.eval.models import ProviderKeyRef
 from valuemaxx.core.ids import TenantId
-from valuemaxx.core.provider_key import ProviderCredential
+from valuemaxx.domain.eval.models import ProviderKeyRef
+from valuemaxx.domain.provider_key import ProviderCredential
 from valuemaxx.server.provider_keys import (
     StoredKeyResolver,
     stored_key_ref,

@@ -7,14 +7,8 @@ from decimal import Decimal
 from _alloc_helpers import TENANT_A, InMemoryAllocationRepository, make_cost_event
 from valuemaxx.allocation.config import load_shared_costs
 from valuemaxx.allocation.service import allocate_run, persist_rollup
-from valuemaxx.core import (
-    AllocatedLine,
-    AllocatedRollup,
-    AllocationTier,
-    CostEvent,
-    Provenance,
-    RunId,
-)
+from valuemaxx.core import AllocationTier, CostEvent, Provenance, RunId
+from valuemaxx.domain import AllocatedLine, AllocatedRollup
 
 
 def _events() -> list[CostEvent]:

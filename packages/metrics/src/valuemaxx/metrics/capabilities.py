@@ -24,8 +24,9 @@ from typing import TYPE_CHECKING
 from weakref import WeakKeyDictionary
 
 from valuemaxx.capabilities import Mode, Surface, capability
-from valuemaxx.core import AtmError, MetricDefinition
+from valuemaxx.core import AtmError
 from valuemaxx.core.ids import TenantId
+from valuemaxx.domain import MetricDefinition
 from valuemaxx.metrics.compiler import compile_plan
 from valuemaxx.metrics.schemas import MetricResult
 
@@ -34,7 +35,8 @@ if TYPE_CHECKING:
     from contextvars import Token
 
     from valuemaxx.capabilities import Registry
-    from valuemaxx.core import OutcomeEvent, TenantId
+    from valuemaxx.core import TenantId
+    from valuemaxx.domain import OutcomeEvent
     from valuemaxx.metrics.executor import MetricExecutor, MetricWindow
 
 _SURFACES = Surface.API | Surface.MCP | Surface.CLI

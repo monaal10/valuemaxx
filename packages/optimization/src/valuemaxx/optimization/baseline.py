@@ -8,7 +8,7 @@ from datetime import timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING, Final
 
-from valuemaxx.core.optimization import (
+from valuemaxx.domain.optimization import (
     BaselineStatus,
     ExperimentState,
     MeasurementStaleReason,
@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
     from datetime import datetime
 
-    from valuemaxx.core.optimization import (
+    from valuemaxx.domain.optimization import (
         BaselineCause,
         CallSiteBaseline,
         OptimizationExperiment,
@@ -62,7 +62,7 @@ def rebaseline_if_dominant(
 
     superseded = current.model_copy(update={"status": BaselineStatus.SUPERSEDED})
     material = f"{current.call_site_id}:{identity}:{now.isoformat()}"
-    from valuemaxx.core.optimization import CallSiteBaseline
+    from valuemaxx.domain.optimization import CallSiteBaseline
 
     replacement = CallSiteBaseline(
         tenant_id=current.tenant_id,

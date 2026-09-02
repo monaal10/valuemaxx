@@ -9,7 +9,8 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from typing_extensions import override
-from valuemaxx.core.eval import (
+from valuemaxx.core.ids import TenantId
+from valuemaxx.domain.eval import (
     EvalArtifact,
     EvalBaseUrlEnv,
     EvalEgressTier,
@@ -17,8 +18,7 @@ from valuemaxx.core.eval import (
     EvalRunnerSpec,
     ProviderKeyRef,
 )
-from valuemaxx.core.ids import TenantId
-from valuemaxx.core.optimization import ApplicationMode, OptimizationControlPolicy
+from valuemaxx.domain.optimization import ApplicationMode, OptimizationControlPolicy
 from valuemaxx.eval.runner import LaunchResult
 from valuemaxx.server.eval_gate import SandboxEvalGate
 

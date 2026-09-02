@@ -8,10 +8,10 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from valuemaxx.core.eval.artifact import EvalArtifact
-    from valuemaxx.core.eval.customer_eval import EvalJobRecord, EvalRepoBinding
-    from valuemaxx.core.eval.models import EvalDataset, EvalRecommendation
     from valuemaxx.core.ids import TenantId
+    from valuemaxx.domain.eval.artifact import EvalArtifact
+    from valuemaxx.domain.eval.customer_eval import EvalJobRecord, EvalRepoBinding
+    from valuemaxx.domain.eval.models import EvalDataset, EvalRecommendation
 
 
 class EvalDatasetRepository(ABC):

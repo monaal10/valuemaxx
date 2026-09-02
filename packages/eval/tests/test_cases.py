@@ -15,7 +15,7 @@ from uuid import UUID
 
 from valuemaxx.core.enums import BindingTier, SignalClass
 from valuemaxx.core.ids import OutcomeEventId, RunId, TenantId
-from valuemaxx.core.outcome import OutcomeBinding, OutcomeEvent
+from valuemaxx.domain.outcome import OutcomeBinding, OutcomeEvent
 from valuemaxx.eval.cases import DEFAULT_MAX_CASES, build_case_set
 
 _TENANT = TenantId(UUID("6f1c3b2a-0000-4a00-8000-000000000001"))

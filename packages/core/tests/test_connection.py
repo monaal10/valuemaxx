@@ -8,7 +8,7 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 from valuemaxx.core import TenantId
-from valuemaxx.core.connection import ConnectionRecord, ConnectionStatus
+from valuemaxx.domain.connection import ConnectionRecord, ConnectionStatus
 
 AT = datetime(2026, 8, 29, tzinfo=UTC)
 

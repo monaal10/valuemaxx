@@ -9,13 +9,13 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 from valuemaxx.core.enums import EvalGrade, LabelSource
-from valuemaxx.core.eval import (
+from valuemaxx.core.ids import TenantId
+from valuemaxx.domain.eval import (
     CostEstimate,
     CostGatePhase,
     EvalRecommendation,
     ProviderKeyRef,
 )
-from valuemaxx.core.ids import TenantId
 
 
 def _tenant() -> TenantId:

@@ -87,8 +87,8 @@ def test_one_tenant_never_sees_anothers_keys(client: TestClient) -> None:
 def test_a_saved_key_can_actually_be_resolved_for_a_run(client: TestClient) -> None:
     """The point of the feature. Saving a key that never resolves would look like
     success and leave the optimization loop unable to call anything."""
-    from valuemaxx.core.eval.models import ProviderKeyRef
     from valuemaxx.core.ids import TenantId
+    from valuemaxx.domain.eval.models import ProviderKeyRef
     from valuemaxx.server.provider_keys import stored_key_ref
 
     _save(client, KEY, "anthropic", "sk-ant-api03-REALKEY")
@@ -104,8 +104,8 @@ def test_a_saved_key_can_actually_be_resolved_for_a_run(client: TestClient) -> N
 
 
 def test_revoking_stops_it_resolving(client: TestClient) -> None:
-    from valuemaxx.core.eval.models import ProviderKeyRef
     from valuemaxx.core.ids import TenantId
+    from valuemaxx.domain.eval.models import ProviderKeyRef
     from valuemaxx.server.provider_keys import stored_key_ref
 
     _save(client, KEY, "anthropic", "sk-ant-api03-REALKEY")

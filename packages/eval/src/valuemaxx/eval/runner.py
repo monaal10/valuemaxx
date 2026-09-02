@@ -34,7 +34,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, Protocol
 
-from valuemaxx.core.eval import (
+from valuemaxx.domain.eval import (
     CustomerEvalRunResult,
     EvalArmResult,
     EvalNotEvaluatedReason,
@@ -46,7 +46,7 @@ from valuemaxx.eval.result_adapters import parse_eval_output
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-    from valuemaxx.core.eval import CustomerEvalJob, EvalCaseResult, EvalRunnerSpec
+    from valuemaxx.domain.eval import CustomerEvalJob, EvalCaseResult, EvalRunnerSpec
 
 
 @dataclass(frozen=True, slots=True)

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from valuemaxx.core.optimization import OptimizationConfig
+from valuemaxx.domain.optimization import OptimizationConfig
 from valuemaxx.optimization.search import SearchCandidate, prefilter_by_cost, successive_halving
 
 

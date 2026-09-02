@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from valuemaxx.core.optimization import OptimizationConfig
+    from valuemaxx.domain.optimization import OptimizationConfig
 
 STAGES: tuple[int, ...] = (50, 200, 1000)
 

@@ -1,6 +1,6 @@
 """PgReviewQueue — the queue for candidate/likely bindings (advisory, §4).
 
-Fulfils :class:`~valuemaxx.core.repositories.ReviewQueue` (virtual subclass). Candidate
+Fulfils :class:`~valuemaxx.domain.repositories.ReviewQueue` (virtual subclass). Candidate
 and likely bindings are advisory and never billing-grade; they land here for human
 review. ``enqueue`` stores the item as JSON with an enqueue timestamp; ``list_pending``
 returns the items in enqueue order. The clock and id generator are injected (never a
@@ -15,7 +15,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel
 from sqlalchemy import select
-from valuemaxx.core.repositories import ReviewQueue
+from valuemaxx.domain.repositories import ReviewQueue
 from valuemaxx.store.repositories._base import BaseRepository, as_row
 from valuemaxx.store.tables import review_queue as queue_table
 from valuemaxx.store.tenant_guard import require_tenant

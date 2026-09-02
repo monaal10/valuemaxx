@@ -39,7 +39,7 @@ from typing import Final, Literal
 
 from pydantic import Field, model_validator
 from valuemaxx.core.base import TenantScopedModel
-from valuemaxx.core.eval.customer_eval import EvalRunnerSpec
+from valuemaxx.domain.eval.customer_eval import EvalRunnerSpec
 
 # A suite is minutes. Anything past this is a hang rather than a slow eval, and an
 # invocation that never returns holds a sandbox open and bills for it. Braintrust caps

@@ -15,8 +15,8 @@ from typing import Final
 
 from pydantic import Field, computed_field, model_validator
 from valuemaxx.core.base import StrictModel, TenantScopedModel
-from valuemaxx.core.eval.customer_eval import EvalGateOutcome
-from valuemaxx.core.eval.models import EvalRecommendation, ProviderKeyRef
+from valuemaxx.domain.eval.customer_eval import EvalGateOutcome
+from valuemaxx.domain.eval.models import EvalRecommendation, ProviderKeyRef
 
 _Hash = str
 RAMP_STAGES: Final[tuple[int, ...]] = (1, 5, 25, 100)

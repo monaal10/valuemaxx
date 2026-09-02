@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 
 import pytest
-from valuemaxx.core.eval import EvalAssertionKind
+from valuemaxx.domain.eval import EvalAssertionKind
 from valuemaxx.eval.errors import UnsupportedEvalFormatError
 from valuemaxx.eval.result_adapters import parse_eval_output, parse_promptfoo_results
 

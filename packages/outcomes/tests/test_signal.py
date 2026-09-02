@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import pytest
-from valuemaxx.core import SignalClass, SignalClassMapper
+from valuemaxx.core import SignalClass
+from valuemaxx.domain import SignalClassMapper
 from valuemaxx.outcomes.signal import SystemSignalClassMapper
 
 

@@ -49,14 +49,8 @@ def foundation_foreign_tier_is_rejected() -> bool:
     ``HonestyInvariantError``).
     """
     from valuemaxx.attribution.resolver import ResolveContext, ResolveOutcome, Resolver
-    from valuemaxx.core import (
-        AttributionCandidate,
-        BindingTier,
-        HonestyInvariantError,
-        OutcomeEventId,
-        RunId,
-        TenantId,
-    )
+    from valuemaxx.core import BindingTier, HonestyInvariantError, OutcomeEventId, RunId, TenantId
+    from valuemaxx.domain import AttributionCandidate
 
     class _ForeignEmitter(Resolver):
         tier = BindingTier.CANDIDATE

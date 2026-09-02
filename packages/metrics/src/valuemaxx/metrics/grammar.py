@@ -33,7 +33,7 @@ from valuemaxx.metrics.errors import MetricGrammarError
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from valuemaxx.core import MetricDefinition
+    from valuemaxx.domain import MetricDefinition
 
 
 class Dimension(StrEnum):

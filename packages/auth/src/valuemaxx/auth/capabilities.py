@@ -6,7 +6,7 @@ browser is a key that cannot be minted from a deploy script, and that is exactly
 the workflow a customer automating onboarding needs.
 
 The issued key crosses the wire once, in this response, and is never persisted.
-Everything stored is in :class:`~valuemaxx.core.ingest_key.IngestKeyRecord`, which
+Everything stored is in :class:`~valuemaxx.domain.ingest_key.IngestKeyRecord`, which
 carries a hash and no secret material.
 """
 
@@ -21,13 +21,13 @@ from valuemaxx.auth.keys import mint_ingest_key
 from valuemaxx.auth.secrets import SecretBox, last_four
 from valuemaxx.capabilities import CapabilitySpec, Mode, Surface, capability
 from valuemaxx.core.ids import TenantId
-from valuemaxx.core.provider_key import ProviderCredential
+from valuemaxx.domain.provider_key import ProviderCredential
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
     from uuid import UUID
 
-    from valuemaxx.core.ingest_key import IngestKeyRecord
+    from valuemaxx.domain.ingest_key import IngestKeyRecord
 
     NowFn = Callable[[], datetime]
     RecordWriter = Callable[[IngestKeyRecord], None]
