@@ -12,6 +12,10 @@ This module is the single source of truth for those two constants:
   :class:`~valuemaxx.attribution.binding.t2_baggage.BaggageResolver` reads.
 * :data:`INJECTED_RUN_ID_FIELD` — the default dotted passthrough path the T3 injector
   merges run_id into, and the field onboarding proposes in ``run_id_injection``.
+* :data:`RUN_ID_HEADER` — the HTTP header the SDKs stamp the active run id onto for a
+  call proxied through the capture gateway, and the one the gateway reads back. Same
+  contract as the other two, different channel: T1 direct, rather than T2 baggage
+  across a hop or T3 round-trip through a third party.
 * :class:`RunIdInjectionSpec` — one declared T3 round-trip: which call to wrap, where to
   stamp, and where the run_id comes back. It sits beside the constants rather than with
   the outcome rules because the producer needs it and the producer ships open source;
@@ -33,6 +37,9 @@ if TYPE_CHECKING:
 
 BAGGAGE_RUN_ID_KEY: Final = "valuemaxx.run_id"
 """The W3C-baggage key the active run id rides across a live service hop (T2)."""
+
+RUN_ID_HEADER: Final = "x-vmx-run-id"
+"""The HTTP header carrying the active run id on a call proxied through the gateway."""
 
 INJECTED_RUN_ID_FIELD: Final = "metadata.atm_run_id"
 """The default dotted passthrough path the run id is merged into on an outbound call (T3)."""
@@ -63,6 +70,7 @@ def generate_wire_fixture(path: Path) -> None:
     payload = {
         "baggage_run_id_key": BAGGAGE_RUN_ID_KEY,
         "injected_run_id_field": INJECTED_RUN_ID_FIELD,
+        "run_id_header": RUN_ID_HEADER,
     }
     path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")
 
@@ -70,6 +78,7 @@ def generate_wire_fixture(path: Path) -> None:
 __all__ = [
     "BAGGAGE_RUN_ID_KEY",
     "INJECTED_RUN_ID_FIELD",
+    "RUN_ID_HEADER",
     "RunIdInjectionSpec",
     "generate_wire_fixture",
 ]

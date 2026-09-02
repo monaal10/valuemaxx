@@ -23,12 +23,17 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 from urllib.parse import unquote
 
+from valuemaxx.core.wire import RUN_ID_HEADER
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
 
 VMX_PREFIX = "x-vmx-"
 H_KEY = "x-vmx-key"
-H_RUN_ID = "x-vmx-run-id"
+# One owner: the SDKs stamp this and the gateway reads it, so the literal lives in
+# core.wire beside the baggage key and the injected field, and rides the same
+# generated fixture out to the TypeScript producer.
+H_RUN_ID = RUN_ID_HEADER
 H_AGENT = "x-vmx-agent"
 H_OUTCOME = "x-vmx-outcome"
 H_ENTITY_PREFIX = "x-vmx-entity-"
@@ -40,7 +45,7 @@ H_CALL_SITE = "x-vmx-call-site"
 H_BYPASS = "x-vmx-bypass"
 H_CAPTURE_CONTENT = "x-vmx-capture-content"
 H_BAGGAGE = "baggage"
-H_RUN_ID_ECHO = "x-vmx-run-id"
+H_RUN_ID_ECHO = RUN_ID_HEADER
 
 BAGGAGE_RUN_ID_KEY = "valuemaxx.run_id"
 """The W3C baggage key the backend's resolver reads. Must match ``core.wire``."""

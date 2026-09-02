@@ -36,6 +36,7 @@ import {
 } from "./semconv.js";
 import { activeAgentName, activeEntityKeys, activeRunId } from "./run.js";
 import { type BaggageTarget, installRunIdBaggage } from "./baggage.js";
+import { type HeaderTarget, installRunIdHeader } from "./header.js";
 import { type EffectiveConfig, type InitConfig, resolveConfig } from "./config.js";
 import {
   type InstrumentDeps,
@@ -146,6 +147,12 @@ export interface InitOptions extends InitConfig {
    * live service hop (e.g. `{ owner: httpClient, method: "request" }`).
    */
   readonly baggageTargets?: readonly BaggageTarget[];
+  /**
+   * T1 — declared outbound calls to auto-wrap so the run_id rides the gateway header.
+   * Without this `run()` binds a scope that only in-process capture reads, and a host
+   * proxying through the gateway sees no run id unless it threads the header by hand.
+   */
+  readonly runIdHeaderTargets?: readonly HeaderTarget[];
 }
 
 /** One instrumentable method: the dotted owner path + the method name on it. */
@@ -283,6 +290,17 @@ export function init(options: InitOptions): InitResult {
         warnings.push(
           `valuemaxx: run_id injection target not wrappable at init ` +
             `(run_id will NOT round-trip): ${target}`,
+        );
+      }
+    }
+    // T1 — auto-wrap the client pointed at the gateway so the run_id rides the header.
+    const headerTargets = options.runIdHeaderTargets ?? [];
+    if (headerTargets.length > 0) {
+      const report = installRunIdHeader(headerTargets);
+      for (const target of report.unresolved) {
+        warnings.push(
+          `valuemaxx: run_id header target not wrappable at init ` +
+            `(run_id will NOT reach the gateway): ${target}`,
         );
       }
     }

@@ -56,3 +56,4 @@ export type { EffectiveConfig, InitConfig } from "./config.js";
 // Types only — these describe the `init()` options above, and have no standalone API.
 export type { InjectionTarget } from "./injection.js";
 export type { BaggageTarget } from "./baggage.js";
+export type { HeaderTarget } from "./header.js";

@@ -23,6 +23,7 @@ from uuid import uuid4
 from pydantic import SecretStr
 from valuemaxx.capture import Emitter, version_selftest
 from valuemaxx.capture.instrument.baggage import install_run_id_baggage
+from valuemaxx.capture.instrument.header import install_run_id_header
 from valuemaxx.capture.instrument.injection import install_run_id_injection
 from valuemaxx.capture.patch import instrument_client
 from valuemaxx.sdk.config import EffectiveConfig, InitConfig
@@ -91,6 +92,7 @@ def init(
     uuid_gen: UuidGen | None = None,
     run_id_injection_specs: Sequence[RunIdInjectionSpec] | None = None,
     baggage_targets: Sequence[str] | None = None,
+    run_id_header_targets: Sequence[str] | None = None,
 ) -> InitResult:
     """Instrument cost capture in one call. Never raises into the host (fail-open, H9).
 
@@ -148,6 +150,13 @@ def init(
         if run_id_injection_specs:
             report = install_run_id_injection(run_id_injection_specs)
             warnings.extend(_unresolved_warnings(report, channel="run_id injection sdk_call"))
+        # T1 — auto-wrap the client pointed at the gateway so the run_id rides the header.
+        # Without this `run()` binds a contextvar that only in-process capture reads, and
+        # the gateway path — the one we recommend — sees no run id at all unless the host
+        # threads the header by hand at every call site.
+        if run_id_header_targets:
+            report = install_run_id_header(run_id_header_targets)
+            warnings.extend(_unresolved_warnings(report, channel="run_id header target"))
         # T2 — auto-wrap outbound HTTP so the run_id rides W3C baggage across a live hop.
         if baggage_targets:
             report = install_run_id_baggage(baggage_targets)

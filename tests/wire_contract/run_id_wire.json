@@ -1,4 +1,5 @@
 {
   "baggage_run_id_key": "valuemaxx.run_id",
-  "injected_run_id_field": "metadata.atm_run_id"
+  "injected_run_id_field": "metadata.atm_run_id",
+  "run_id_header": "x-vmx-run-id"
 }

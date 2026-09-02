@@ -46,6 +46,24 @@ def test_generate_wire_fixture_matches_the_constants(tmp_path: Path) -> None:
     assert payload == {
         "baggage_run_id_key": wire.BAGGAGE_RUN_ID_KEY,
         "injected_run_id_field": wire.INJECTED_RUN_ID_FIELD,
+        "run_id_header": wire.RUN_ID_HEADER,
     }
     # deterministic serialisation (sorted keys, 2-space indent, trailing newline).
     assert out.read_text() == json.dumps(payload, indent=2, sort_keys=True) + "\n"
+
+
+def test_run_id_header_is_the_gateway_header() -> None:
+    """test_run_id_header_is_the_gateway_header: the T1 header key is stable + namespaced."""
+    assert wire.RUN_ID_HEADER == "x-vmx-run-id"
+
+
+def test_wire_fixture_carries_the_run_id_header(tmp_path: Path) -> None:
+    """test_wire_fixture_carries_the_run_id_header: TS gets the header from the fixture.
+
+    The header the SDKs stamp and the gateway reads is a third leg of the same carry
+    contract as the baggage key and the injected field. It rides the same generated
+    fixture so the TypeScript producer cannot drift from the Python one.
+    """
+    out = tmp_path / "run_id_wire.json"
+    wire.generate_wire_fixture(out)
+    assert json.loads(out.read_text())["run_id_header"] == wire.RUN_ID_HEADER
