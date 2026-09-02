@@ -318,80 +318,50 @@ Detecting an EXISTING gateway integration: the step-0 SDK greps (`init(`, `run(`
 report "unwired" on a repo that is fully wired through the gateway. Also
 `grep -rn "x-vmx-\|VALUEMAXX_GATEWAY_URL"`.
 
-STEP 1b — the SDK path, for hosts the gateway cannot serve (Bedrock/Vertex request
-signing, an existing OTel collector, or a policy against egress through a proxy).
-Check the host's dependency manifest FIRST:
+STEP 1b — the SDK, which carries the RUN ID. It does not capture; the gateway does,
+because it sees the whole request and response. The SDK is an accessory to step 1,
+never an alternative to it: an `init()` with no repointed base URL captures nothing.
 
-- Raw `openai` / `@anthropic-ai/sdk` client instances  ->  pass them to `init({clients})`.
-- Vercel AI SDK (`ai`, `@ai-sdk/*`) with NO raw provider clients  ->  `clients` does
-  NOT apply; there is nothing to hand it. Use the TRACER (see the TS form below).
-- LangChain / LlamaIndex / a custom HTTP client  ->  tracer path as above, or OTLP
-  direct; `clients` only wraps the two provider SDKs by name. NOTE: how to attach a
-  tracer to LangChain's callback system is NOT specified — treat it as needing
-  investigation, not a solved recipe.
-- BOTH a raw client AND the AI SDK (common)  ->  both at once. The paths are not
-  exclusive: `init()` always stands up the tracer and ADDITIONALLY patches whatever
-  you pass in `clients`. One call covers both kinds of route.
+  pip install valuemaxx        # Python
+  npm install valuemaxx        # TypeScript/JS
 
-LANGUAGE SUPPORT IS NOT SYMMETRIC. TypeScript: `init()` + `run(id, opts, fn)` with
-`agentName`/`entityKeys`. Python: `init()` (keyword-only, snake_case) + `run(run_id=...)`,
-a contextmanager re-exported at top level so `from valuemaxx.sdk import init, run`
-mirrors the TypeScript entry point. It takes `run_id` ONLY; `agentName` and entity keys
-are not supported, so a unit spanning several runs is not expressible in Python today.
-Any other language (Go, Ruby, Java)
-has NO SDK: the only route is emitting OTLP spans directly, and that span contract is
-not published here — report it as a gap and treat the host as unsupported rather than
-improvising attribute names.
+`init()` needs `tenant_id`, `ingest_key` and `endpoint`, and `endpoint` is the GATEWAY
+base URL — the same one step 1 pointed the provider client at.
 
-The complete TypeScript form (single entrypoint; there is no subpath export):
+BOTH SDKs ARE AT PARITY — same entry, same options, same wire, pinned by goldens in
+tests/wire_contract/ that diff the real producers rather than by inspection.
 
-    import { init, run } from "valuemaxx";
-    const vmx = init({
-      tenantId: process.env.VALUEMAXX_TENANT_ID,   // a plain STRING (Python uses a UUID)
-      ingestKey: process.env.VALUEMAXX_INGEST_KEY, // secret; never log it
-      endpoint: process.env.VALUEMAXX_ENDPOINT,    // http(s); no default exists
-    });
-    // `tracer` is `Tracer | undefined` (undefined if the exporter failed to start).
-    // SPREAD it — passing `tracer: undefined` fails under exactOptionalPropertyTypes.
-    await generateText({ model, prompt,
-      ...(vmx.tracer
-        ? { experimental_telemetry: { isEnabled: true, tracer: vmx.tracer } }
-        : {}) });
-    await run("checkout-agent-42", async () => { /* calls here bind to this run id */ });
+  entry           TS `import { init, run } from "valuemaxx"`
+                  PY `from valuemaxx.sdk import init, run`
+  run boundary    TS `run(id, { agentName, entityKeys }, fn)`
+                  PY `with run(run_id=..., agent_name=..., entity_keys=...)`
+  record outcome  TS `recordOutcomeNow(name, config, opts)`
+                  PY `record_outcome_now(name, config=...)`
 
-`forceFlush`/`shutdown` are METHODS on the result — call `vmx.forceFlush()`; don't
-destructure them off. Call `init()` ONCE per process/isolate (it stands up an OTLP
-exporter + batch span processor); calling it per request rebuilds and leaks them.
-To name the tracer type in your own signatures without adding `@opentelemetry/api`:
-`type VmxTracer = NonNullable<ReturnType<typeof init>["tracer"]>`.
+THE THREE CARRIES. Each is opt-in via an init option; T3 is the only one nothing else
+can do.
 
-`init()`'s CONFIG VALIDATION throws (`InitConfigError`) on a missing/non-http endpoint —
-that is a call-site programming error, deliberately not a silent degrade. Everything
-after validation is fail-open (caught, logged, surfaced on `InitResult.warnings`), so it
-never throws into your call path. To make capture INERT, do not call `init()` at all —
-`const vmx = env.VALUEMAXX_ENDPOINT ? init({...}) : undefined;` — and keep SPREADING the
-telemetry option so it simply vanishes when there is no tracer. Do NOT "turn it off" by
-passing `tracer: undefined` explicitly: that fails to compile under
-`exactOptionalPropertyTypes`, which is the whole reason the spread form is used.
+  T1  runIdHeaderTargets / run_id_header_targets
+      stamps x-vmx-run-id on calls to the gateway, so a `run()` block does not have to
+      thread the header by hand at every call site.
+  T2  baggageTargets / baggage_targets
+      the run id rides W3C baggage across a hop between the host's OWN services.
+  T3  runIdInjectionTargets / run_id_injection_specs
+      the run id is stamped into a THIRD PARTY's call (Stripe, HubSpot, Zendesk) so
+      their webhook echoes it back days later. The gateway sees calls to the gateway;
+      it never sees the host call Stripe. Without T3 that webhook binds at `candidate`,
+      which is not billing-grade, and the outcome leaves the denominator.
 
-Find EVERY model-construction path before editing. "Thread it once through the wrapper"
-assumes a single funnel; real codebases often have a primary wrapper plus bypasses that
-build a model directly and call `streamText` themselves. Grep every `generateText`/
-`streamText` call site — a bypass you miss captures nothing, silently.
+ENTITY KEYS CANNOT BE BACKFILLED. `entity_keys` are durable business ids the run is
+about; a run id groups the calls of ONE unit of work and entity keys let a unit span
+several. A run recorded without them stays unattributable, so raise them at the
+unit-of-work gate, not after wiring.
 
-Short-lived runtimes (Workers/Lambda) have no process exit to flush on: call the returned
-`forceFlush()` before the isolate is frozen (e.g. in `ctx.waitUntil(...)`).
+ANY OTHER HOST LANGUAGE (Go, Ruby, Java) needs no SDK. Step 1 is a base URL and a
+header and the outcome is a JSON POST — every language does both. Thread the run id
+header at the call site yourself. This was a hard gap while the SDK was the capture
+path; it is not one now, so do not report it as a limitation.
 
-What leaves the process, and what it costs (answer this before a host signs off):
-- Token counts + call metadata (model, provider, timings, run id, tenant id) ONLY.
-  Prompt and response CONTENT is NOT captured unless the host opts in with
-  `captureContent: true` — it defaults to false. Say this explicitly when integrating
-  into a codebase that handles personal data.
-- Export is batched and asynchronous (`BatchSpanProcessor`), off the request hot path.
-  If the endpoint is unreachable, telemetry is dropped and counted — the SDK never
-  blocks or fails the host's LLM call.
-- The ingest key is held in a `SecretString` that never appears in a log, a thrown
-  error, or a serialized config echo.
 
 STEP 2 — runtime. Node >= 20. The SDK needs `node:async_hooks` (AsyncLocalStorage, for
 the in-process run-id carry) and `node:crypto`. On Cloudflare Workers/workerd this

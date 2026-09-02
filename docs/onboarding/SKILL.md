@@ -186,218 +186,79 @@ calls direct) and set it per environment.
 existing OTel collector, or a policy against proxied egress — fall through to the SDK
 path below. It is the compat route now, not the front door.
 
-### 1a. SDK path (compat) — install + capture
-Add the SDK and one line. This alone gives total + per-model + per-agent cost.
+### 1a. The SDK — the run CARRY, not capture
+The SDK does not capture cost. The gateway does, because it sees the whole request and
+response. What the SDK does is carry the **run id** — into the gateway, across the host's
+own services, and into a third party's call so its webhook echoes it back. That carry is
+what earns a billing-grade binding tier; without it an outcome binds at `candidate` and
+drops out of the cost-per-outcome denominator.
+
+So the SDK is optional, and it is an accessory to §1, never an alternative to it. **An
+`init()` with no repointed base URL captures nothing at all.**
 
 ```bash
 pip install valuemaxx        # Python
 npm install valuemaxx        # TypeScript/JS
 ```
 
-**`init()` is not zero-argument.** It requires `tenant_id`, `ingest_key`, and `endpoint` —
-there is no default hosted endpoint, so decide where the backend runs (step 1c) before wiring.
+**`init()` is not zero-argument.** It requires `tenant_id`, `ingest_key` and `endpoint`,
+and `endpoint` is the GATEWAY base URL — the same one §1 pointed the provider client at.
 
 ```python
 import valuemaxx.sdk as valuemaxx
-vmx = valuemaxx.init(tenant_id=UUID(...), ingest_key="dev", endpoint="http://127.0.0.1:8000")
+
+valuemaxx.init(
+    tenant_id=UUID(...),
+    ingest_key="...",
+    endpoint="https://gw.valuemaxx.dev",
+    run_id_header_targets=["httpx.Client.request"],   # T1: stamp x-vmx-run-id
+)
 ```
 
-**Language support is not symmetric — check this before promising anything.** Both SDKs
-capture cost; they differ at the run boundary, which is what earns `exact`:
+**Both SDKs are at parity.** Same entry, same options, same wire — pinned by goldens in
+`tests/wire_contract/` that diff the real producers, not by inspection.
 
 | | TypeScript | Python |
 |---|---|---|
-| `init()` | ✅ camelCase keys | ✅ keyword-only, snake_case (`baggage_targets`, `run_id_injection_specs`) |
-| run boundary | ✅ `run(id, opts, fn)` | ✅ `with track.run(run_id=...)` — a contextmanager, imported from `valuemaxx.sdk.track` (not re-exported at top level) |
-| `agentName` / `entityKeys` | ✅ | ❌ **not supported** — Python `run()` takes `run_id` only |
-| ambient id | `activeRunId()` | `track.active_run_id` (a `ContextVar`) |
+| entry | `import { init, run } from "valuemaxx"` | `from valuemaxx.sdk import init, run` |
+| run boundary | `run(id, { agentName, entityKeys }, fn)` | `with run(run_id=..., agent_name=..., entity_keys=...)` |
+| record an outcome | `recordOutcomeNow(name, config, opts)` | `record_outcome_now(name, config=...)` |
+| T1 gateway header | `runIdHeaderTargets` | `run_id_header_targets` |
+| T2 baggage | `baggageTargets` | `baggage_targets` |
+| T3 injection | `runIdInjectionTargets` | `run_id_injection_specs` |
 
 ```python
-from valuemaxx.sdk import track
+from valuemaxx.sdk import run, record_outcome_now
 
-with track.run(run_id=str(document_id)):
-    ...  # model calls here bind to this run
+with run(run_id=str(order_id), entity_keys={"customer_id": customer_id}):
+    ...                              # model calls here bind to this run
+    record_outcome_now("order_fulfilled", config=cfg, identifier=str(order_id))
 ```
 
-Consequence worth stating at the gate: on Python you can bind a run, but you cannot yet
-attach entity keys, so a unit that must span SEVERAL runs (cost per customer across
-build + screen) is not expressible today. Say that rather than implying parity.
+`entity_keys` are durable business ids the run is about. A run id groups the calls of ONE
+unit of work; entity keys let a unit span several — "cost per customer across build +
+screen + schedule". **They cannot be backfilled**, so a run recorded without them stays
+unattributable. Raise them at the §2 gate, not after wiring.
 
-**Any other host language** (Go, Ruby, Java) has no SDK. The only route is emitting OTLP
-spans directly to the backend's ingest endpoint. That path is real (`ingest_otlp_span`)
-but its span contract — the attribute names carrying model, tokens, tenant and run id —
-is not specified in this document. Do not improvise it: report it as a gap and treat the
-host as unsupported until the contract is published.
+`identifier` on an outcome is the store's dedup key: an at-least-once sender that repeats
+one overwrites its own row instead of inflating the denominator.
 
-**1a. Pick the capture path — check the host's dependency manifest FIRST.** This is the fork
-agents most often get wrong, and picking wrong means capturing nothing:
+**The three carries, and when each applies:**
 
-| The host uses | Capture path |
-|---|---|
-| Raw `openai` / `@anthropic-ai/sdk` client instances | Pass them to `init({clients: [...]})` |
-| **Vercel AI SDK (`ai`, `@ai-sdk/*`) with no raw provider clients** | **`clients` does NOT apply.** Use the tracer (below) |
-| LangChain / LlamaIndex / custom HTTP | Tracer path, or OTLP direct |
-| **BOTH a raw client and the AI SDK** (common) | Both at once — see below |
+| | What it does | When you need it |
+|---|---|---|
+| **T1** `*_header_targets` | stamps `x-vmx-run-id` on calls to the gateway | the host makes model calls inside a `run()` block and you do not want to thread the header by hand |
+| **T2** `baggage_targets` | run id rides W3C baggage across a hop | the run spans the host's OWN services |
+| **T3** `*_injection_*` | run id is stamped into a third party's call | the outcome arrives later on THEIR webhook (Stripe, HubSpot, Zendesk) |
 
-`clients` wraps the two provider SDKs *by instance*. An AI-SDK-only codebase has no such
-instance to hand it, so the tracer is the ONLY route.
+T3 is the only one nothing else can do. The gateway sees calls to the gateway; it never
+sees the host call Stripe. Without it that webhook binds at `candidate`.
 
-**The paths are not exclusive.** `init()` always stands up the tracer, and *additionally*
-patches whatever you pass in `clients`. A repo with a raw `openai` client on one route and
-`generateText` on another wires both in a single call — pass the client instances AND use
-the returned tracer:
+**Any other host language** (Go, Ruby, Java) needs no SDK at all. §1 is a base URL and a
+header, and the outcome is a JSON POST — every language can do both. Thread the run id
+header yourself at the call site. This used to be a hard gap when the SDK was the capture
+path; it is not one now, and you should not report it as a limitation.
 
-```ts
-const vmx = init({ tenantId, ingestKey, endpoint, clients: [{ client: openai, provider: "openai" }] });
-// raw-client routes are now patched automatically; AI-SDK routes still need vmx.tracer
-```
-
-**LangChain/LlamaIndex is under-specified.** The tracer path is a general OTel tracer, but
-this document does not show how to attach one to LangChain's callback system, and there is
-no Python `generateText` equivalent to point at. Treat a LangChain host as needing
-investigation rather than a solved recipe, and say so at the gate instead of guessing.
-
-The complete TypeScript form:
-
-```ts
-import { init, run } from "valuemaxx";   // single entrypoint; there is no subpath export
-
-const vmx = init({
-  tenantId: env.VALUEMAXX_TENANT_ID,     // a plain string (NOT a UUID object, unlike Python)
-  ingestKey: env.VALUEMAXX_INGEST_KEY,   // secret — route it through your secret store
-  endpoint: env.VALUEMAXX_ENDPOINT,      // http(s) URL; no default exists
-});
-
-// `InitResult.tracer` is `Tracer | undefined` — it is undefined when the exporter/provider
-// failed to start (fail-open). Guard it; do NOT destructure it as if it were always defined.
-await generateText({
-  model,
-  prompt,
-  ...(vmx.tracer ? { experimental_telemetry: { isEnabled: true, tracer: vmx.tracer } } : {}),
-});
-
-// Bind a run so every call inside shares one run id (this is what earns `exact` tier):
-await run("checkout-agent-42", async () => { /* ... model calls ... */ });
-```
-
-Spreading (rather than passing `tracer: undefined`) is what keeps this compiling under
-`exactOptionalPropertyTypes`. `forceFlush`/`shutdown` are **methods** on `InitResult` — call
-them as `vmx.forceFlush()` rather than destructuring, so they stay bound to their result.
-
-**Typing the tracer in your own signatures?** The `Tracer` type comes from
-`@opentelemetry/api`. valuemaxx depends on it, but it may not be hoisted where your host can
-`import type` it — add it as a direct dev dependency, or derive it structurally without a new
-dep: `type VmxTracer = NonNullable<ReturnType<typeof init>["tracer"]>`.
-
-**Making it inert.** `init()`'s *config validation* is the one thing that throws
-(`InitConfigError`) — a missing or non-http endpoint is a call-site programming error, not a
-silent degrade. So "inert" means **not calling `init()` at all**:
-
-```ts
-const vmx = env.VALUEMAXX_ENDPOINT ? init({ ... }) : undefined;
-// then spread as above on `vmx?.tracer`
-```
-
-Everything *after* config validation is fail-open: instrumentation errors are caught, logged,
-and surfaced on `InitResult.warnings` — they never propagate into your call path.
-
-**Call `init()` once per process/isolate, not per request.** It stands up an OTLP exporter and
-a batch span processor; calling it per request rebuilds them and leaks. Memoize it at module
-scope (in a Worker, that is once per isolate).
-
-**Find every model-construction path before you edit.** "Thread it once" assumes a single
-funnel; real codebases often have a primary wrapper plus one or more bypasses that build a
-model directly and call `streamText` themselves. Grep for every `generateText`/`streamText`
-call site, not just the wrapper — a bypass you miss captures *nothing*, silently. If the host
-already has its own tracing wrapper, the bypasses are usually whatever that wrapper had to
-special-case.
-
-**Do model calls inside `run()` bind automatically?** Yes — on both paths. The span
-processor stamps the ambient run id at span *start*, so any model call made inside a
-`run()` scope carries it without per-call-site changes. That is the whole point of the
-run boundary: you wire it once, not at every call. A call made OUTSIDE any `run()` scope
-still captures cost, but binds no run — it is per-model spend, not cost-per-unit.
-
-**Short-lived runtimes (Workers, Lambda).** There is no process exit to flush on. Call
-`vmx.forceFlush()` before the isolate can be frozen (e.g. inside `ctx.waitUntil(...)`), or
-spans may be dropped. On a **streaming** response the spans are emitted as the stream is
-consumed, i.e. *after* the handler returns — flush when the stream settles, not at return.
-
-> **Verify this, do not assume it.** Exposing a `forceFlush` that nothing ever calls is
-> the single most common way an integration ends up capturing zero spans while looking
-> fully wired. Before you call the wiring done, grep for `forceFlush` and confirm there
-> is a real **call site**, not just a definition and a re-export. If the flush handle
-> cannot reach a place with `ctx.waitUntil` in scope, say so at the wiring gate — that
-> is a scope question for the human, not something to leave dangling.
-
-**Distributed hosts (multi-service, workflow engines, queues).** `run()` binds the run id in
-**AsyncLocalStorage**, so it covers one in-process async scope and nothing more. It does NOT
-survive an RPC hop, a queue, or a workflow step resumed from persisted state days later. That
-matters because the run id is what earns the `exact` binding tier — lose it and everything
-downstream degrades to `candidate`/`likely`, which is never billing-grade.
-
-Two carries close the gap, and both are declared at `init()` — you wire nothing per call.
-In TypeScript they are `baggageTargets` and `runIdInjectionTargets` (the YAML/Python
-spellings are snake_case; the TS config keys are camelCase):
-
-- **Live service→service hop** — `baggageTargets` wraps your outbound HTTP method so the
-  active run id rides the W3C `baggage` header; the receiving service parses it back and the
-  cascade still binds `exact`. It wraps an outbound **HTTP** call — a transport that is not
-  HTTP (an RPC service binding, a queue publish) is not covered by it.
-- **Delayed / out-of-process outcome** — `runIdInjectionTargets` stamps the run id into an
-  outbound object (e.g. Stripe `metadata`) whose later webhook echoes it back, binding
-  `deterministic`.
-
-**Neither carry covers a workflow step resumed from persisted state.** There is no live
-call to wrap and no outbound object to stamp — the run id has to be part of what the
-engine persists. If the host's engine gives every step a durable instance id, use THAT as
-the `run_id_source` and the problem disappears; if it does not, that surface cannot reach
-`exact` and you should say so at the gate rather than let the tier degrade silently.
-
-Choosing the run boundary is a judgment call the tool cannot make for you — it is step 2,
-and it is a hard gate. Do not guess it here.
-
-**1b. Runtime.** Node >= 20. Needs `node:async_hooks` (AsyncLocalStorage — the in-process
-run-id carry) and `node:crypto`. On Cloudflare Workers/workerd, `nodejs_compat` must be
-enabled; with it, capture works. On Deno/Bun, verify `run()` actually binds before relying
-on the `exact` tier.
-
-**1c. The backend.** Cost spans go to a backend the user runs — `docker run -p 8000:8000
-valuemaxx-backend`, or `valuemaxx up` if they have Python. If they haven't decided where it
-runs, wire capture to be INERT unless the endpoint env var is set. Never invent an endpoint
-and never point telemetry at a host the user didn't choose.
-
-**1d. Scaffolding.** `valuemaxx init` (Python CLI only) detects a Python framework and emits
-a reviewable diff — it looks for a Python entrypoint (`main.py`/`manage.py`) and cannot
-scaffold a TS/JS repo. The npm CLI ships `onboard` only; wire `init()` by hand there.
-
-**1e. GATE — get approval on the file list BEFORE you edit anything.**
-
-You now know enough to say exactly what you would change. Say it, and stop. Present:
-
-| | |
-|---|---|
-| **Files** | Every file you'd touch, with one line on why each |
-| **Entry points** | Which model-call paths this covers — and which it does **not** |
-| **Blast radius** | That this sits on their production LLM call path, and that it's inert until the endpoint env var is set |
-| **Unknowns** | The run-boundary choice, an unreachable platform-native call, anything you had to assume |
-
-Then ask which scope they want, and wait. Offer the smallest useful version first —
-**one wrapper, one file** — because that is usually the right amount:
-
-- **Chokepoint only** — the host's single LLM wrapper. Small, reviewable, covers most calls.
-- **Chokepoint + bypasses** — also threads the secondary entry points. Complete coverage,
-  but threading a handle from where `env` lives to where the call happens can cross several
-  files; if it does, that is exactly the kind of growth to flag rather than absorb.
-- **Nothing yet** — they wire it themselves from your proposal.
-
-**If the scope grows while you work, stop and re-ask.** A one-file change that turns into a
-five-file change is no longer the thing they approved. Threading a new parameter through
-intermediate layers is the usual cause: each hop looks trivial, and the total is a
-signature change across the codebase. Say what you found, and let them re-decide.
-
-Do not start with a proposal and then edit anyway because the change "seemed small". The
-approval is the gate, not a formality you narrate past.
 
 ### 2. GATE — agree what a "unit of work" is, before wiring anything
 
