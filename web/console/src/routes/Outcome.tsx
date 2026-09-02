@@ -111,18 +111,18 @@ export function Outcome(props: {
       {trend !== null && trend.length > 0 && (
         <div className="detail">
           <div className="detail-main">
-          <div className="tiles">
-            <div className="tile panel">
-              <span className="lab">Cost each, latest</span>
-              <span className="tile-figure m num">{money(latest?.costEach ?? null)}</span>
-            </div>
-            <div className="tile panel">
-              <span className="lab">Outcomes in window</span>
-              <span className="tile-figure m num">
+          <section className="panel figures">
+            <div>
+              <span className="lab">Counted, last 30 days</span>
+              <span className="fig figure-value">
                 {trend.reduce((n, p) => n + (p.outcomes ?? 0), 0).toLocaleString()}
               </span>
             </div>
-            <div className="tile panel">
+            <div>
+              <span className="lab">Cost each, latest</span>
+              <span className="fig figure-value">{money(latest?.costEach ?? null)}</span>
+            </div>
+            <div>
               <span
                 className="lab tip"
                 data-tip="First bucket to last. Two points is a difference, not a trend — read it as one."
@@ -130,12 +130,13 @@ export function Outcome(props: {
                 Movement
               </span>
               <span
-                className={`tile-figure m num${movement !== null && movement > 0 ? " warn" : ""}`}
+                className="fig figure-value"
+                style={movement !== null && movement > 0 ? { color: "var(--vmx-fail)" } : undefined}
               >
                 {movement === null ? "—" : `${movement > 0 ? "+" : ""}${(movement * 100).toFixed(0)}%`}
               </span>
             </div>
-          </div>
+          </section>
 
           <section className="panel">
             <div className="panel-head">

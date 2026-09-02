@@ -48,6 +48,7 @@ export function Settings(props: {
   const { navigate, onSignOut } = props;
   const [keys, setKeys] = useState<readonly ProviderKeySummary[] | null>(null);
   const [connections, setConnections] = useState<readonly ConnectionSummary[] | null>(null);
+  const [adding, setAdding] = useState(false);
   const [provider, setProvider] = useState<string>("anthropic");
   const [secret, setSecret] = useState("");
   const [label, setLabel] = useState("");
@@ -219,11 +220,22 @@ export function Settings(props: {
             ))}
           </div>
         )}
+        {!adding && (
+          <div className="panel-body">
+            <button className="btn btn-sm" type="button" onClick={() => setAdding(true)}>
+              Add a key
+            </button>
+          </div>
+        )}
       </section>
 
+      {adding && (
       <section className="panel">
         <div className="panel-head">
           <span className="panel-title">Add or replace a key</span>
+          <button className="linkish" type="button" onClick={() => setAdding(false)}>
+            Cancel
+          </button>
         </div>
 
         <div className="panel-body">
@@ -282,6 +294,7 @@ export function Settings(props: {
         {error !== null && <div className="banner banner-bad">{error}</div>}
         </div>
       </section>
+      )}
         </div>
 
         {/* The two calls sit beside the things you configure, not on a page of

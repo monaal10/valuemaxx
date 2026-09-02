@@ -331,7 +331,7 @@ export function Workloads(props: {
         </section>
       )}
 
-      {selected !== null && (
+      {callSiteId !== undefined && selected !== null && (
         <div className={hasRail ? "detail" : "detail detail-solo"}>
           <div className="detail-main">
             <section className="panel">
