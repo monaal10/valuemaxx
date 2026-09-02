@@ -26,6 +26,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from decimal import ROUND_HALF_EVEN, Decimal
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Protocol
 from uuid import UUID
 from weakref import WeakKeyDictionary
@@ -61,6 +62,24 @@ if TYPE_CHECKING:
     from valuemaxx.capabilities import Registry
     from valuemaxx.eval.service import EvalService
     from valuemaxx.eval.types import CapturedCall
+
+# Packed but never scanned: a lockfile is wall-to-wall integrity digests, which no
+# entropy heuristic can separate from credentials. Dropping it would change what the
+# install resolves, so it travels unscanned and the filename rules guard it instead.
+_UNSCANNED_UPLOAD_NAMES: frozenset[str] = frozenset(
+    {
+        "bun.lock",
+        "bun.lockb",
+        "package-lock.json",
+        "yarn.lock",
+        "pnpm-lock.yaml",
+        "poetry.lock",
+        "uv.lock",
+        "cargo.lock",
+        "gemfile.lock",
+        "composer.lock",
+    }
+)
 
 _RR_SURFACES = Surface.API | Surface.MCP | Surface.CLI
 _NOTIFY_SURFACES = Surface.API | Surface.MCP | Surface.CLI | Surface.NOTIFY
@@ -754,6 +773,17 @@ def register(registry: Registry) -> None:
             except (binascii.Error, ValueError) as exc:
                 raise EvalError(f"{file.path} is not valid base64: {exc}") from exc
 
+        # ENFORCED here, not merely asked for. The packer used to run on the customer's
+        # machine and refuse locally; an agent does that job now, and an instruction in a
+        # prompt is not a guarantee. We are the ones who would then hold the credential,
+        # so the check has to be on our side of the boundary.
+        #
+        # Before anything is written: a refused upload creates no sprite and stores no
+        # bytes. That does not undo the transit — a secret sent here has been sent, and
+        # that is the real cost of moving the packer off the customer's machine — but it
+        # is the difference between a credential passing through and one being kept.
+        _refuse_secret_bearing_files(contents)
+
         # Built here, so every path rule and cap in the contract is applied to what
         # actually arrived rather than to what the caller claims about it.
         manifest = EvalBundleManifest(
@@ -1297,3 +1327,37 @@ __all__ = [
     "bind_runtime",
     "register",
 ]
+
+
+def _refuse_secret_bearing_files(contents: Mapping[str, bytes]) -> None:
+    """Raise on the first uploaded file that carries something secret-shaped.
+
+    Names the file and stops rather than redacting it. A suite we quietly edited is not
+    the customer's suite, and every result it produced afterwards would describe code
+    they never wrote.
+
+    Undecodable bytes are skipped, not refused: a binary fixture is a legitimate part of
+    a suite and cannot be scanned. Lockfiles are skipped too — they are wall-to-wall
+    integrity digests, which no entropy heuristic can tell from credentials, and
+    refusing them would reject every real project.
+
+    Raises:
+        ValueError: a file carries a secret. The projection maps this to 422, because
+            it is the caller's bundle that is wrong rather than our infrastructure.
+    """
+    from valuemaxx.domain.secret_scan import contains_secret
+
+    for path, raw in sorted(contents.items()):
+        if PurePosixPath(path).name.casefold() in _UNSCANNED_UPLOAD_NAMES:
+            continue
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        if contains_secret(text):
+            raise ValueError(
+                f"{path} contains something secret-shaped, so nothing was uploaded. "
+                "Move it to an environment variable and send the suite again — we will "
+                "not redact it and keep the rest, because a suite we quietly edited is "
+                "not the suite you wrote."
+            )

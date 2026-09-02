@@ -78,7 +78,6 @@ _BACKEND_BUNDLE: tuple[tuple[str, str], ...] = (
         "valuemaxx/agent_integrability",
     ),
     ("../../apps/api/src/valuemaxx/api", "valuemaxx/api"),
-    ("../../apps/eval_runner/src/valuemaxx/eval_runner", "valuemaxx/eval_runner"),
     ("../../apps/mcp/src/valuemaxx/mcp", "valuemaxx/mcp"),
     ("../../apps/notify/src/valuemaxx/notify", "valuemaxx/notify"),
     ("../../apps/server/src/valuemaxx/server", "valuemaxx/server"),

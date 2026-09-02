@@ -16,7 +16,7 @@ const src = readFileSync(SRC, 'utf8');
 function render(exportName) {
   let body = src.slice(src.indexOf('return `', src.indexOf(`export function ${exportName}`)));
   body = body.slice(0, body.indexOf('`;') + 2);
-  return new Function('gateway', 'key', body)('<GATEWAY>', '<KEY>').trim();
+  return new Function('gateway', 'key', 'api', body)('<GATEWAY>', '<KEY>', '<API>').trim();
 }
 
 const capture = render('capturePrompt');

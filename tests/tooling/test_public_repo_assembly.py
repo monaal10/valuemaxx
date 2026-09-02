@@ -41,7 +41,6 @@ _PRIVATE = frozenset(
         "mcp",
         "cli",
         "notify",
-        "eval_runner",
         "agent_integrability",
     }
 )

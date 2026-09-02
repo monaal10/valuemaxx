@@ -20,7 +20,6 @@ members = [
     "valuemaxx-core",
     "valuemaxx-domain",
     "valuemaxx-eval",
-    "valuemaxx-eval-runner",
     "valuemaxx-gateway",
     "valuemaxx-mcp",
     "valuemaxx-metrics",
@@ -1976,31 +1975,6 @@ dev = [
     { name = "hypothesis", specifier = ">=6.100" },
     { name = "pytest-asyncio", specifier = ">=0.24" },
 ]
-
-[[package]]
-name = "valuemaxx-eval-runner"
-version = "0.0.0"
-source = { editable = "apps/eval_runner" }
-dependencies = [
-    { name = "valuemaxx-core" },
-    { name = "valuemaxx-domain" },
-    { name = "valuemaxx-eval" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pytest" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "valuemaxx-core", editable = "packages/core" },
-    { name = "valuemaxx-domain", editable = "packages/domain" },
-    { name = "valuemaxx-eval", editable = "packages/eval" },
-]
-
-[package.metadata.requires-dev]
-dev = [{ name = "pytest", specifier = ">=8.0" }]
 
 [[package]]
 name = "valuemaxx-gateway"
