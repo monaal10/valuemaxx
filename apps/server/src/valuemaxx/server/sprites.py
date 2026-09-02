@@ -133,10 +133,18 @@ class SpritesClient:
            bundle that fails verification should cost nothing and leave nothing behind.
         2. **Create or reuse the call site's sprite.** One per call site, derived from
            the tenant and the call site so two tenants can never share one.
-        3. **Write the files** under :data:`WORKDIR`. Their manifest paths were validated
-           as plain relative paths when the manifest was parsed, which is what stops a
-           write landing outside that directory. Parent directories are created by the
-           API, so nested paths need no separate mkdir.
+        3. **Empty the working directory, then write the files** under :data:`WORKDIR`.
+           Their manifest paths were validated as plain relative paths when the manifest
+           was parsed, which is what stops a write landing outside that directory.
+           Parent directories are created by the API, so nested paths need no mkdir.
+
+           The wipe is load-bearing. One sprite serves a call site for its whole life,
+           so without it an upload OVERLAYS the previous one: a file the customer
+           deleted stays, and a dependency tree from an earlier install command survives
+           the next. Both were observed — a suite installed once with npm and then with
+           bun kept npm's partial tree and failed on a missing file for two uploads
+           running. "The suite we ran is the suite they packed" is not true of a
+           directory that still holds the last one.
         4. **Install under the build policy** — the one moment package registries are
            reachable. Skipped entirely when no install command was given.
         5. **Checkpoint.** Everything after this point restores this filesystem with the
@@ -152,6 +160,7 @@ class SpritesClient:
         sprite = sprite_name_for(manifest.tenant_id, manifest.call_site_id)
         quoted = quote(sprite, safe="")
         self._ensure_sprite(quoted, sprite)
+        self._clear_workdir(quoted)
 
         for file in manifest.files:
             self._write(quoted, f"{WORKDIR}/{file.path}", contents[file.path])
@@ -184,6 +193,20 @@ class SpritesClient:
             self.http.request("GET", f"/v1/sprites/{quoted}")
         except SpritesError:
             self.http.request("POST", "/v1/sprites", {"name": name})
+
+    def _clear_workdir(self, quoted: str) -> None:
+        """Empty the working directory so this upload is a load, not an overlay.
+
+        Removes the directory's CONTENTS rather than the directory, so a suite that
+        expects its own root to exist still finds it. Failures are fatal: writing a new
+        suite over an unknown old one is exactly what this prevents.
+        """
+        self._exec(
+            quoted,
+            ("sh", "-c", 'rm -rf "$1"/* "$1"/.[!.]* 2>/dev/null; mkdir -p "$1"', "vmx", WORKDIR),
+            env={},
+            workdir="/root",
+        )
 
     def _write(self, quoted: str, path: str, content: bytes) -> None:
         """Write one file. The body is RAW bytes; there is no JSON envelope."""

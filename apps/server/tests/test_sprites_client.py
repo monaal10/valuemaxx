@@ -285,7 +285,9 @@ def test_the_install_runs_under_the_build_policy_and_before_the_checkpoint() -> 
 
     steps = api.steps()
     policy = next(i for i, s in enumerate(steps) if s.endswith("/policy/network"))
-    ran = next(i for i, s in enumerate(steps) if s.endswith("/exec"))
+    # The FIRST exec is the working-directory wipe; the install is the one after the
+    # build policy is applied.
+    ran = next(i for i, s in enumerate(steps) if s.endswith("/exec") and i > policy)
     checkpoint = next(i for i, s in enumerate(steps) if s.endswith("/checkpoint"))
     assert policy < ran < checkpoint
 
@@ -303,7 +305,31 @@ def test_no_install_command_opens_no_registries_at_all() -> None:
     api = _Api()
     SpritesClient(http=api).load_bundle(manifest, contents)
     assert not any("/policy/network" in s for s in api.steps())
-    assert not any("/exec" in s for s in api.steps())
+    # Exactly one exec, and it is the wipe — nothing of the customer's was run.
+    assert sum(1 for s in api.steps() if s.endswith("/exec")) == 1
+
+
+def test_the_working_directory_is_emptied_before_the_files_are_written() -> None:
+    """One sprite serves a call site for life, so an upload must LOAD rather than
+    overlay. Without this a file the customer deleted stays, and a dependency tree
+    from an earlier install command survives the next — both observed in production,
+    where a suite installed with npm and then with bun kept npm's partial tree and
+    failed on a missing file for two uploads running."""
+    manifest, contents = _bundle()
+    api = _Api()
+    SpritesClient(http=api).load_bundle(manifest, contents)
+
+    steps = api.steps()
+    wipe = next(i for i, s in enumerate(steps) if s.endswith("/exec"))
+    first_write = next(i for i, s in enumerate(steps) if s.endswith("/fs/write"))
+    assert wipe < first_write
+
+    cmds = api.exec_query()["cmd"]
+    assert any("rm -rf" in part for part in cmds)
+    # The directory itself is recreated, so a suite expecting its own root finds it.
+    assert any("mkdir -p" in part for part in cmds)
+    # WORKDIR rides as an argument, never interpolated into the script text.
+    assert WORKDIR in cmds
 
 
 def test_a_failed_install_is_not_checkpointed() -> None:
