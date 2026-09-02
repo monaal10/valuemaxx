@@ -35,8 +35,8 @@ def _payload() -> EvalRunPayload:
                 EvalJobArm(variant="incumbent", config_identity="a" * 64),
                 EvalJobArm(variant="candidate", config_identity="b" * 64),
             ),
-            gateway_url="https://gw.valuemaxx.com",
-            result_url="https://api.valuemaxx.com/record_eval_run",
+            gateway_url="https://gw.valuemaxx.dev",
+            result_url="https://api.valuemaxx.dev/record_eval_run",
             deadline=_NOW + timedelta(minutes=45),
         ),
         spec=EvalRunnerSpec(

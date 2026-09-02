@@ -26,7 +26,7 @@ def _built() -> tuple[
 ]:
     written: list[IngestKeyRecord] = []
     spec = build_issue_ingest_key(
-        write=written.append, now=lambda: NOW, gateway_url="https://gw.valuemaxx.com"
+        write=written.append, now=lambda: NOW, gateway_url="https://gw.valuemaxx.dev"
     )
     return spec, written
 
@@ -53,7 +53,7 @@ def test_the_gateway_url_is_returned_so_onboarding_need_not_hardcode_it() -> Non
     spec, _ = _built()
     out = spec.handler(IssueIngestKeyInput(tenant_id=TENANT))
 
-    assert out.gateway_url == "https://gw.valuemaxx.com"
+    assert out.gateway_url == "https://gw.valuemaxx.dev"
     assert out.fingerprint.endswith(out.key[-4:])
 
 

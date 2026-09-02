@@ -52,12 +52,12 @@ def test_hashing_a_hostile_token_misses_rather_than_raising() -> None:
 def test_the_url_carries_the_token_and_nothing_about_the_tenant() -> None:
     """A URL a customer pastes into Stripe should not leak who they are."""
     minted = _mint()
-    url = inbound_url("https://gw.valuemaxx.com", minted.token)
-    assert url == f"https://gw.valuemaxx.com/v1/in/{minted.token}"
+    url = inbound_url("https://gw.valuemaxx.dev", minted.token)
+    assert url == f"https://gw.valuemaxx.dev/v1/in/{minted.token}"
     assert str(TENANT) not in url
 
 
-@pytest.mark.parametrize("origin", ["https://gw.valuemaxx.com/", "https://gw.valuemaxx.com"])
+@pytest.mark.parametrize("origin", ["https://gw.valuemaxx.dev/", "https://gw.valuemaxx.dev"])
 def test_a_trailing_slash_on_the_origin_does_not_double_up(origin: str) -> None:
     minted = _mint()
     assert inbound_url(origin, minted.token).count("//") == 1

@@ -39,7 +39,7 @@ function formatDate(iso: string): string {
 
 /* The base URL a customer actually pastes. It is the gateway's public origin,
  * not the console's, and the two are different apps. */
-const GATEWAY_BASE = "https://valuemaxx-gw.fly.dev";
+const GATEWAY_BASE = "https://gw.valuemaxx.dev";
 
 export function Settings(props: {
   readonly navigate: (to: string) => void;

@@ -606,7 +606,7 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
 
     # Sign-in and sign-up. Proxied through our own origin rather than called from
     # the browser directly, so the session cookie is FIRST-party: a cookie set by
-    # Neon's origin on app.valuemaxx.com is third-party, which Safari blocks
+    # Neon's origin on app.valuemaxx.dev is third-party, which Safari blocks
     # outright and every other browser blocks in strict mode. Without this, sign-in
     # appears to succeed and every subsequent request is anonymous.
     if resolved.neon_auth_base_url:

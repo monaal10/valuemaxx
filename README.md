@@ -31,7 +31,7 @@ Everything reduces to two things, and both are expressible in curl.
 **2. Outcomes are one event.** At the moment a business fact becomes true, *some* code of yours is executing with the relevant business id in a variable — the one invariant every architecture shares. Deliver the tuple there:
 
 ```
-POST https://valuemaxx-gw.fly.dev/v1/outcome
+POST https://gw.valuemaxx.dev/v1/outcome
 { "name": "order_fulfilled", "run_id": order_id, "identifier": evt_id, "value": 129.00 }
 ```
 
@@ -43,7 +43,7 @@ About five minutes: three lines for capture, roughly fifteen for a delayed outco
 
 ### 0. Create a workspace
 
-Sign up at **[app.valuemaxx.com](https://app.valuemaxx.com)** with Google, GitHub or email. Onboarding issues your ingest key and waits until it has seen a real captured call, so you find out immediately if something is not wired up rather than a week later from an empty dashboard.
+Sign up at **[app.valuemaxx.dev](https://app.valuemaxx.dev)** with Google, GitHub or email. Onboarding issues your ingest key and waits until it has seen a real captured call, so you find out immediately if something is not wired up rather than a week later from an empty dashboard.
 
 The key is shown once. We store only a hash and cannot recover it — losing it means issuing a new one.
 
@@ -51,7 +51,7 @@ The key is shown once. We store only a hash and cannot recover it — losing it 
 
 ```python
 client = OpenAI(
-    base_url="https://valuemaxx-gw.fly.dev/openai/v1",
+    base_url="https://gw.valuemaxx.dev/openai/v1",
     default_headers={"x-vmx-key": "vmx_..."},
 )
 ```
@@ -145,7 +145,7 @@ The console leads with **cost per outcome**, each row carrying how much to trust
 Everything the console does is a capability call, so the same thing works from a script:
 
 ```bash
-curl -X POST https://api.valuemaxx.com/run_metric \
+curl -X POST https://api.valuemaxx.dev/run_metric \
   -H "X-API-Key: $KEY" -H "content-type: application/json" \
   -d '{"name":"cost_per_outcome","numerator":"total_cost_usd",
        "denominator":"verified_outcome_count","filters":{},"group_by":["outcome_name"]}'
@@ -198,6 +198,6 @@ The integration reduces to two shape-free questions an agent answers by reading 
 
 | | |
 |---|---|
-| Console | [app.valuemaxx.com](https://app.valuemaxx.com) |
+| Console | [app.valuemaxx.dev](https://app.valuemaxx.dev) |
 | Security | See [`SECURITY.md`](./SECURITY.md) — report privately, never a public issue |
 | Changelog | [`CHANGELOG.md`](./CHANGELOG.md) — what changed, and which numbers were wrong before |
