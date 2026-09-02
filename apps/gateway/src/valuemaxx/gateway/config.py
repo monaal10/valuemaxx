@@ -20,8 +20,12 @@ state returns the original bytes. Observe-only is the default, not a convention.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
-from typing import Final, NamedTuple, cast
+from typing import TYPE_CHECKING, Final, NamedTuple, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Mapping
 
 # The three request-body levers authorized for this slice. Anything else — temperature,
 # tools, the prompt itself — is out of bounds: we may change how an output is produced,
@@ -47,6 +51,12 @@ class ExperimentPolicy(NamedTuple):
     arms: tuple[ExperimentArm, ...]
     job_token: str | None
     source_model: str | None
+    #: The customer's own provider key, for arms this gateway serves on their behalf.
+    #: Present only for hosted eval runs: a sandbox holds no credentials, so the key
+    #: rides with the policy for the life of one experiment and is dropped when the
+    #: policy is withdrawn. ``None`` for every other deployment, which then behaves
+    #: exactly as before and forwards whatever the caller sent.
+    provider_key: str | None
 
 
 class PreparedRequest(NamedTuple):
@@ -153,7 +163,15 @@ def parse_experiment_policy(raw: str | None) -> ExperimentPolicy | None:
     value = _object(raw)
     if value is None:
         return None
-    allowed = {"experimentId", "jobToken", "provider", "callSiteId", "sourceModel", "arms"}
+    allowed = {
+        "experimentId",
+        "jobToken",
+        "provider",
+        "callSiteId",
+        "sourceModel",
+        "arms",
+        "providerKey",
+    }
     if set(value) - allowed:
         return None
     experiment_id = _non_empty_str(value.get("experimentId"))
@@ -166,6 +184,9 @@ def parse_experiment_policy(raw: str | None) -> ExperimentPolicy | None:
         return None
     source_model = value.get("sourceModel")
     if source_model is not None and _non_empty_str(source_model) is None:
+        return None
+    provider_key = value.get("providerKey")
+    if provider_key is not None and _non_empty_str(provider_key) is None:
         return None
 
     raw_arms = value.get("arms")
@@ -195,6 +216,7 @@ def parse_experiment_policy(raw: str | None) -> ExperimentPolicy | None:
         arms=tuple(arms),
         job_token=cast("str | None", job_token),
         source_model=cast("str | None", source_model),
+        provider_key=cast("str | None", provider_key),
     )
 
 
@@ -344,3 +366,66 @@ def _object(raw: str | None) -> dict[str, object] | None:
     except json.JSONDecodeError:
         return None
     return cast("dict[str, object]", parsed) if isinstance(parsed, dict) else None
+
+
+# How each provider expects its credential. A key attached under the wrong header is
+# not authentication, it is a leak into a field the provider will happily log.
+_AUTH_HEADER: Final[Mapping[str, str]] = {
+    "anthropic": "x-api-key",
+    "gemini": "x-goog-api-key",
+    "openai": "authorization",
+    "deepseek": "authorization",
+    "openrouter": "authorization",
+}
+
+# Headers that already carry a credential. If the caller sent one, nothing is injected:
+# they are paying, and silently replacing their key would change whose bill this lands
+# on and whose rate limit it consumes.
+_EXISTING_AUTH: Final[frozenset[str]] = frozenset(
+    {"authorization", "x-api-key", "x-goog-api-key", "api-key"}
+)
+
+
+def injected_auth_header(
+    policy: ExperimentPolicy | None,
+    *,
+    job_token: str | None,
+    provider: str,
+    present: Iterable[str],
+) -> tuple[str, str] | None:
+    """The credential header to attach for this arm request, or ``None``.
+
+    A hosted eval runs in a sandbox that holds no credentials, so the gateway attaches
+    the customer's own key on their behalf. Every condition below is a reason NOT to,
+    and each closes a different way that could go wrong:
+
+    * **No policy, or no key in it.** The ordinary deployment. Nothing is attached and
+      the caller's own headers go up untouched.
+    * **The job token does not match.** THE important one. The token is what proves this
+      request belongs to the experiment the key was published for; without this check a
+      guessed URL path would be handed a customer's provider key. Compared in constant
+      time, because it is a secret being compared to attacker-supplied input.
+    * **The provider does not match.** A key for one provider sent to another is a
+      credential disclosed to a party that was never meant to see it.
+    * **The caller already sent a credential.** They are paying; replacing their key
+      would move the bill and the rate limit somewhere they did not choose.
+    """
+    if policy is None or policy.provider_key is None:
+        return None
+    if policy.job_token is None or job_token is None:
+        return None
+    if not hmac.compare_digest(policy.job_token, job_token):
+        return None
+    if policy.provider != provider:
+        return None
+    lowered = {name.lower() for name in present}
+    if lowered & _EXISTING_AUTH:
+        return None
+
+    header = _AUTH_HEADER.get(provider)
+    if header is None:
+        # An unknown provider gets nothing rather than a guess: the wrong header is a
+        # leak, not a failed request.
+        return None
+    value = f"Bearer {policy.provider_key}" if header == "authorization" else policy.provider_key
+    return header, value

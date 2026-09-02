@@ -82,12 +82,13 @@ from valuemaxx.server.sprites import SpritesClient, UrllibSpritesHttp
 from valuemaxx.server.store_bridge import StoreBridge, SyncConnectionStore
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Mapping
+    from collections.abc import AsyncGenerator, Callable, Mapping
 
     from fastapi import FastAPI
     from valuemaxx.capabilities import Registry
     from valuemaxx.domain import EvalRecommendation
     from valuemaxx.domain.connection import ConnectionRecord
+    from valuemaxx.domain.eval import ProviderKeyRef
     from valuemaxx.domain.optimization import OptimizationControlPolicy, OptimizationObservation
 
 
@@ -143,7 +144,10 @@ def _session_verifier(settings: ServerSettings) -> NeonAuthSessionVerifier | Non
 
 
 def _wire_runtimes(
-    registry: Registry, bridge: StoreBridge, settings: ServerSettings
+    registry: Registry,
+    bridge: StoreBridge,
+    settings: ServerSettings,
+    resolve_key: Callable[[ProviderKeyRef], str] | None = None,
 ) -> OptimizationService:
     """Inject the store repositories into the capture + metrics capability runtimes."""
     clock = _SystemClock()
@@ -303,6 +307,7 @@ def _wire_runtimes(
                 result_url=settings.eval_result_url,
                 job_secret=settings.eval_job_token_secret,
                 margin=Decimal(settings.eval_gate_margin),
+                resolve_key=resolve_key,
             )
             if sprites is not None and settings.eval_job_token_secret
             else None
@@ -423,7 +428,15 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
                 box=SecretBox(resolved.secrets_key),
                 active_for=credentials.active_provider_key,
             )
-        optimization_service = _wire_runtimes(registry, bridge, resolved)
+        # The eval gate resolves the same sealed key, so the gateway can attach it to
+        # arms on the customer's behalf and the sandbox holds no credential at all.
+        key_resolver = getattr(app.state, "provider_key_resolver", None)
+        optimization_service = _wire_runtimes(
+            registry,
+            bridge,
+            resolved,
+            resolve_key=key_resolver.resolve if key_resolver is not None else None,
+        )
 
         # The two endpoints a customer's CI talks to. Both stay UNMOUNTED unless the
         # deployment has configured a token secret and somewhere to report to: without

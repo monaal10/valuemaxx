@@ -29,9 +29,10 @@ from valuemaxx.eval.runner import run_eval_job
 from valuemaxx.eval.sandbox import SandboxLauncher
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
     from decimal import Decimal
 
+    from valuemaxx.domain.eval import ProviderKeyRef
     from valuemaxx.domain.optimization import OptimizationControlPolicy
     from valuemaxx.eval.sandbox import SandboxClient
     from valuemaxx.server.store_bridge import SyncEvalArtifactRepository
@@ -83,6 +84,10 @@ class SandboxEvalGate:
     job_secret: str
     #: How far below the incumbent's pass rate a candidate may sit and still clear.
     margin: Decimal
+    #: Turns the policy's sealed key reference into the plaintext the gateway needs.
+    #: Optional: without it the arms carry no credential and the suite fails to
+    #: authenticate, which is a stated non-result rather than a silent pass.
+    resolve_key: Callable[[ProviderKeyRef], str] | None = None
     #: The provider route the arms are addressed on. One provider per experiment,
     #: because an arm address names exactly one.
     provider: str = "anthropic"
@@ -145,6 +150,7 @@ class SandboxEvalGate:
                 incumbent_model=policy.incumbent_model,
                 candidate_model=candidate_model,
                 provider=self.provider,
+                provider_key=self._provider_key(policy),
             )
         )
         try:
@@ -170,6 +176,30 @@ class SandboxEvalGate:
         )
         return outcome
 
+    def _provider_key(self, policy: OptimizationControlPolicy) -> str | None:
+        """The plaintext key for this experiment's provider, or None.
+
+        A missing or unresolvable key is NOT fatal here. The run proceeds without one
+        and the suite fails to authenticate, which surfaces as a stated non-result the
+        customer can act on — better than an exception that reads as our infrastructure
+        breaking when the actual problem is a key they need to save.
+        """
+        if self.resolve_key is None:
+            return None
+        ref = next((r for r in policy.provider_key_refs if r.provider == self.provider), None)
+        if ref is None:
+            return None
+        try:
+            return self.resolve_key(ref)
+        except (KeyError, ValueError):
+            _LOG.warning(
+                "could not resolve the %s key for call site %s; the arms will run "
+                "without a credential and the suite will say so",
+                self.provider,
+                policy.call_site_id,
+            )
+            return None
+
 
 __all__ = ["EvalGateError", "HttpPolicyPublisher", "PolicyPublisher", "SandboxEvalGate"]
 
@@ -182,6 +212,7 @@ def _policy_for(
     incumbent_model: str,
     candidate_model: str,
     provider: str,
+    provider_key: str | None = None,
 ) -> dict[str, object]:
     """The gateway policy that makes these two arms addressable.
 
@@ -193,7 +224,7 @@ def _policy_for(
     have its judge quietly swapped for the candidate too, and the run would be scoring
     itself with a different model than it thinks.
     """
-    return {
+    published: dict[str, object] = {
         "experimentId": cycle_id,
         "jobToken": job_token,
         "provider": provider,
@@ -204,6 +235,12 @@ def _policy_for(
             {"variant": _CANDIDATE, "patch": {"model": candidate_model}},
         ],
     }
+    if provider_key is not None:
+        # The sandbox holds no credentials, so the gateway attaches this on the
+        # customer's behalf for arms carrying THIS job token. It lives in the gateway's
+        # memory for the length of one experiment and goes when the policy is withdrawn.
+        published["providerKey"] = provider_key
+    return published
 
 
 @dataclass(frozen=True, slots=True)

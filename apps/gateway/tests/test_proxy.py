@@ -798,3 +798,119 @@ def test_deleting_the_policy_reverts_to_the_configured_one() -> None:
         headers=_KEYED,
     )
     assert json.loads(upstream.seen_body)["model"] == "claude-opus-4-6"
+
+
+# ------------------------------------------------- attaching the customer's own key
+
+
+_KEYED_POLICY = json.dumps(
+    {
+        "experimentId": "exp_1",
+        "jobToken": "jt_a1b2",
+        "provider": "anthropic",
+        "callSiteId": "cs_filter_content",
+        "sourceModel": "claude-opus-4-6",
+        "providerKey": "sk-ant-customer-key",
+        "arms": [
+            {"variant": "incumbent", "patch": {}},
+            {"variant": "candidate", "patch": {"model": "claude-haiku-4-5-20251001"}},
+        ],
+    }
+)
+
+
+def _keyed_client(upstream: _Upstream) -> _Client:
+    app = build_gateway(
+        backend="https://api.test",
+        send_upstream=upstream,
+        send_report=_Reports(),
+        mint_id=lambda: "run_minted",
+        now_ms=lambda: 1_000,
+        experiment_policy=_KEYED_POLICY,
+        enforcement_enabled=True,
+    )
+    return cast("_Client", TestClient(app))
+
+
+def _unkeyed_headers() -> dict[str, str]:
+    """What a sandbox sends: a valuemaxx ingest key and no provider credential."""
+    return {"x-vmx-key": "vmx_a", "x-vmx-run-id": "order_1"}
+
+
+def test_an_arm_request_is_given_the_customers_key() -> None:
+    """The whole point: a sandbox holds no credentials, so the gateway attaches one."""
+    upstream = _Upstream()
+    _keyed_client(upstream).post(
+        "/x/jt_a1b2/candidate/anthropic/v1/messages",
+        content=_messages(),
+        headers=_unkeyed_headers(),
+    )
+    assert upstream.seen_headers.get("x-api-key") == "sk-ant-customer-key"
+
+
+def test_a_request_that_addressed_no_arm_gets_nothing() -> None:
+    """Ordinary proxied traffic is untouched. Attaching a key to it would put an
+    experiment's credential on calls the experiment has nothing to do with."""
+    upstream = _Upstream()
+    _keyed_client(upstream).post(
+        "/anthropic/v1/messages", content=_messages(), headers=_unkeyed_headers()
+    )
+    assert "x-api-key" not in {k.lower() for k in upstream.seen_headers}
+
+
+def test_a_wrong_job_token_is_given_nothing() -> None:
+    """THE important guard. The token proves this request belongs to the experiment the
+    key was published for; without it a guessed path is handed a customer's key."""
+    upstream = _Upstream()
+    _keyed_client(upstream).post(
+        "/x/jt_GUESSED/candidate/anthropic/v1/messages",
+        content=_messages(),
+        headers=_unkeyed_headers(),
+    )
+    assert "x-api-key" not in {k.lower() for k in upstream.seen_headers}
+
+
+def test_a_key_is_never_sent_to_a_different_provider() -> None:
+    """A key for one provider handed to another is a credential disclosed to a party
+    that was never meant to see it."""
+    upstream = _Upstream()
+    _keyed_client(upstream).post(
+        "/x/jt_a1b2/candidate/openai/v1/chat/completions",
+        content=_messages(),
+        headers=_unkeyed_headers(),
+    )
+    assert "authorization" not in {k.lower() for k in upstream.seen_headers}
+
+
+def test_a_caller_who_sent_their_own_credential_keeps_it() -> None:
+    """They are paying. Silently replacing their key would move the bill and the rate
+    limit somewhere they did not choose."""
+    upstream = _Upstream()
+    _keyed_client(upstream).post(
+        "/x/jt_a1b2/candidate/anthropic/v1/messages",
+        content=_messages(),
+        headers={**_unkeyed_headers(), "x-api-key": "sk-ant-their-own"},
+    )
+    assert upstream.seen_headers.get("x-api-key") == "sk-ant-their-own"
+
+
+def test_a_policy_without_a_key_attaches_nothing() -> None:
+    """Every deployment that is not running a hosted eval behaves exactly as before."""
+    upstream = _Upstream()
+    _arm_client(upstream).post(
+        "/x/jt_a1b2/candidate/anthropic/v1/messages",
+        content=_messages(),
+        headers=_unkeyed_headers(),
+    )
+    assert "x-api-key" not in {k.lower() for k in upstream.seen_headers}
+
+
+def test_the_incumbent_arm_is_also_given_the_key() -> None:
+    """Both arms run in the same credential-less sandbox, so both need it."""
+    upstream = _Upstream()
+    _keyed_client(upstream).post(
+        "/x/jt_a1b2/incumbent/anthropic/v1/messages",
+        content=_messages(),
+        headers=_unkeyed_headers(),
+    )
+    assert upstream.seen_headers.get("x-api-key") == "sk-ant-customer-key"

@@ -23,7 +23,7 @@ from valuemaxx.eval.runner import LaunchResult
 from valuemaxx.server.eval_gate import SandboxEvalGate
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
     from valuemaxx.eval.sandbox import SandboxLaunchRequest
 
@@ -210,3 +210,70 @@ def test_a_failed_suite_run_is_a_non_result_not_a_failing_candidate() -> None:
     )
     assert outcome.passed is None
     assert outcome.reason == "dispatch_failed"
+
+
+# --- the customer's provider key ---------------------------------------------------------
+
+
+def _keyed_gate(
+    policies: _Policies, resolve: Callable[[ProviderKeyRef], str] | None
+) -> SandboxEvalGate:
+    return SandboxEvalGate(
+        artifacts=_Artifacts(_artifact()),  # type: ignore[arg-type]
+        sandbox=_Sandbox(),
+        policies=policies,
+        gateway_url="https://gw.example.com",
+        result_url="https://app.example.com/v1/eval_result",
+        job_secret="x" * 48,
+        margin=Decimal("0.05"),
+        resolve_key=resolve,
+    )
+
+
+def test_the_sealed_key_is_published_with_the_arms() -> None:
+    """The sandbox holds no credential, so the gateway attaches one on the customer's
+    behalf — scoped to this experiment's job token and dropped when it is withdrawn."""
+    policies = _Policies()
+
+    def resolve(ref: ProviderKeyRef) -> str:
+        return f"sk-{ref.provider}-secret"
+
+    _keyed_gate(policies, resolve)(_policy(), "haiku", "cyc-1")
+    assert policies.published[0]["providerKey"] == "sk-anthropic-secret"
+
+
+def test_no_resolver_publishes_no_key() -> None:
+    """A deployment without key resolution publishes a policy with no credential in it
+    rather than a null one, so the gateway's ordinary path is untouched."""
+    policies = _Policies()
+    _keyed_gate(policies, None)(_policy(), "haiku", "cyc-1")
+    assert "providerKey" not in policies.published[0]
+
+
+def test_a_key_for_another_provider_is_not_published() -> None:
+    """The arms address one provider. A key for a different one would be a credential
+    handed to a party that was never meant to see it."""
+    policies = _Policies()
+    other = _policy().model_copy(
+        update={"provider_key_refs": (ProviderKeyRef(provider="openai", secret_ref="OPENAI"),)}
+    )
+
+    def resolve(ref: ProviderKeyRef) -> str:
+        return f"sk-{ref.provider}"
+
+    _keyed_gate(policies, resolve)(other, "haiku", "cyc-1")
+    assert "providerKey" not in policies.published[0]
+
+
+def test_an_unresolvable_key_runs_without_one_rather_than_crashing() -> None:
+    """The suite then fails to authenticate and says so — a stated non-result the
+    customer can act on, rather than an exception that reads as our fault when the real
+    problem is a key they need to save."""
+
+    def explode(_ref: ProviderKeyRef) -> str:
+        raise KeyError("no active key")
+
+    policies = _Policies()
+    outcome = _keyed_gate(policies, explode)(_policy(), "haiku", "cyc-1")
+    assert "providerKey" not in policies.published[0]
+    assert outcome.evaluated is True  # it ran; the suite's own verdict decides
