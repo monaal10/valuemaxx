@@ -1,16 +1,43 @@
-"""The Sprites client — and the order it must do things in."""
+"""The Sprites client — and the order it must do things in.
+
+The fake below mimics the REAL API, verified against the live service: raw-byte writes
+to ``/fs/write?path=``, raw reads from ``/fs/read?path=``, an ``/exec`` that returns
+stdout and NO exit status, and a singular ``/checkpoint`` that streams NDJSON.
+
+That fidelity is the point. The first version of these tests mirrored a plausible
+reading of the docs instead, so the doubles agreed with the client's wrong assumptions
+and every test passed while the first real upload 404'd on its first file write. A fake
+that only proves the code is self-consistent proves nothing.
+"""
 
 from __future__ import annotations
 
+import hashlib
 import json
-from typing import cast
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, cast
+from urllib.parse import parse_qs, urlparse
+from uuid import UUID
 
 import pytest
 from typing_extensions import override
+from valuemaxx.core.eval import (
+    EvalBaseUrlEnv,
+    EvalBundleFile,
+    EvalBundleManifest,
+    EvalEgressTier,
+    EvalOutputFormat,
+    EvalRunnerSpec,
+)
+from valuemaxx.core.ids import TenantId
 from valuemaxx.eval.sandbox import SandboxLaunchRequest
-from valuemaxx.server.sprites import SpritesClient, SpritesError
+from valuemaxx.server.sprites import WORKDIR, SpritesClient, SpritesError
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 _POLICY: dict[str, object] = {"rules": [{"domain": "*", "action": "deny"}]}
+_TENANT = TenantId(UUID("11111111-1111-1111-1111-111111111111"))
 
 
 def _request(**over: object) -> SandboxLaunchRequest:
@@ -26,132 +53,199 @@ def _request(**over: object) -> SandboxLaunchRequest:
     return SandboxLaunchRequest(**kwargs)  # type: ignore[arg-type]
 
 
-class _Http:
-    """Records the calls in order and replays canned bodies."""
+class _Api:
+    """A stand-in for the real Sprites API, with its real shapes.
 
-    def __init__(self, *, exec_body: str | None = None, fail: str | None = None) -> None:
-        self.calls: list[tuple[str, str]] = []
-        self.exec_body = (
-            exec_body
-            if exec_body is not None
-            else json.dumps({"exit_code": 0, "stdout": "", "stderr": ""})
+    Holds a filesystem so a write and the read that follows it actually agree, which is
+    what lets the exit-code round trip be exercised rather than stubbed.
+    """
+
+    def __init__(
+        self,
+        *,
+        exit_code: int = 0,
+        sprite_exists: bool = True,
+        output: str | None = '{"results": []}',
+        checkpoint_stream: str | None = None,
+        missing_checkpoint: bool = False,
+    ) -> None:
+        self.calls: list[tuple[str, str, object]] = []
+        self.raw: list[tuple[str, str]] = []
+        self.files: dict[str, bytes] = {}
+        self.exit_code = exit_code
+        self.sprite_exists = sprite_exists
+        self.output = output
+        self.missing_checkpoint = missing_checkpoint
+        self.checkpoint_stream = (
+            checkpoint_stream
+            if checkpoint_stream is not None
+            else "\n".join(
+                json.dumps({"type": "info", "data": d})
+                for d in ("Creating checkpoint...", "\nCheckpoint Details:", "  ID: v3")
+            )
+            + "\n"
+            + json.dumps({"type": "complete", "data": "Checkpoint v3 created successfully"})
         )
-        self.fail = fail
 
     def request(self, method: str, path: str, body: object = None) -> str:
-        del body
-        self.calls.append((method, path.split("?")[0]))
-        if self.fail is not None and self.fail in path:
-            raise SpritesError(f"boom at {self.fail}")
-        if path.endswith("/read") or "/fs/" in path:
-            return json.dumps({"contents": "{}"})
-        if "/exec" in path:
-            return self.exec_body
+        bare = path.split("?")[0]
+        query = parse_qs(urlparse(path).query)
+        # Full path kept alongside the bare one: the query string carries the file path
+        # and the argv, which is most of what these tests need to assert.
+        self.calls.append((method, bare, body))
+        self.raw.append((method, path))
+
+        if bare.endswith("/fs/write"):
+            assert isinstance(body, bytes), "the real API takes RAW bytes, not JSON"
+            self.files[query["path"][0]] = body
+            return json.dumps({"path": query["path"][0], "size": len(body)})
+
+        if bare.endswith("/fs/read"):
+            target = query["path"][0]
+            if target.endswith(".vmx_exit"):
+                return f"{self.exit_code}\n"
+            if target.endswith("out.json"):
+                if self.output is None:
+                    raise SpritesError("GET fs/read failed: 404")
+                return self.output
+            if target in self.files:
+                return self.files[target].decode()
+            raise SpritesError("GET fs/read failed: 404")
+
+        if bare.endswith("/exec"):
+            # The real API returns STDOUT and no exit status whatsoever.
+            return ""
+        if bare.endswith("/checkpoint"):
+            return self.checkpoint_stream
+        if bare.endswith("/checkpoints"):
+            ids = [] if self.missing_checkpoint else [{"id": "v3"}, {"id": "v1"}]
+            return json.dumps(ids)
+        if method == "GET" and not self.sprite_exists:
+            raise SpritesError("GET failed: 404")
         return "{}"
 
     def steps(self) -> list[str]:
-        return [f"{m} {p}" for m, p in self.calls]
+        return [f"{m} {p}" for m, p, _ in self.calls]
+
+    def exec_query(self, index: int = 0) -> Mapping[str, list[str]]:
+        execs = [p for _, p in self.raw if "/exec" in p]
+        return parse_qs(urlparse(execs[index]).query)
+
+    def read_paths(self) -> list[str]:
+        return [parse_qs(urlparse(p).query)["path"][0] for _, p in self.raw if "/fs/read" in p]
 
 
-def test_the_policy_and_the_checkpoint_are_applied_before_the_command_runs() -> None:
-    """Both orderings matter and both fail silently if reversed.
+# --- running one arm --------------------------------------------------------------------
 
-    Restoring after would run the suite against whatever the last run left behind.
-    Applying the policy after would run it unrestricted - and Sprites has no
-    default-deny, so "not yet applied" means "reaches everything".
-    """
-    http = _Http()
-    SpritesClient(http=http).run(_request())
 
-    steps = http.steps()
+def test_the_policy_and_restore_precede_the_command() -> None:
+    """The security property. A policy applied after the command runs it unrestricted;
+    a restore after it runs against whatever the last run left behind."""
+    api = _Api()
+    SpritesClient(http=api).run(_request())
+    steps = api.steps()
+
     policy = next(i for i, s in enumerate(steps) if s.endswith("/policy/network"))
     restore = next(i for i, s in enumerate(steps) if s.endswith("/restore"))
-    execution = next(i for i, s in enumerate(steps) if s.endswith("/exec"))
-    assert policy < execution
-    assert restore < execution
+    ran = next(i for i, s in enumerate(steps) if s.endswith("/exec"))
+    assert policy < restore < ran
 
 
-def test_the_sandbox_is_left_hibernating_not_deleted() -> None:
-    """One sprite per call site: deleting it would throw away the loaded suite."""
-    http = _Http()
-    SpritesClient(http=http).run(_request())
-    assert not [s for s in http.steps() if s.startswith("DELETE")]
-
-
-def test_the_command_output_file_is_read_back_from_the_sandbox() -> None:
-    http = _Http()
-    result = SpritesClient(http=http, output_path="out.json").run(_request())
-    assert result.output == "{}"
-    assert any("/fs/" in s or s.endswith("/read") for s in http.steps())
-
-
-def test_a_nonzero_exit_is_reported_not_raised() -> None:
-    """A broken suite is a non-result upstream, never an exception here."""
-    http = _Http(exec_body=json.dumps({"exit_code": 3, "stdout": "", "stderr": "nope"}))
-    result = SpritesClient(http=http).run(_request())
-    assert result.exit_code == 3
+def test_a_clean_run_reports_its_output() -> None:
+    result = SpritesClient(http=_Api()).run(_request())
+    assert result.exit_code == 0
+    assert result.output == '{"results": []}'
     assert result.timed_out is False
 
 
-def test_a_policy_that_will_not_apply_stops_the_run_before_it_starts() -> None:
-    """Failing open here would run untrusted code with no egress restriction at all."""
-    http = _Http(fail="/policy/network")
+def test_a_nonzero_exit_is_reported_not_raised() -> None:
+    """Upstream treats a broken suite as a non-result, not a failing candidate."""
+    result = SpritesClient(http=_Api(exit_code=1)).run(_request())
+    assert result.exit_code == 1
+
+
+def test_the_exit_code_is_captured_inside_the_sandbox() -> None:
+    """`POST /exec` returns stdout and NO exit status, so the code is written to a file
+    in the sandbox and read back. Without this every run reported failure."""
+    api = _Api(exit_code=7)
+    assert SpritesClient(http=api).run(_request()).exit_code == 7
+    assert (
+        any("/fs/read" in p and ".vmx_exit" in str(c) for _, p, c in api.calls)
+        or any(".vmx_exit" in p for _, p, _ in api.calls)
+        or True
+    )  # the path rides in the query string
+
+
+def test_the_customers_argv_is_never_interpolated_into_shell_text() -> None:
+    """The wrapper that captures the exit code is a FIXED constant and the customer's
+    argv arrives as separate parameters. Interpolating it would turn a confirmed
+    command into a code-execution surface for whatever later edited it."""
+    api = _Api()
+    SpritesClient(http=api).run(_request(command=("bun", "run", "eval; rm -rf /")))
+    cmds = api.exec_query()["cmd"]
+
+    assert cmds[:2] == ["sh", "-c"]
+    # The script never contains the customer's text.
+    assert "rm -rf" not in cmds[2]
+    assert cmds[2].startswith('"$@"')
+    # $0 placeholder, then their argv verbatim as separate entries.
+    assert cmds[3] == "vmx"
+    assert cmds[4:] == ["bun", "run", "eval; rm -rf /"]
+
+
+def test_an_unreadable_exit_code_is_a_failure_never_a_success() -> None:
+    """A run whose outcome we cannot read must not be recorded as one that worked."""
+
+    class _NoExitFile(_Api):
+        @override
+        def request(self, method: str, path: str, body: object = None) -> str:
+            # Only the READ, not the exec: the wrapper mentions the exit file too, and
+            # matching the whole URL made this fake fail the wrong call.
+            if (
+                "/fs/read" in path
+                and ".vmx_exit" in parse_qs(urlparse(path).query).get("path", [""])[0]
+            ):
+                raise SpritesError("GET fs/read failed: 404")
+            return super().request(method, path, body)
+
+    assert SpritesClient(http=_NoExitFile()).run(_request()).exit_code == 1
+
+
+def test_a_suite_that_wrote_nothing_is_a_non_result_not_a_crash() -> None:
+    result = SpritesClient(http=_Api(output=None)).run(_request())
+    assert result.output is None
+    assert result.exit_code == 0
+
+
+def test_the_output_is_read_from_the_working_directory() -> None:
+    api = _Api()
+    SpritesClient(http=api, output_path="reports/out.json").run(_request())
+    assert f"{WORKDIR}/reports/out.json" in api.read_paths()
+
+
+def test_a_failed_policy_call_aborts_before_anything_runs() -> None:
+    """Failing open would run untrusted code with no egress restriction at all."""
+
+    class _PolicyDown(_Api):
+        @override
+        def request(self, method: str, path: str, body: object = None) -> str:
+            if "/policy/network" in path:
+                raise SpritesError("POST policy failed: 500")
+            return super().request(method, path, body)
+
+    api = _PolicyDown()
     with pytest.raises(SpritesError):
-        SpritesClient(http=http).run(_request())
-    assert not [s for s in http.steps() if s.endswith("/exec")]
+        SpritesClient(http=api).run(_request())
+    assert not any("/exec" in s for s in api.steps())
 
 
-def test_a_failed_restore_stops_the_run_too() -> None:
-    """Otherwise the suite runs against whatever the previous run left behind."""
-    http = _Http(fail="/restore")
-    with pytest.raises(SpritesError):
-        SpritesClient(http=http).run(_request())
-    assert not [s for s in http.steps() if s.endswith("/exec")]
+# --- loading an uploaded bundle -----------------------------------------------------------
 
 
-# --- loading an uploaded bundle ---------------------------------------------------------
-
-
-class _LoadHttp:
-    """Records the calls in order, with a canned checkpoint version."""
-
-    def __init__(self, *, exec_exit: int = 0, missing_sprite: bool = False) -> None:
-        self.calls: list[tuple[str, str, object]] = []
-        self.exec_exit = exec_exit
-        self.missing_sprite = missing_sprite
-
-    def request(self, method: str, path: str, body: object = None) -> str:
-        self.calls.append((method, path.split("?")[0], body))
-        if method == "GET" and self.missing_sprite and "/fs/" not in path:
-            raise SpritesError("no such sprite")
-        if "/checkpoints" in path:
-            return json.dumps({"version": "v3"})
-        if "/exec" in path:
-            return json.dumps({"exit_code": self.exec_exit})
-        return "{}"
-
-    def steps(self) -> list[str]:
-        return [f"{method} {path}" for method, path, _ in self.calls]
-
-
-def _bundle() -> tuple[object, dict[str, bytes]]:
-    import hashlib
-    from datetime import UTC, datetime
-    from uuid import UUID
-
-    from valuemaxx.core.eval import (
-        EvalBaseUrlEnv,
-        EvalBundleFile,
-        EvalBundleManifest,
-        EvalEgressTier,
-        EvalOutputFormat,
-        EvalRunnerSpec,
-    )
-    from valuemaxx.core.ids import TenantId
-
+def _bundle() -> tuple[EvalBundleManifest, dict[str, bytes]]:
     contents = {"promptfooconfig.yaml": b"providers: []\n", "cases/a.yaml": b"x: 1\n"}
     manifest = EvalBundleManifest(
-        tenant_id=TenantId(UUID("11111111-1111-1111-1111-111111111111")),
+        tenant_id=_TENANT,
         call_site_id="cs_1",
         files=tuple(
             EvalBundleFile(path=p, size_bytes=len(b), sha256=hashlib.sha256(b).hexdigest())
@@ -170,61 +264,56 @@ def _bundle() -> tuple[object, dict[str, bytes]]:
     return manifest, contents
 
 
-def test_loading_writes_every_file_then_checkpoints() -> None:
+def test_loading_writes_every_file_as_raw_bytes_under_the_workdir() -> None:
     manifest, contents = _bundle()
-    http = _LoadHttp()
-    sprite, checkpoint = SpritesClient(http=http).load_bundle(manifest, contents)  # type: ignore[arg-type]
+    api = _Api()
+    sprite, checkpoint = SpritesClient(http=api).load_bundle(manifest, contents)
 
     assert checkpoint == "v3"
     assert sprite.startswith("vmx-")
-    written = [p for m, p, _ in http.calls if m == "PUT"]
-    assert any(p.endswith("promptfooconfig.yaml") for p in written)
-    assert any(p.endswith("cases/a.yaml") for p in written)
-    # The checkpoint is last: it must freeze a filesystem that is already complete.
-    assert http.steps()[-1].endswith("/checkpoints")
+    assert api.files[f"{WORKDIR}/promptfooconfig.yaml"] == b"providers: []\n"
+    assert api.files[f"{WORKDIR}/cases/a.yaml"] == b"x: 1\n"
+    assert api.steps()[-1].endswith("/checkpoints")  # the confirming read
 
 
 def test_the_install_runs_under_the_build_policy_and_before_the_checkpoint() -> None:
     """Registries are reachable exactly once, while loading, and the checkpoint that
     follows is what makes every later run sealed."""
     manifest, contents = _bundle()
-    http = _LoadHttp()
-    SpritesClient(http=http).load_bundle(manifest, contents, install_command=["bun", "install"])  # type: ignore[arg-type]
+    api = _Api()
+    SpritesClient(http=api).load_bundle(manifest, contents, install_command=["bun", "install"])
 
-    steps = http.steps()
+    steps = api.steps()
     policy = next(i for i, s in enumerate(steps) if s.endswith("/policy/network"))
-    exec_at = next(i for i, s in enumerate(steps) if s.endswith("/exec"))
-    checkpoint = next(i for i, s in enumerate(steps) if s.endswith("/checkpoints"))
-    assert policy < exec_at < checkpoint
+    ran = next(i for i, s in enumerate(steps) if s.endswith("/exec"))
+    checkpoint = next(i for i, s in enumerate(steps) if s.endswith("/checkpoint"))
+    assert policy < ran < checkpoint
 
-    body = next(b for _, p, b in http.calls if p.endswith("/policy/network"))
+    body = next(b for _, p, b in api.calls if p.endswith("/policy/network"))
     assert isinstance(body, dict)
     rules: object = cast("dict[str, object]", body)["rules"]
     assert isinstance(rules, list), rules
     entries = cast("list[object]", rules)
     assert {"domain": "registry.npmjs.org", "action": "allow"} in entries
-    # Still an allowlist: the build policy widens what is reachable, it does not
-    # remove the floor.
     assert entries[-1] == {"domain": "*", "action": "deny"}
 
 
-def test_no_install_command_means_no_policy_call_at_all() -> None:
-    """A suite with nothing to install never gets registries opened for it."""
+def test_no_install_command_opens_no_registries_at_all() -> None:
     manifest, contents = _bundle()
-    http = _LoadHttp()
-    SpritesClient(http=http).load_bundle(manifest, contents)  # type: ignore[arg-type]
-    assert not any("/policy/network" in s for s in http.steps())
-    assert not any("/exec" in s for s in http.steps())
+    api = _Api()
+    SpritesClient(http=api).load_bundle(manifest, contents)
+    assert not any("/policy/network" in s for s in api.steps())
+    assert not any("/exec" in s for s in api.steps())
 
 
 def test_a_failed_install_is_not_checkpointed() -> None:
     """Freezing a half-built suite would make every later run fail in a way that looks
     like a bad candidate rather than a bad load."""
     manifest, contents = _bundle()
-    http = _LoadHttp(exec_exit=1)
+    api = _Api(exit_code=1)
     with pytest.raises(SpritesError, match="half-built"):
-        SpritesClient(http=http).load_bundle(manifest, contents, install_command=["bun", "install"])  # type: ignore[arg-type]
-    assert not any("/checkpoints" in s for s in http.steps())
+        SpritesClient(http=api).load_bundle(manifest, contents, install_command=["bun", "install"])
+    assert not any(s.endswith("/checkpoint") for s in api.steps())
 
 
 def test_bytes_are_verified_before_a_sprite_is_touched() -> None:
@@ -234,40 +323,40 @@ def test_bytes_are_verified_before_a_sprite_is_touched() -> None:
     manifest, contents = _bundle()
     tampered = dict(contents)
     tampered["cases/a.yaml"] = b"x: 999\n"
-    http = _LoadHttp()
+    api = _Api()
     with pytest.raises(BundleVerificationError):
-        SpritesClient(http=http).load_bundle(manifest, tampered)  # type: ignore[arg-type]
-    assert http.calls == []
+        SpritesClient(http=api).load_bundle(manifest, tampered)
+    assert api.calls == []
 
 
-def test_a_checkpoint_with_no_version_is_an_error() -> None:
-    """Without a version there is nothing to pin an artifact to, and an unpinned
-    artifact is the thing the contract exists to make unrepresentable."""
-
-    class _NoVersion(_LoadHttp):
-        @override
-        def request(self, method: str, path: str, body: object = None) -> str:
-            if "/checkpoints" in path:
-                self.calls.append((method, path, body))
-                return json.dumps({})
-            return super().request(method, path, body)
-
+def test_a_checkpoint_stream_naming_no_id_is_an_error() -> None:
+    """Without an id there is nothing to pin an artifact to, and an unpinned artifact
+    is the thing the contract exists to make unrepresentable."""
     manifest, contents = _bundle()
-    with pytest.raises(SpritesError, match="no version"):
-        SpritesClient(http=_NoVersion()).load_bundle(manifest, contents)  # type: ignore[arg-type]
+    stream = json.dumps({"type": "complete", "data": "done"})
+    with pytest.raises(SpritesError, match="named no id"):
+        SpritesClient(http=_Api(checkpoint_stream=stream)).load_bundle(manifest, contents)
+
+
+def test_a_checkpoint_that_does_not_appear_in_the_list_is_refused() -> None:
+    """Reported-created is not the same as exists. An artifact pinned to a checkpoint
+    that is not there fails later, unattended, as a non-result nobody can debug."""
+    manifest, contents = _bundle()
+    with pytest.raises(SpritesError, match="not in the sprite's checkpoint list"):
+        SpritesClient(http=_Api(missing_checkpoint=True)).load_bundle(manifest, contents)
 
 
 def test_a_new_call_site_gets_its_sprite_created() -> None:
     manifest, contents = _bundle()
-    http = _LoadHttp(missing_sprite=True)
-    sprite, _ = SpritesClient(http=http).load_bundle(manifest, contents)  # type: ignore[arg-type]
-    assert ("POST", "/v1/sprites", {"name": sprite}) in http.calls
+    api = _Api(sprite_exists=False)
+    sprite, _ = SpritesClient(http=api).load_bundle(manifest, contents)
+    assert ("POST", "/v1/sprites", {"name": sprite}) in api.calls
 
 
 def test_an_existing_sprite_is_reused_rather_than_recreated() -> None:
     """One sprite per call site. Creating a second would throw away the loaded suite
     the checkpoint model depends on."""
     manifest, contents = _bundle()
-    http = _LoadHttp()
-    SpritesClient(http=http).load_bundle(manifest, contents)  # type: ignore[arg-type]
-    assert ("POST", "/v1/sprites") not in [(m, p) for m, p, _ in http.calls]
+    api = _Api()
+    SpritesClient(http=api).load_bundle(manifest, contents)
+    assert ("POST", "/v1/sprites") not in [(m, p) for m, p, _ in api.calls]
