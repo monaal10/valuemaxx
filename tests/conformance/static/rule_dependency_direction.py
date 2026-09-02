@@ -10,20 +10,10 @@ from __future__ import annotations
 
 import ast
 
-from tests.conformance.astutil import package_src
+from tests.conformance.astutil import logic_packages, package_src
 from tests.conformance.rulebase import Rule, RuleKind
 
-_LOGIC_PACKAGES = (
-    "capture",
-    "outcomes",
-    "attribution",
-    "reconciliation",
-    "allocation",
-    "metrics",
-    "eval",
-    "onboarding",
-    "store",
-)
+_LOGIC_PACKAGES = logic_packages()
 
 
 def _logic_imports(source: str) -> set[str]:

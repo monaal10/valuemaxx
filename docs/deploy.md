@@ -22,8 +22,8 @@ Four things need a human. Nothing else is outstanding.
    feature than customer credentials under a default key. **Losing it makes every
    stored provider key unrecoverable**, so put it somewhere you would put a
    production database password.
-3. **A domain**, with `valuemaxx.com`, `app.valuemaxx.com`, `api.valuemaxx.com` and
-   `gw.valuemaxx.com` pointed at the Fly apps below. Until those certs exist the Fly
+3. **A domain**, with `valuemaxx.dev`, `app.valuemaxx.dev`, `api.valuemaxx.dev` and
+   `gw.valuemaxx.dev` pointed at the Fly apps below. Until those certs exist the Fly
    hostnames ARE the addresses — `valuemaxx-gw.fly.dev` and `valuemaxx-app.fly.dev` —
    and they are what the docs, the landing page and the code default use, so nobody is
    told to point at a host that does not resolve.
@@ -31,7 +31,7 @@ Four things need a human. Nothing else is outstanding.
 
 Also outstanding, and not blocking a deploy: counsel review of `/privacy`, a real
 `/terms` (the page says plainly that it is a placeholder), and
-`docs.valuemaxx.com`, which the landing nav links to and which does not exist.
+`docs.valuemaxx.dev`, which the landing nav links to and which does not exist.
 
 ## The apps
 
@@ -69,10 +69,10 @@ fly deploy -c fly/gateway/fly.toml
 fly deploy -c fly/landing/fly.toml
 
 # 4. Certificates.
-fly certs add -a valuemaxx-landing valuemaxx.com
-fly certs add -a valuemaxx-app     app.valuemaxx.com
-fly certs add -a valuemaxx-app     api.valuemaxx.com
-fly certs add -a valuemaxx-gw      gw.valuemaxx.com
+fly certs add -a valuemaxx-landing valuemaxx.dev
+fly certs add -a valuemaxx-app     app.valuemaxx.dev
+fly certs add -a valuemaxx-app     api.valuemaxx.dev
+fly certs add -a valuemaxx-gw      gw.valuemaxx.dev
 ```
 
 ## Social sign-in
@@ -82,7 +82,7 @@ this repo — nothing here holds a client id or secret. Two separate things have
 be true before anyone can sign in at all:
 
 1. **The origin must be trusted.** Add every origin the console is served from
-   (`https://valuemaxx-app.fly.dev`, later `https://app.valuemaxx.com`) to Neon
+   (`https://valuemaxx-app.fly.dev`, later `https://app.valuemaxx.dev`) to Neon
    Auth's trusted origins. Until then EVERY method fails, email sign-up included —
    the error is `INVALID_ORIGIN`, which reads like an OAuth problem and is not.
 2. **The provider must be enabled**, with credentials from an OAuth app you own.
@@ -99,7 +99,7 @@ github.com/settings/developers → OAuth Apps → New OAuth App:
 
 `NEON_AUTH_BASE_URL` is the Neon Auth endpoint in `.env` — the callback belongs to
 **Neon's** Better Auth instance, not to us. That is why moving to
-`app.valuemaxx.com` needs no change here: a GitHub OAuth app allows exactly one
+`app.valuemaxx.dev` needs no change here: a GitHub OAuth app allows exactly one
 callback URL, and ours never moves.
 
 Then generate a client secret (shown once) and paste the id and secret into the
@@ -118,11 +118,11 @@ A configured provider answers with `{"url": …, "redirect": true}`.
 ## After the domain is live
 
 Neon refuses any origin it does not trust, so sign-in fails until the console's
-origin is registered. `https://app.valuemaxx.com` is already added and verified; add
+origin is registered. `https://app.valuemaxx.dev` is already added and verified; add
 any other origin the console is served from:
 
 ```bash
-npx neon@latest neon-auth domain add "https://app.valuemaxx.com" \
+npx neon@latest neon-auth domain add "https://app.valuemaxx.dev" \
   --project-id "$NEON_PROJECT_ID" --api-key "$NEON_API_KEY"
 ```
 
@@ -130,7 +130,7 @@ npx neon@latest neon-auth domain add "https://app.valuemaxx.com" \
 
 The same walk that has been run against the images locally:
 
-1. `valuemaxx.com` loads with its hero figure animating — a blank frame captioned
+1. `valuemaxx.dev` loads with its hero figure animating — a blank frame captioned
    RUNNING means the CSP is blocking `boot.js`.
 2. Start free → sign up → name a workspace → issue a key.
 3. Onboarding sits on "no calls captured yet" until you send one. If it advances

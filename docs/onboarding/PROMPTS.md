@@ -4,7 +4,7 @@ Ready-to-use prompts for driving a valuemaxx integration with an AI coding agent
 (Claude Code, Cursor, and so on). Paste one to your agent.
 
 > **The console already gives you a filled-in version of Prompt 1.** Sign in at
-> [app.valuemaxx.com](https://app.valuemaxx.com), and the onboarding step "Onboard
+> [app.valuemaxx.dev](https://app.valuemaxx.dev), and the onboarding step "Onboard
 > with your coding agent" hands you the same prompt with your gateway URL and your
 > ingest key already in it. Use that in preference to copying from here — the
 > substitutions below are yours to make by hand.

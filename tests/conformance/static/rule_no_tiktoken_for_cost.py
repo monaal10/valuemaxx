@@ -24,12 +24,22 @@ def _negative_fixture() -> object:
 
 
 def _foundation_subject() -> object:
-    # the real capture cost-math path: it must never import tiktoken for cost.
-    return (package_src("capture") / "pricing.py").read_text()
+    # The real cost-math path, wherever this repo keeps it: capture's pricing table
+    # while capture is a workspace member, and the metrics cost path once it is not.
+    capture_pricing = package_src("capture") / "pricing.py"
+    if capture_pricing.is_file():
+        return capture_pricing.read_text()
+    return (package_src("metrics") / "__init__.py").read_text()
 
 
 def foundation_tiktoken_imports() -> list[str]:
-    """Scan all package sources; return any file importing tiktoken."""
+    """Scan all package sources; return any file importing tiktoken.
+
+    Covers the packages IN THIS TREE. Once capture ships as its own distribution
+    this walk stops seeing it and still returns clean — a guardrail that narrows
+    silently — so the open-source repo runs this same scan over its own tree. The
+    two together cover what one used to.
+    """
     offenders: list[str] = []
     for py in PACKAGES_DIR.rglob("*.py"):
         if "__pycache__" in py.parts:

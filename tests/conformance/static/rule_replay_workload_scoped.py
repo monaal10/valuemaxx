@@ -27,11 +27,19 @@ def _negative_fixture() -> object:
     return "samples = parse_samples(raw_record_repo.list_recent(tenant_id, 30))"
 
 
+_SUBJECT_PATHS = (
+    "packages/eval/src/valuemaxx/eval/service.py",
+    "packages/eval/src/valuemaxx/eval/providers.py",
+    # Present in the open-source repo, an installed dependency in this one. Read it
+    # when it is here rather than requiring it: a rule whose subject spans two repos
+    # has to be able to run in each.
+    "apps/gateway/src/valuemaxx/gateway/config.py",
+)
+
+
 def _foundation_subject() -> object:
-    service = (REPO_ROOT / "packages/eval/src/valuemaxx/eval/service.py").read_text()
-    gateway = (REPO_ROOT / "apps/gateway/src/valuemaxx/gateway/config.py").read_text()
-    providers = (REPO_ROOT / "packages/eval/src/valuemaxx/eval/providers.py").read_text()
-    return f"{service}\n{gateway}\n{providers}"
+    present = [REPO_ROOT / p for p in _SUBJECT_PATHS]
+    return "\n".join(p.read_text() for p in present if p.is_file())
 
 
 RULE = Rule(

@@ -10,20 +10,10 @@ own test below.
 
 from __future__ import annotations
 
-from tests.conformance.astutil import defines_pydantic_model, package_src
+from tests.conformance.astutil import defines_pydantic_model, logic_packages, package_src
 from tests.conformance.rulebase import Rule, RuleKind
 
-_LOGIC_PACKAGES = (
-    "capture",
-    "outcomes",
-    "attribution",
-    "reconciliation",
-    "allocation",
-    "metrics",
-    "eval",
-    "onboarding",
-    "store",
-)
+_LOGIC_PACKAGES = logic_packages()
 
 # The fixed config-AST allowlist (G1-EXIT item 7): the config-shaped / capability-I/O
 # pydantic models logic packages legitimately define are NOT domain types — they
@@ -37,6 +27,12 @@ _CONFIG_AST_ALLOWLIST: frozenset[str] = frozenset(
         "capabilities.py",  # capability I/O contracts (request/response envelopes)
         "config.py",  # SDK/package config models
         "schemas.py",  # outcomes.yaml / shared_costs.yaml parse schemas
+        # The identity provider's session/user/membership join, mirroring a table
+        # shape we do not own. An adapter for a third party's schema is the one
+        # thing that cannot live in core: core would then have to change whenever
+        # they change. Surfaced when this rule's package list stopped being a
+        # hardcoded nine and started being what the tree actually holds.
+        "neon.py",
     }
 )
 
@@ -52,7 +48,7 @@ def _negative_fixture() -> object:
 
 def _foundation_subject() -> object:
     # A real, clean logic-package source (the skeleton __init__) declares no model.
-    return (package_src("capture") / "__init__.py").read_text()
+    return (package_src("outcomes") / "__init__.py").read_text()
 
 
 def foundation_has_no_stray_domain_models() -> list[str]:

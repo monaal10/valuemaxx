@@ -20,6 +20,33 @@ def package_src(pkg: str, *, app: bool = False) -> Path:
     return root / pkg / "src" / "valuemaxx" / pkg
 
 
+# core and capabilities are the spine every logic package may import; they are not
+# themselves logic, so a rule about logic never scans them.
+_NOT_LOGIC = frozenset({"core", "capabilities"})
+
+
+def logic_packages() -> tuple[str, ...]:
+    """The logic packages PRESENT IN THIS TREE, discovered rather than listed.
+
+    Written for the open-source split: `capture` and `core` become installed
+    dependencies of the private repo and workspace members of the public one, so a
+    hardcoded tuple is wrong in one repo whichever way it is written. Discovery
+    makes the same rule file correct in both — each repo scans exactly what it
+    holds, and no package is left covered by neither.
+    """
+    if not PACKAGES_DIR.is_dir():
+        return ()
+    return tuple(
+        sorted(
+            d.name
+            for d in PACKAGES_DIR.iterdir()
+            if d.is_dir()
+            and d.name not in _NOT_LOGIC
+            and (d / "src" / "valuemaxx" / d.name).is_dir()
+        )
+    )
+
+
 def imported_roots(source: str) -> set[str]:
     """The set of top-level import roots in a Python source string."""
     tree = ast.parse(source)

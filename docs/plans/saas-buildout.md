@@ -7,8 +7,8 @@ This file is the running state of that work; update the checkboxes as things lan
 
 | Piece | Runs on | Notes |
 |---|---|---|
-| Landing page | Fly app `valuemaxx-web`, static | `valuemaxx.com` |
-| Console (React SPA) | served by `valuemaxx-app` | `app.valuemaxx.com` |
+| Landing page | Fly app `valuemaxx-web`, static | `valuemaxx.dev` |
+| Console (React SPA) | served by `valuemaxx-app` | `app.valuemaxx.dev` |
 | Backend (FastAPI + `packages/*`) | Fly app `valuemaxx-app` | same app serves the SPA |
 | Gateway | Fly app `valuemaxx-gw` | multi-region, on the request path |
 | Postgres + auth | Neon | Managed Better Auth; session rows live in our own DB |
@@ -77,7 +77,7 @@ uses sessions, the gateway and SDKs use `x-vmx-key`.
 ### 2. Frontend
 - [x] `web/console` — Vite + React 19 + TS, strict + noUncheckedIndexedAccess + exactOptionalPropertyTypes
 - [x] `web/shared/` design system — tokens, base, components (one source, every surface)
-- [x] Landing page — no open-source references, CTA → app.valuemaxx.com, verified in Playwright at 1440 and 390
+- [x] Landing page — no open-source references, CTA → app.valuemaxx.dev, verified in Playwright at 1440 and 390
 - [x] Auth proxy at `/api/auth/*` — first-party cookies, domain stripped, SSRF-safe
 - [x] Sign in / sign up — Google, GitHub and email, one component in two modes
 - [x] Onboarding — workspace → key → snippet → **waits for a real captured call**
@@ -249,7 +249,7 @@ Only credentials:
 - ~~a Fly account~~ — `flyctl` v0.4.83 installed and authenticated
 - ~~a Neon project~~ — wired, verified, key scoped to the right org
 - a **GitHub OAuth app** (client id + secret) — Neon has no shared GitHub app
-- ~~Neon trusted origins~~ — `https://app.valuemaxx.com` added and verified
+- ~~Neon trusted origins~~ — `https://app.valuemaxx.dev` added and verified
   (an untrusted origin is still refused)
 - an **email provider** in Neon, before `require_email_verification` can be turned on
 - **rotate `NEON_API_KEY`** — it was pasted into a chat transcript during setup
@@ -260,6 +260,6 @@ Only credentials:
 - a domain pointed at Fly
 - **counsel review of `/privacy`, and a real `/terms`** — the page is honest about
   being a placeholder, but it cannot stay one past launch
-- `https://docs.valuemaxx.com` is linked from the landing nav and does not exist yet
+- `https://docs.valuemaxx.dev` is linked from the landing nav and does not exist yet
 
 Everything else should be committed and runnable before those exist.
