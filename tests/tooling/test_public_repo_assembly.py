@@ -223,3 +223,27 @@ def test_compose_builds_the_gateway_not_the_backend(tmp_path: Path) -> None:
     assert "fly/gateway/Dockerfile" in compose
     assert "postgres" not in compose
     assert "valuemaxx-backend" not in compose
+
+
+def test_the_public_tree_ships_a_permissive_licence(tmp_path: Path) -> None:
+    """test_the_public_tree_ships_a_permissive_licence: not the all-rights-reserved one.
+
+    The assembler used to map the root ``LICENSE`` straight across, so the public repo
+    would have shipped "Copyright (c) 2026 valuemaxx. All rights reserved." A gateway
+    published as readable, auditable and self-hostable, under a licence granting nobody
+    the right to read, audit or host it, is worse than not publishing it: it reads as a
+    mistake or as bad faith, and it is the one file every cautious reader opens first.
+
+    The private repo's LICENSE stays proprietary; only the assembled tree is permissive.
+    """
+    out = tmp_path / "public"
+    _assemble(out)
+    licence = (out / "LICENSE").read_text()
+
+    assert "Apache License" in licence, "the public tree must ship a permissive licence"
+    assert "All rights reserved" not in licence, (
+        "the public tree is shipping the private repo's all-rights-reserved LICENSE"
+    )
+    assert "All rights reserved" in (_ROOT / "LICENSE").read_text(), (
+        "the PRIVATE repo's LICENSE must stay proprietary"
+    )

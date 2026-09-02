@@ -48,7 +48,12 @@ _TREES: tuple[tuple[str, str], ...] = (
 )
 
 _FILES: tuple[tuple[str, str], ...] = (
-    ("LICENSE", "LICENSE"),
+    # NOT the root LICENSE — that one is all-rights-reserved and correct for the
+    # private repo. Shipping it here would publish a "readable, auditable, self-hostable
+    # gateway" under a licence granting nobody the right to read, audit or host it,
+    # which is the whole point of this repo. Apache 2.0, taken from the SDK that already
+    # carries it so there is one copy of the text.
+    ("sdks/typescript/LICENSE", "LICENSE"),
     ("tests/conformance/__init__.py", "tests/conformance/__init__.py"),
     ("tests/conformance/astutil.py", "tests/conformance/astutil.py"),
     ("tests/conformance/rulebase.py", "tests/conformance/rulebase.py"),
