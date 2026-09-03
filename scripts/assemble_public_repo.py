@@ -217,12 +217,8 @@ They are here rather than in a style guide because each one is a bug that happen
 
 ## This repo is generated
 
-The source of truth is a private monorepo. `scripts/assemble_public_repo.py` mirrors the
-capture path out of it, and a release pushes the result here — one commit per release,
-so `git blame` works at release granularity.
-
-That has a consequence worth knowing before you spend time: **a pull request here cannot
-be merged as-is.** It would be overwritten by the next release. Open an issue, or send
+Worth knowing before you spend time on it: **a pull request here cannot be merged
+as-is.** It would be overwritten by the next release. Open an issue, or send
 the PR anyway and we will apply it upstream and credit you — it will appear here on the
 next release rather than as your commit. If that trade is not worth it to you, that is a
 fair call, and saying so is more useful than a stale fork.
