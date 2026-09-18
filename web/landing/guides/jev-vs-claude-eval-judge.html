@@ -126,7 +126,7 @@
     <div class="qa" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
       <h2 itemprop="name">How much faster is Jev?</h2>
       <div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer">
-        <div itemprop="text"><p>2.3 to 8.3 times at the median, and far more in the tail. Over pooled connections Jev ran 339 ms at p50 and 390 ms at p95, a spread of 51 ms. Sonnet 5 with thinking ran 1,590 ms to 4,179 ms. Jev's p95 is 1.15 times its median, where every Claude configuration measured between 1.33 and 3.00 times.</p></div>
+        <div itemprop="text"><p>2.4 to 8.0 times at the median, and more in the tail. Over pooled connections Jev ran 352 ms at p50 and 450 ms at p95, a spread of 98 ms. Sonnet 5 with thinking ran 1,590 ms to 4,179 ms. Jev's p95 is 1.28 times its median, where every Claude configuration measured between 1.33 and 2.63 times.</p></div>
       </div>
     </div>
     <div class="qa" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
@@ -156,7 +156,7 @@
     <div class="qa" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
       <h2 itemprop="name">How was this benchmarked?</h2>
       <div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer">
-        <div itemprop="text"><p>212 cases were built by injecting eight named defects and four harmless changes into real production turns from our pilot, so the label is a fact rather than an opinion. A further 144 pairs were produced by replaying real prompts through two models with the request settings production uses. Every judge ran through the same valuemaxx eval code at the same 0.5 cutoff, over pooled connections.</p></div>
+        <div itemprop="text"><p>212 cases were built by injecting eight named defects and four harmless changes into real production turns from our pilot, so the label is a fact rather than an opinion. A further 144 pairs were produced by replaying real prompts through two models with the request settings production uses. Every judge ran through the same valuemaxx eval code at the same 0.5 cutoff. Latency was measured separately for all seven, 212 calls each, over one pooled HTTPS connection per judge on the same rubric, so the column compares like with like.</p></div>
       </div>
     </div>
   </div>
@@ -166,12 +166,12 @@
     <table>
       <thead><tr><th>Judge</th><th>Accuracy</th><th>p50</th><th>p95</th><th>p95/p50</th><th>Cost /1k</th></tr></thead>
       <tbody>
-        <tr><td>jev</td><td class="n">98.6%</td><td class="n">339 ms</td><td class="n">390 ms</td><td class="n">1.15</td><td class="n">$0.028</td></tr>
+        <tr><td>jev</td><td class="n">98.6%</td><td class="n">352 ms</td><td class="n">450 ms</td><td class="n">1.28</td><td class="n">$0.028</td></tr>
         <tr><td>sonnet-5, thinking</td><td class="n">97.6%</td><td class="n">1,590 ms</td><td class="n">4,179 ms</td><td class="n">2.63</td><td class="n">$1.601</td></tr>
         <tr><td>opus-5, default effort</td><td class="n">97.2%</td><td class="n">2,816 ms</td><td class="n">4,269 ms</td><td class="n">1.52</td><td class="n">$4.589</td></tr>
         <tr><td>sonnet-5, matched</td><td class="n">94.3%</td><td class="n">1,242 ms</td><td class="n">1,934 ms</td><td class="n">1.56</td><td class="n">$1.078</td></tr>
         <tr><td>opus-5, low effort</td><td class="n">93.9%</td><td class="n">2,136 ms</td><td class="n">3,185 ms</td><td class="n">1.49</td><td class="n">$3.037</td></tr>
-        <tr><td>haiku-4.5</td><td class="n">92.0%</td><td class="n">771 ms</td><td class="n">2,314 ms</td><td class="n">3.00</td><td class="n">$0.451</td></tr>
+        <tr><td>haiku-4.5</td><td class="n">92.0%</td><td class="n">833 ms</td><td class="n">1,192 ms</td><td class="n">1.43</td><td class="n">$0.451</td></tr>
         <tr><td>opus-5, no thinking</td><td class="n">92.0%</td><td class="n">2,005 ms</td><td class="n">2,658 ms</td><td class="n">1.33</td><td class="n">$2.687</td></tr>
       </tbody>
     </table>
@@ -179,7 +179,7 @@
 
   <h2>Why the architecture produces this</h2>
   <figure>
-    <svg viewBox="0 0 700 270" role="img" aria-label="Two timelines drawn to the same scale. The LLM judge emits one token at a time, reaching a median of 1,590 milliseconds and a 95th percentile of 4,179. The System One model returns every answer in a single pass at a median of 339 milliseconds and a 95th percentile of 390.">
+    <svg viewBox="0 0 700 270" role="img" aria-label="Two timelines drawn to the same scale. The LLM judge emits one token at a time, reaching a median of 1,590 milliseconds and a 95th percentile of 4,179. The System One model returns every answer in a single pass at a median of 352 milliseconds and a 95th percentile of 450.">
   <text x="0" y="60" font-family="ui-monospace, monospace" font-size="10.5" fill="currentColor" opacity="0.55">LLM JUDGE</text>
   <rect x="96.0" y="74.0" width="13" height="24" rx="2.5" fill="#55565c" opacity="0.85"/>
   <rect x="112.0" y="74.0" width="13" height="24" rx="2.5" fill="#55565c" opacity="0.85"/>
@@ -203,7 +203,7 @@
   <line x1="142.8" y1="178" x2="146.3" y2="178" stroke="#16161a" stroke-width="2" stroke-dasharray="3 4"/>
   <line x1="146.3" y1="169" x2="146.3" y2="187" stroke="#16161a" stroke-width="2"/>
   <text x="156.3" y="182" font-size="11" fill="currentColor">every answer in one pass</text>
-  <text x="156.3" y="197" font-family="ui-monospace, monospace" font-size="10.5" fill="currentColor" opacity="0.6">p50 339 ms &#183; p95 390 ms</text>
+  <text x="156.3" y="197" font-family="ui-monospace, monospace" font-size="10.5" fill="currentColor" opacity="0.6">p50 352 ms &#183; p95 450 ms</text>
   <line x1="96" y1="240" x2="664" y2="240" stroke="currentColor" stroke-width="1" opacity="0.2"/>
   <line x1="96.0" y1="240" x2="96.0" y2="245" stroke="currentColor" stroke-width="1" opacity="0.25"/>
   <text x="96.0" y="259" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10.5" fill="currentColor" opacity="0.5">0</text>
@@ -243,7 +243,7 @@
   <text x="584.7" y="290" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="currentColor" opacity="0.55">4s</text>
   <line x1="120.9" y1="52.7" x2="127.4" y2="52.7" stroke="#16161a" stroke-width="2.5" opacity="0.8"/>
   <line x1="127.4" y1="48.7" x2="127.4" y2="56.7" stroke="#16161a" stroke-width="2.5" opacity="0.8"/>
-  <circle cx="120.9" cy="52.7" r="7" fill="#16161a" stroke="#f3f0e9" stroke-width="2"><title>jev: p50 339 ms, p95 390 ms, 98.6% accuracy</title></circle>
+  <circle cx="120.9" cy="52.7" r="7" fill="#16161a" stroke="#f3f0e9" stroke-width="2"><title>jev: p50 352 ms, p95 450 ms, 98.6% accuracy</title></circle>
   <text x="138.4" y="56.7" text-anchor="start" font-size="11.5" fill="currentColor" font-weight="600">jev</text>
   <line x1="279.4" y1="81.0" x2="607.3" y2="81.0" stroke="#55565c" stroke-width="2.5" opacity="0.8"/>
   <line x1="607.3" y1="77.0" x2="607.3" y2="85.0" stroke="#55565c" stroke-width="2.5" opacity="0.8"/>
@@ -263,7 +263,7 @@
   <text x="492.4" y="189.8" text-anchor="start" font-size="11.5" fill="currentColor">opus-5 low</text>
   <line x1="175.7" y1="239.7" x2="371.1" y2="239.7" stroke="#55565c" stroke-width="2.5" opacity="0.8"/>
   <line x1="371.1" y1="235.7" x2="371.1" y2="243.7" stroke="#55565c" stroke-width="2.5" opacity="0.8"/>
-  <circle cx="175.7" cy="239.7" r="5.5" fill="#55565c" stroke="#f3f0e9" stroke-width="2"><title>haiku-4.5: p50 771 ms, p95 2314 ms, 92.0% accuracy</title></circle>
+  <circle cx="175.7" cy="239.7" r="5.5" fill="#55565c" stroke="#f3f0e9" stroke-width="2"><title>haiku-4.5: p50 833 ms, p95 1192 ms, 92.0% accuracy</title></circle>
   <text x="164.7" y="243.7" text-anchor="end" font-size="11.5" fill="currentColor">haiku-4.5</text>
   <line x1="332.0" y1="239.7" x2="414.7" y2="239.7" stroke="#55565c" stroke-width="2.5" opacity="0.8"/>
   <line x1="414.7" y1="235.7" x2="414.7" y2="243.7" stroke="#55565c" stroke-width="2.5" opacity="0.8"/>
