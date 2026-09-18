@@ -10,11 +10,13 @@ cannot manufacture super-parity.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
+from valuemaxx.core.context import LlmJudge, ProviderClient
 from valuemaxx.eval.providers import (
     AnthropicEvalProvider,
+    JevEvalProvider,
     ProviderCallError,
     ProviderCandidateRunnerFactory,
     StructuralReconstructibilityValidator,
@@ -221,3 +223,83 @@ def test_structural_validator_follows_the_task_type_rule() -> None:
     # Only deterministic task families reconstruct their outcome from output alone.
     assert validator.is_outcome_reconstructible_from_output(TaskType.CLASSIFICATION) is True
     assert validator.is_outcome_reconstructible_from_output(TaskType.OPEN_ENDED) is False
+
+
+class TestJevEvalProvider:
+    """The System One judge.
+
+    The Anthropic judge returns a number a language model typed. Jev returns a
+    calibrated probability: a noul IS P(the candidate holds), on the same [0, 1]
+    scale the funnel already cuts at ``_PARITY_CUTOFF``. Same seam, same cutoff,
+    but the number now has a defined meaning instead of being a model's opinion
+    about its own opinion. That is the whole reason to prefer it.
+    """
+
+    @staticmethod
+    def _jev(*responses: object) -> tuple[JevEvalProvider, FakePost]:
+        http = FakePost(*responses)
+        return JevEvalProvider(http=http, api_key="test-key"), http
+
+    @staticmethod
+    def _answer(noul: float) -> dict[str, object]:
+        return {
+            "model": "jev-1.13.0",
+            "answers": {"holds": {"type": "noul", "noul": noul}},
+            "usage": {"input_tokens": 100, "output_tokens": 10},
+        }
+
+    def test_grade_returns_the_calibrated_probability_itself(self) -> None:
+        provider, _ = self._jev(self._answer(0.87))
+        assert provider.grade(prediction="a", reference="b", rubric="match?") == pytest.approx(0.87)
+
+    def test_grade_asks_one_noul_against_a_state_carrying_both_sides(self) -> None:
+        provider, http = self._jev(self._answer(0.5))
+        provider.grade(prediction="CAND", reference="REF", rubric="RUBRIC")
+        body = http.sent[0]
+        assert body["model"] == "jev-latest"
+        questions = cast("dict[str, dict[str, object]]", body["questions"])
+        assert set(questions) == {"holds"}
+        holds = questions["holds"]
+        assert holds["type"] == "noul"
+        # The rubric is the judgement being asked for; it must reach the model.
+        assert "RUBRIC" in str(holds["instructions"])
+        # Both sides ride in state, named, so the question can refer to them.
+        state = body["state"]
+        assert "CAND" in str(state)
+        assert "REF" in str(state)
+
+    def test_grade_clamps_out_of_range_probabilities(self) -> None:
+        """Defence in depth: a probability outside [0, 1] is a broken contract."""
+        provider, _ = self._jev(self._answer(1.4))
+        assert provider.grade(prediction="a", reference="b", rubric="r") == pytest.approx(1.0)
+
+    def test_unusable_answer_scores_against_parity_rather_than_crashing(self) -> None:
+        """Same rule the Anthropic judge follows: no answer is evidence against a switch."""
+        provider, _ = self._jev({"model": "jev-1.13.0", "answers": {}, "usage": {}})
+        assert provider.grade(prediction="a", reference="b", rubric="r") == pytest.approx(0.0)
+
+    def test_a_wrong_answer_type_is_not_silently_coerced(self) -> None:
+        """A choice where a noul was asked means the request drifted; do not guess."""
+        provider, _ = self._jev(
+            {
+                "model": "jev-1.13.0",
+                "answers": {"holds": {"type": "choice", "choice": "yes", "confidence": 0.9}},
+                "usage": {},
+            }
+        )
+        assert provider.grade(prediction="a", reference="b", rubric="r") == pytest.approx(0.0)
+
+    def test_the_judge_cannot_be_used_to_generate_a_candidate(self) -> None:
+        """Jev emits no text at all. Wiring it into the replay seam would silently
+        produce empty candidates that then 'fail' parity — a measurement that looks
+        like a model regression but is our own bug. Make it structurally impossible.
+        """
+        provider, _ = self._jev()
+        assert not hasattr(provider, "complete")
+        assert not hasattr(provider, "count_input_tokens")
+        assert not hasattr(provider, "sample_output_tokens")
+        assert not isinstance(provider, ProviderClient)
+
+    def test_it_satisfies_the_llm_judge_protocol(self) -> None:
+        provider, _ = self._jev()
+        assert isinstance(provider, LlmJudge)

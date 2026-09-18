@@ -167,11 +167,16 @@ class ServerSettings(BaseSettings):
         description="Whether to capture prompt/completion content (off by default; PII).",
     )
     optimization_check_interval_seconds: float = Field(
-        default=300,
+        default=86400,
         gt=0,
         description=(
-            "How often the continuous optimizer checks configured call sites for new evidence; "
-            "policy cooldowns still prevent unnecessary paid experiments."
+            "How often the continuous optimizer checks configured call sites for new evidence. "
+            "Once a day, because this poll runs for the life of the process and every tick "
+            "queries Postgres: at the old 300s default that was 8,640 queries a day, which kept "
+            "managed Postgres permanently awake and burned a month of compute allowance on a "
+            "question whose answer rarely changes. Policy cooldowns and the 15% hysteresis band "
+            "already gate the paid work, so a shorter interval buys nothing it does not also pay "
+            "for. Lower it explicitly if you want faster checks and are paying for the compute."
         ),
     )
 

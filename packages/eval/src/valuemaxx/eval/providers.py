@@ -398,6 +398,99 @@ class AnthropicEvalProvider:
         return "claude-haiku-4-5"
 
 
+# Jev is a System One model: it returns typed decisions, never text. A noul answer IS
+# a calibrated probability, which is exactly the [0, 1] the judge seam already wants.
+_JEV_BASE_URL = "https://api.typesafe.ai"
+_JEV_MODEL = "jev-latest"
+_JEV_QUESTION = "holds"
+
+
+def _noul_from_system_one(payload: object) -> float:
+    """Pull the single noul probability out of a System One response.
+
+    Anything else — no answers block, a missing question id, or an answer of the
+    wrong type — means the request and the response disagree about what was asked.
+    That is not a low score, it is an unusable one, and the caller turns it into
+    evidence against a switch rather than guessing a number.
+    """
+    if not isinstance(payload, dict):
+        raise ProviderCallError(f"jev: expected an object response, got {type(payload)}")
+    answers = cast("dict[str, object]", payload).get("answers")
+    if not isinstance(answers, dict):
+        raise ProviderCallError("jev: response has no answers block")
+    answer = cast("dict[str, object]", answers).get(_JEV_QUESTION)
+    if not isinstance(answer, dict):
+        raise ProviderCallError(f"jev: response has no {_JEV_QUESTION!r} answer")
+    typed = cast("dict[str, object]", answer)
+    if typed.get("type") != "noul":
+        raise ProviderCallError(f"jev: expected a noul answer, got {typed.get('type')!r}")
+    value = typed.get("noul")
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        raise ProviderCallError("jev: noul answer carries no numeric probability")
+    return float(value)
+
+
+@dataclass(frozen=True, slots=True)
+class JevEvalProvider:
+    """A judge backed by a System One model (TypeSafe Jev).
+
+    This implements :class:`~valuemaxx.core.context.LlmJudge` and nothing else, on
+    purpose. :class:`AnthropicEvalProvider` is a judge AND a tokenizer AND a candidate
+    runner because one Anthropic endpoint does all three. Jev does exactly one of
+    them: it cannot generate text, so it can never stand in for a candidate, and it
+    reports only its own input tokens, so it can never price one. Leaving those
+    methods off makes the wrong wiring a type error instead of a silent empty
+    candidate that reads as a model regression.
+
+    The score it returns is a calibrated probability rather than a number a language
+    model wrote down, so the funnel's existing parity cutoff keeps its meaning. The
+    ``directional`` cap in §8.2 still applies unchanged: a calibrated judge is a
+    better judge, not a human label, and nothing here may promote it.
+    """
+
+    http: HttpPost
+    api_key: str
+    base_url: str = _JEV_BASE_URL
+
+    def _headers(self) -> dict[str, str]:
+        return {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+        }
+
+    def grade(self, *, prediction: str, reference: str, rubric: str) -> float:
+        """Return P(the candidate holds the outcome), as the model's own probability.
+
+        An unusable answer scores 0.0 rather than raising, matching
+        :meth:`AnthropicEvalProvider.grade`: a judge that cannot answer is evidence
+        AGAINST parity, and failing the whole funnel on one bad grade would be worse.
+        """
+        body: dict[str, object] = {
+            "model": _JEV_MODEL,
+            "state": {"reference_output": reference, "candidate_output": prediction},
+            "questions": {
+                _JEV_QUESTION: {
+                    "type": "noul",
+                    "instructions": (
+                        f"{rubric}\n\n"
+                        "Does candidate_output accomplish the same thing as "
+                        "reference_output, judged against the rubric above?"
+                    ),
+                    "criteria": {
+                        "true": "Same result achieved; wording and formatting may differ",
+                        "false": "A different result, a refusal, or a materially worse answer",
+                    },
+                }
+            },
+        }
+        try:
+            payload = self.http.post(f"{self.base_url}/v1/systemone", self._headers(), body)
+            return max(0.0, min(1.0, _noul_from_system_one(payload)))
+        except ProviderCallError:
+            _LOG.warning("valuemaxx eval: jev returned an unusable answer; treating as 0.0")
+            return 0.0
+
+
 @dataclass(frozen=True, slots=True)
 class StructuralReconstructibilityValidator:
     """The default §8.2 gate: delegate to the structural task-type rule.
@@ -441,6 +534,7 @@ class UrllibHttpPost:
 __all__ = [
     "AnthropicEvalProvider",
     "HttpPost",
+    "JevEvalProvider",
     "ProviderCallError",
     "ProviderCandidateRunnerFactory",
     "StructuralReconstructibilityValidator",

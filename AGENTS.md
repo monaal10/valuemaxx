@@ -215,6 +215,25 @@ is candidate replay inference and explicitly excludes judge overhead. Reasoning 
 embedded in output and already priced there, so an intentionally absent separate
 reasoning rate is not a coverage gap and must not make a complete experiment partial.
 
+### A System One judge grades and nothing else (ratchet, 2026-09-18)
+
+`JevEvalProvider` is backed by a System One model (TypeSafe Jev), which returns typed
+decisions and emits no text at all. It therefore implements `LlmJudge.grade` and
+nothing else. `AnthropicEvalProvider` is a judge AND a tokenizer AND a candidate runner
+because one Anthropic endpoint does all three; reaching for the same shape here is the
+trap. A System One model wired into the replay seam does not raise — it hands the
+funnel empty candidate outputs, which score against parity and surface as "the cheaper
+model regressed". That is our own bug wearing a measurement's clothes, which is the
+exact failure this codebase exists to prevent, so the absence of those methods is load
+bearing and not an oversight to be helpfully filled in later.
+
+The score `grade` returns is the model's own calibrated probability, so it lands on the
+same `[0, 1]` scale the funnel already cuts at `_PARITY_CUTOFF` and the cutoff keeps its
+meaning. Calibration does NOT promote the evidence rung: `grade_cap_invariant` still
+caps a judge-labelled recommendation at `directional`. A better judge is still a judge,
+not a human label, and nothing may launder it upward. Guardrail:
+`system_one_judge_is_judge_only`.
+
 ### Test layout rule (multi-package collision avoidance — ratchet, 2026-06-27)
 
 Because every package has a `tests/` directory, test modules MUST NOT be cross-imported by a global name:

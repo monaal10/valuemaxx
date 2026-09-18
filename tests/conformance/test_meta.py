@@ -31,8 +31,9 @@ def test_rules_were_discovered() -> None:
     # with the GitHub delivery mechanism it bounded, and otlp_collector_wire_roundtrips
     # went with the /v1/traces collector when in-process capture was removed — a rule
     # whose subject no longer exists guards nothing, and leaving it red forever hides
-    # the rules that are genuinely failing.
-    assert len(_RULES) == 42, f"expected 41 rules, found {len(_RULES)}: {_IDS}"
+    # the rules that are genuinely failing. system_one_judge_is_judge_only arrived with
+    # the Jev judge: a model that cannot emit text must never reach a generation seam.
+    assert len(_RULES) == 43, f"expected 43 rules, found {len(_RULES)}: {_IDS}"
 
 
 @pytest.mark.conformance
@@ -130,6 +131,7 @@ def test_full_rule_list_present() -> None:
         "portal_bound_repository_access",
         "webhook_verify_before_bind",
         "dev_credential_never_deployed",
+        "system_one_judge_is_judge_only",
         # behavioral
         "no_secret_logging",
         "sdk_fails_open",
