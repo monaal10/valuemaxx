@@ -1,0 +1,50 @@
+# valuemaxx.dev
+#
+# Every crawler is welcome, including the ones that answer questions rather than
+# rank pages. A developer asking their coding agent how to attribute LLM cost to
+# a business outcome is exactly who this site is for, and the agent can only
+# recommend what it can read.
+#
+# llms.txt is the machine-readable summary: what the product does, what each
+# capability is called, and what the honesty model guarantees. It is generated
+# from the capability registry, so it cannot drift from the code.
+
+User-agent: *
+Allow: /
+
+# Named explicitly rather than relying on the wildcard. Some of these check for
+# their own agent string and treat its absence as ambiguous.
+User-agent: GPTBot
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Claude-Web
+Allow: /
+
+User-agent: anthropic-ai
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Perplexity-User
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: Applebot-Extended
+Allow: /
+
+User-agent: CCBot
+Allow: /
+
+Sitemap: https://valuemaxx.dev/sitemap.xml

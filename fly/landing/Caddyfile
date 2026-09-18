@@ -27,6 +27,13 @@
 	@markdown path /integrations *.md
 	header @markdown Content-Type "text/plain; charset=utf-8"
 
+	# llms.txt as readable text, and cacheable for a day: it changes when the
+	# capability registry does, which is rarely, and a crawler re-fetching it on
+	# every request costs both sides for nothing.
+	@llms path /llms.txt
+	header @llms Content-Type "text/plain; charset=utf-8"
+	header @llms Cache-Control "public, max-age=86400"
+
 	# The page ships as unhashed filenames, and landing.js imports graph.js by
 	# name. With no Cache-Control, browsers cache heuristically — so after a
 	# deploy a returning visitor could hold a stale graph.js beside a fresh

@@ -26,6 +26,14 @@ COPY web/shared /srv/shared
 # beside the landing page. An onboarding agent fetches it at /integrations, and a
 # second copy would drift from the provider templates the tooling test binds it to.
 COPY docs/onboarding/INTEGRATIONS.md /srv/integrations.md
+# Machine-readable surfaces. llms.txt is generated from the capability registry,
+# so an agent asked "how do I track cost per resolved ticket" can read what this
+# actually does without crawling the source or guessing from marketing copy. It
+# existed in the repo and was never served, which meant every one of those
+# requests got a 404.
+COPY llms.txt /srv/llms.txt
+COPY web/landing/robots.txt web/landing/sitemap.xml /srv/
+
 COPY fly/landing/Caddyfile /etc/caddy/Caddyfile
 
 EXPOSE 8080
