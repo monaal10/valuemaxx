@@ -70,12 +70,19 @@ def test_streaming_and_partial_flags_ride_every_span() -> None:
     assert attrs[semconv.AI_MARGIN_PARTIAL_RECOVERED] is True
 
 
-def test_an_inline_cost_is_labelled_provider_reconciled() -> None:
-    """An authoritative billed cost is reconciled truth, not an estimate."""
+def test_an_inline_cost_is_labelled_measured() -> None:
+    """The provider reported it alongside the tokens, so it is measured.
+
+    This asserted ``provider_reconciled`` for months and passed, because it only ever
+    checked the string. ``ProvenanceLabel`` requires a reconciliation_record_id with
+    that value, so every such span was rejected 422 at ingest the moment the path
+    actually fired. Asserting a label without asserting the backend accepts it is not
+    a test of anything; see test_inline_cost_provenance.py for the one that is.
+    """
     attrs = build_span_attributes(_intent({}), _obs(), attempt_id="att_1", inline_cost_usd=0.0123)
 
     assert attrs[semconv.AI_MARGIN_COST_USD] == 0.0123
-    assert attrs[semconv.AI_MARGIN_PROVENANCE] == "provider_reconciled"
+    assert attrs[semconv.AI_MARGIN_PROVENANCE] == "measured"
 
 
 def test_no_inline_cost_means_no_provenance_claim() -> None:

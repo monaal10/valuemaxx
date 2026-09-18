@@ -142,10 +142,14 @@ def build_span_attributes(
         attributes[f"{AI_MARGIN_ENTITY_PREFIX}{name}"] = value
 
     if inline_cost_usd is not None:
-        # An authoritative billed cost is reconciled truth, not an estimate off a
-        # price card — say so, so the honesty axis stays accurate downstream.
+        # MEASURED, not provider_reconciled. The provider reported this cost in the same
+        # response as the tokens, so it is measured from an authoritative source -- not
+        # computed off a price card (estimated), and not matched against a separate
+        # billing record (reconciled). ProvenanceLabel enforces that distinction: a
+        # *_reconciled label without a reconciliation_record_id is rejected, which made
+        # the backend 422 every span this path touched and lose the whole attempt.
         attributes[semconv.AI_MARGIN_COST_USD] = inline_cost_usd
-        attributes[semconv.AI_MARGIN_PROVENANCE] = "provider_reconciled"
+        attributes[semconv.AI_MARGIN_PROVENANCE] = "measured"
 
     return attributes
 
