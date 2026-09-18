@@ -17,7 +17,12 @@ FROM caddy:2-alpine
 COPY web/landing/index.html web/landing/privacy.html web/landing/security.html \
      web/landing/terms.html /srv/
 COPY web/landing/styles.css web/landing/_page.css /srv/
-COPY web/landing/landing.js web/landing/graph.js /srv/
+COPY web/landing/landing.js web/landing/graph.js web/landing/acquisition.js /srv/
+# The writing. A directory, because posts are added over time and the alternative is
+# editing this file for every one. These pages are already live: they were deployed
+# from a separate worktree and never copied back, so an image built from this repo
+# alone would have 404'd all of them.
+COPY web/landing/guides /srv/guides
 # Alongside, not inside: styles.css imports ../shared/tokens.css, which from
 # /styles.css resolves to /shared/tokens.css. The same three files the console
 # uses, so the two surfaces cannot drift apart.

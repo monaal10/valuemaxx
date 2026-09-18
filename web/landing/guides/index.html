@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Writing — valuemaxx</title>
+<meta name="description" content="Engineering and measurement writing from valuemaxx: what AI spend buys, how to attribute it to business outcomes, and benchmarks of the models that decide." />
+<link rel="canonical" href="https://valuemaxx.dev/guides" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500&amp;family=Geist+Mono:wght@400;500&amp;display=swap" />
+<link rel="stylesheet" href="/_page.css" />
+<style>
+  /* The index. Tokens only, and no colour that is not already on the site. */
+  .doc { max-width: 76ch; }
+  .post-list { list-style: none; margin: 34px 0 0; padding: 0; }
+  .post { border-top: var(--vmx-border) solid var(--vmx-rule); }
+  .post:last-child { border-bottom: var(--vmx-border) solid var(--vmx-rule); }
+  .post-link {
+    display: block; padding: 22px 0; text-decoration: none; color: inherit;
+    transition: opacity 0.18s cubic-bezier(0.2, 0.8, 0.25, 1);
+  }
+  .post-link:hover { opacity: 0.62; }
+  .post-link:focus-visible { outline: 2px solid var(--vmx-ink); outline-offset: 4px; }
+  .post-date {
+    font-family: var(--vmx-font-mono); font-size: 11px; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--vmx-faint);
+  }
+  .post-title {
+    font-family: var(--vmx-font-display); font-size: 25px; font-weight: 400;
+    letter-spacing: -0.02em; margin: 7px 0 6px; line-height: 1.15;
+  }
+  .post-title em {
+    font-family: var(--vmx-font-mono); font-style: normal; font-size: 10px;
+    letter-spacing: 0.1em; text-transform: uppercase; color: var(--vmx-pass);
+    background: var(--vmx-pass-wash); padding: 2px 6px; border-radius: 4px;
+    vertical-align: middle; margin-left: 6px;
+  }
+  .post-sum { font-size: 15px; line-height: 1.6; color: var(--vmx-muted); margin: 0; max-width: 64ch; }
+</style>
+</head>
+<body>
+<main class="doc">
+  <a class="doc-back" href="/">&#8592; valuemaxx</a>
+  <h1>Writing</h1>
+  <p class="updated">Measurement, attribution and the models that decide</p>
+
+  <ul class="post-list">
+    <li class="post">
+      <a class="post-link" href="/guides/jev-vs-claude-eval-judge">
+        <span class="post-date">18 September 2026</span>
+        <h2 class="post-title">Jev vs Claude as an eval judge <em>new</em></h2>
+        <p class="post-sum">We ran TypeSafe's Jev against Haiku 4.5, Sonnet 5 and Opus 5 on 212 cases from our own production traffic. It tied on accuracy at 57x less cost and a 10x tighter latency tail.</p>
+      </a>
+    </li>
+    <li class="post">
+      <a class="post-link" href="/guides/cheaper-model-cost-per-resolution">
+        <span class="post-date">10 September 2026</span>
+        <h2 class="post-title">Is a cheaper model cheaper per resolved task?</h2>
+        <p class="post-sum">Compare complete model costs, retries, fallbacks and resolved tasks, using a worked example that shows when a lower price per token still costs more per outcome.</p>
+      </a>
+    </li>
+    <li class="post">
+      <a class="post-link" href="/guides/link-ai-retries-to-outcomes">
+        <span class="post-date">10 September 2026</span>
+        <h2 class="post-title">How to link AI retries to business outcomes</h2>
+        <p class="post-sum">Keep retries, duplicate telemetry and business outcomes distinct, with a runnable Python ledger that attributes every attempt to the result it produced.</p>
+      </a>
+    </li>
+    <li class="post">
+      <a class="post-link" href="/guides/cost-per-successful-ai-workflow">
+        <span class="post-date">9 September 2026</span>
+        <h2 class="post-title">How to measure AI cost per successful workflow</h2>
+        <p class="post-sum">Include failed attempts, retries and delayed outcomes when measuring what an AI workflow costs to complete, not just what the successful calls billed.</p>
+      </a>
+    </li>
+  </ul>
+</main>
+</body>
+</html>

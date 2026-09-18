@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jev vs Claude as an eval judge: a 212-case benchmark — valuemaxx</title>
+<meta name="description" content="We ran TypeSafe Jev against Claude Haiku 4.5, Sonnet 5 and Opus 5 as an LLM eval judge on 212 cases from production traffic. Jev tied on accuracy at 57x less cost and a 10x tighter latency tail." />
+<link rel="canonical" href="https://valuemaxx.dev/guides/jev-vs-claude-eval-judge" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500&amp;family=Geist+Mono:wght@400;500&amp;display=swap" />
+<link rel="stylesheet" href="/_page.css" />
+<style>
+  /* Page-local. Tokens only; status colour stays on data, per the site palette rule. */
+  .doc { max-width: 80ch; }
+  .three {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; margin: 26px 0 30px;
+    background: var(--vmx-rule); border: var(--vmx-border) solid var(--vmx-rule);
+    border-radius: var(--vmx-radius); overflow: hidden;
+  }
+  .cell { background: var(--vmx-paper); padding: 18px 16px; }
+  .cell .k {
+    font-family: var(--vmx-font-mono); font-size: 10px; letter-spacing: 0.1em;
+    text-transform: uppercase; color: var(--vmx-faint); display: block; margin-bottom: 9px;
+  }
+  .cell .v {
+    font-family: var(--vmx-font-display); font-size: 34px; line-height: 1;
+    letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
+  }
+  .cell .s { font-family: var(--vmx-font-mono); font-size: 11.5px; color: var(--vmx-muted); margin-top: 8px; }
+  figure {
+    margin: 22px 0; background: var(--vmx-paper); padding: 18px 18px 12px;
+    border: var(--vmx-border) solid var(--vmx-rule); border-radius: var(--vmx-radius);
+  }
+  figure svg { max-width: 100%; height: auto; display: block; }
+  figcaption { font-family: var(--vmx-font-mono); font-size: 11px; color: var(--vmx-muted); margin-top: 12px; line-height: 1.55; }
+  .qa { border-top: var(--vmx-border) solid var(--vmx-rule-hairline); padding-top: 20px; margin-top: 22px; }
+  .qa h2 { font-size: 20px; margin: 0 0 8px; }
+  .tbl { overflow-x: auto; margin: 20px 0 26px; }
+  table { border-collapse: collapse; width: 100%; min-width: 560px; }
+  th, td { text-align: left; padding: 8px 14px 8px 0; border-bottom: var(--vmx-border) solid var(--vmx-rule-hairline); font-size: 14px; font-variant-numeric: tabular-nums; }
+  th { font-family: var(--vmx-font-mono); font-size: 10px; font-weight: 400; letter-spacing: 0.1em; text-transform: uppercase; color: var(--vmx-faint); }
+  td.n { font-family: var(--vmx-font-mono); font-size: 13px; }
+  tbody tr:first-child td { background: var(--vmx-pass-wash); }
+  .more { margin-top: 40px; padding-top: 22px; border-top: var(--vmx-border) solid var(--vmx-rule); }
+  .more a { display: block; margin-bottom: 7px; }
+  @media (max-width: 640px) { .three { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main class="doc" itemscope itemtype="https://schema.org/TechArticle">
+  <a class="doc-back" href="/guides">&#8592; Writing</a>
+  <h1 itemprop="headline">Jev vs Claude as an eval judge: a 212-case benchmark</h1>
+  <p class="updated">
+    <time itemprop="datePublished" datetime="2026-09-18">18 September 2026</time>
+    &#183; <span itemprop="author" itemscope itemtype="https://schema.org/Organization"><span itemprop="name">valuemaxx</span></span>
+  </p>
+
+  <div itemprop="articleBody">
+  <p>
+    TypeSafe shipped <strong>Jev</strong> this week, a model that returns typed decisions and
+    cannot write a sentence. We use an LLM as the judge that decides whether a cheaper model held
+    the business outcome, so we pointed Jev at that job and ran it against Claude Haiku 4.5,
+    Sonnet 5 and Opus 5 on the same 212 cases, through the same code, at the same cutoff.
+  </p>
+
+  <div class="three">
+    <div class="cell"><span class="k">Accuracy</span><div class="v">Tie</div><div class="s">98.6% vs 97.6%<br>intervals overlap</div></div>
+    <div class="cell"><span class="k">Cost, 1M runs</span><div class="v">$28</div><div class="s">sonnet-5 $1,601<br>opus-5 $4,589</div></div>
+    <div class="cell"><span class="k">p95 latency</span><div class="v">390<span style="font-size:0.45em"> ms</span></div><div class="s">best Claude 4,179 ms<br>10.7&#215; tighter</div></div>
+  </div>
+
+  <figure>
+    <svg viewBox="0 0 700 330" role="img" aria-label="Cost against accuracy for seven judge configurations. Accuracy spans 6.6 points while cost spans 164 times. Jev sits at the highest accuracy and the lowest cost.">
+  <line x1="78" y1="239.7" x2="648" y2="239.7" stroke="currentColor" stroke-width="1" opacity="0.10"/>
+  <text x="68" y="243.7" text-anchor="end" font-family="ui-monospace, monospace" font-size="11" fill="currentColor" opacity="0.55">92%</text>
+  <line x1="78" y1="183.0" x2="648" y2="183.0" stroke="currentColor" stroke-width="1" opacity="0.10"/>
+  <text x="68" y="187.0" text-anchor="end" font-family="ui-monospace, monospace" font-size="11" fill="currentColor" opacity="0.55">94%</text>
+  <line x1="78" y1="126.3" x2="648" y2="126.3" stroke="currentColor" stroke-width="1" opacity="0.10"/>
+  <text x="68" y="130.3" text-anchor="end" font-family="ui-monospace, monospace" font-size="11" fill="currentColor" opacity="0.55">96%</text>
+  <line x1="78" y1="69.7" x2="648" y2="69.7" stroke="currentColor" stroke-width="1" opacity="0.10"/>
+  <text x="68" y="73.7" text-anchor="end" font-family="ui-monospace, monospace" font-size="11" fill="currentColor" opacity="0.55">98%</text>
+  <text x="119.9" y="290" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="currentColor" opacity="0.55">$0.03</text>
+  <text x="244.1" y="290" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="currentColor" opacity="0.55">$0.10</text>
+  <text x="357.6" y="290" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="currentColor" opacity="0.55">$0.30</text>
+  <text x="481.9" y="290" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="currentColor" opacity="0.55">$1</text>
+  <text x="595.3" y="290" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="currentColor" opacity="0.55">$3</text>
+  <circle cx="112.7" cy="52.7" r="7" fill="#16161a" stroke="#f3f0e9" stroke-width="2"><title>jev: 98.6% accuracy, $0.028 per 1,000</title></circle>
+  <text x="125.7" y="56.7" text-anchor="start" font-size="11.5" fill="currentColor" font-weight="600">jev</text>
+  <circle cx="530.4" cy="81.0" r="5.5" fill="#55565c" stroke="#f3f0e9" stroke-width="2"><title>sonnet-5 thinking: 97.6% accuracy, $1.601 per 1,000</title></circle>
+  <text x="517.4" y="85.0" text-anchor="end" font-size="11.5" fill="currentColor">sonnet-5 thinking</text>
+  <circle cx="639.1" cy="92.3" r="5.5" fill="#55565c" stroke="#f3f0e9" stroke-width="2"><title>opus-5 default: 97.2% accuracy, $4.589 per 1,000</title></circle>
+  <text x="626.1" y="82.3" text-anchor="end" font-size="11.5" fill="currentColor">opus-5 default</text>
+  <circle cx="489.6" cy="174.5" r="5.5" fill="#55565c" stroke="#f3f0e9" stroke-width="2"><title>sonnet-5 matched: 94.3% accuracy, $1.078 per 1,000</title></circle>
+  <text x="476.6" y="178.5" text-anchor="end" font-size="11.5" fill="currentColor">sonnet-5 matched</text>
+  <circle cx="596.5" cy="185.8" r="5.5" fill="#55565c" stroke="#f3f0e9" stroke-width="2"><title>opus-5 low: 93.9% accuracy, $3.037 per 1,000</title></circle>
+  <text x="583.5" y="175.8" text-anchor="end" font-size="11.5" fill="currentColor">opus-5 low</text>
+  <circle cx="399.6" cy="239.7" r="5.5" fill="#55565c" stroke="#f3f0e9" stroke-width="2"><title>haiku-4.5: 92.0% accuracy, $0.451 per 1,000</title></circle>
+  <text x="386.6" y="243.7" text-anchor="end" font-size="11.5" fill="currentColor">haiku-4.5</text>
+  <circle cx="583.9" cy="239.7" r="5.5" fill="#55565c" stroke="#f3f0e9" stroke-width="2"><title>opus-5 no thinking: 92.0% accuracy, $2.687 per 1,000</title></circle>
+  <text x="596.9" y="243.7" text-anchor="start" font-size="11.5" fill="currentColor">opus-5 no thinking</text>
+  <text x="363" y="316" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="currentColor" opacity="0.5">cost per 1,000 judgements, log scale</text>
+</svg>
+    <figcaption>Cost against accuracy, log scale. The band is flat across two orders of magnitude of price. Opus 5 at full effort scores below Sonnet 5 while costing nearly three times more.</figcaption>
+  </figure>
+
+  <div itemscope itemtype="https://schema.org/FAQPage">
+    <div class="qa" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
+      <h2 itemprop="name">What is Jev?</h2>
+      <div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer">
+        <div itemprop="text"><p>Jev is TypeSafe AI's first System One model. It takes a block of state plus a map of typed questions and returns typed answers in a single parallel pass. It cannot generate text. A <code>noul</code> question returns the probability that a yes/no statement is true, a <code>choice</code> returns one of your options with a probability distribution, and a <code>score</code> returns a position on ordered levels. Input costs $0.042 per million tokens and output is free.</p></div>
+      </div>
+    </div>
+    <div class="qa" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
+      <h2 itemprop="name">Is Jev as accurate as Claude for eval judging?</h2>
+      <div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer">
+        <div itemprop="text"><p>On our benchmark, yes. Jev graded 209 of 212 cases correctly, 98.6%. The best Claude configuration we could build, Sonnet 5 with thinking enabled, graded 207, or 97.6%. The 95% Wilson intervals were [0.96, 1.00] and [0.95, 0.99], which overlap almost entirely, so the honest reading is a tie rather than a win.</p></div>
+      </div>
+    </div>
+    <div class="qa" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
+      <h2 itemprop="name">How much cheaper is Jev than an LLM judge?</h2>
+      <div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer">
+        <div itemprop="text"><p>Between 16 and 164 times, depending on which model you were using. Per thousand judgements Jev cost $0.028, Haiku 4.5 cost $0.451, Sonnet 5 with thinking cost $1.601 and Opus 5 at default effort cost $4.589. For a team grading a million agent runs a month that is $28 against $4,589.</p></div>
+      </div>
+    </div>
+    <div class="qa" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
+      <h2 itemprop="name">How much faster is Jev?</h2>
+      <div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer">
+        <div itemprop="text"><p>2.3 to 8.3 times at the median, and far more in the tail. Over pooled connections Jev ran 339 ms at p50 and 390 ms at p95, a spread of 51 ms. Sonnet 5 with thinking ran 1,590 ms to 4,179 ms. Jev's p95 is 1.15 times its median, where every Claude configuration measured between 1.33 and 3.00 times.</p></div>
+      </div>
+    </div>
+    <div class="qa" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
+      <h2 itemprop="name">Why is a System One model faster than an LLM?</h2>
+      <div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer">
+        <div itemprop="text"><p>An LLM prefills the prompt, then decodes its answer one token at a time, and the number of tokens varies per call. That variation is the latency tail. Jev ingests the state once and emits every answer in one parallel pass, so there is no decode length to vary. A flat tail is the architectural signature of removing the decode loop.</p></div>
+      </div>
+    </div>
+    <div class="qa" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
+      <h2 itemprop="name">Where does Jev fail?</h2>
+      <div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer">
+        <div itemprop="text"><p>On comparisons that span two places in the input. Its weakest result was catching em dashes, 14 of 17, a literal character check. It also missed a <code>fieldKey</code> mismatch 11 times out of 20 until the rubric named that field explicitly, after which it scored 20 of 20. The fix was a narrower question rather than a larger model. Notably, all three of its errors scored 0.510, 0.500 and 0.500 against a cutoff of 0.500, so it never made a confident mistake.</p></div>
+      </div>
+    </div>
+    <div class="qa" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
+      <h2 itemprop="name">Can Jev decide which model to ship?</h2>
+      <div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer">
+        <div itemprop="text"><p>It can, but it should not. We gave it 120 switch decisions whose correct answer was computed by our own gates, and it agreed 98.3% of the time on clear margins and 91.7% on margins under 3%, with zero wrong switches. The reason to keep that decision in code is not capability, it is that the arithmetic is exact and free. Spend the model where there is a judgement to make.</p></div>
+      </div>
+    </div>
+    <div class="qa" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
+      <h2 itemprop="name">Does swapping the judge change which model you ship?</h2>
+      <div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer">
+        <div itemprop="text"><p>Not on our workload. We replayed a real agent workload through two candidate models 144 times and pushed each judge's labels through our real parity, cost and latency gates. All three judges reached the same recommendation, and scored within noise of each other against objective truth: Jev 76.7%, Haiku 75.9%, Sonnet 73.3%. What the cheap judge changes is how many cases you can afford to put behind the decision.</p></div>
+      </div>
+    </div>
+    <div class="qa" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
+      <h2 itemprop="name">How was this benchmarked?</h2>
+      <div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer">
+        <div itemprop="text"><p>212 cases were built by injecting eight named defects and four harmless changes into real production turns from our pilot, so the label is a fact rather than an opinion. A further 144 pairs were produced by replaying real prompts through two models with the request settings production uses. Every judge ran through the same valuemaxx eval code at the same 0.5 cutoff, over pooled connections.</p></div>
+      </div>
+    </div>
+  </div>
+
+  <h2>The full comparison</h2>
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Judge</th><th>Accuracy</th><th>p50</th><th>p95</th><th>p95/p50</th><th>Cost /1k</th></tr></thead>
+      <tbody>
+        <tr><td>jev</td><td class="n">98.6%</td><td class="n">339 ms</td><td class="n">390 ms</td><td class="n">1.15</td><td class="n">$0.028</td></tr>
+        <tr><td>sonnet-5, thinking</td><td class="n">97.6%</td><td class="n">1,590 ms</td><td class="n">4,179 ms</td><td class="n">2.63</td><td class="n">$1.601</td></tr>
+        <tr><td>opus-5, default effort</td><td class="n">97.2%</td><td class="n">2,816 ms</td><td class="n">4,269 ms</td><td class="n">1.52</td><td class="n">$4.589</td></tr>
+        <tr><td>sonnet-5, matched</td><td class="n">94.3%</td><td class="n">1,242 ms</td><td class="n">1,934 ms</td><td class="n">1.56</td><td class="n">$1.078</td></tr>
+        <tr><td>opus-5, low effort</td><td class="n">93.9%</td><td class="n">2,136 ms</td><td class="n">3,185 ms</td><td class="n">1.49</td><td class="n">$3.037</td></tr>
+        <tr><td>haiku-4.5</td><td class="n">92.0%</td><td class="n">771 ms</td><td class="n">2,314 ms</td><td class="n">3.00</td><td class="n">$0.451</td></tr>
+        <tr><td>opus-5, no thinking</td><td class="n">92.0%</td><td class="n">2,005 ms</td><td class="n">2,658 ms</td><td class="n">1.33</td><td class="n">$2.687</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2>Why the architecture produces this</h2>
+  <figure>
+    <svg viewBox="0 0 700 270" role="img" aria-label="Two timelines drawn to the same scale. The LLM judge emits one token at a time, reaching a median of 1,590 milliseconds and a 95th percentile of 4,179. The System One model returns every answer in a single pass at a median of 339 milliseconds and a 95th percentile of 390.">
+  <text x="0" y="60" font-family="ui-monospace, monospace" font-size="10.5" fill="currentColor" opacity="0.55">LLM JUDGE</text>
+  <rect x="96.0" y="74.0" width="13" height="24" rx="2.5" fill="#55565c" opacity="0.85"/>
+  <rect x="112.0" y="74.0" width="13" height="24" rx="2.5" fill="#55565c" opacity="0.85"/>
+  <rect x="128.0" y="74.0" width="13" height="24" rx="2.5" fill="#55565c" opacity="0.85"/>
+  <rect x="144.0" y="74.0" width="13" height="24" rx="2.5" fill="#55565c" opacity="0.85"/>
+  <rect x="160.0" y="74.0" width="13" height="24" rx="2.5" fill="#55565c" opacity="0.85"/>
+  <rect x="176.0" y="74.0" width="13" height="24" rx="2.5" fill="#55565c" opacity="0.85"/>
+  <rect x="192.0" y="74.0" width="13" height="24" rx="2.5" fill="#55565c" opacity="0.85"/>
+  <rect x="208.0" y="74.0" width="13" height="24" rx="2.5" fill="#55565c" opacity="0.85"/>
+  <rect x="224.0" y="74.0" width="13" height="24" rx="2.5" fill="#55565c" opacity="0.85"/>
+  <rect x="240.0" y="74.0" width="13" height="24" rx="2.5" fill="#55565c" opacity="0.85"/>
+  <rect x="256.0" y="74.0" width="13" height="24" rx="2.5" fill="#55565c" opacity="0.85"/>
+  <rect x="272.0" y="74.0" width="13" height="24" rx="2.5" fill="#55565c" opacity="0.85"/>
+  <text x="98" y="113.0" font-size="11" fill="currentColor" opacity="0.75">one token at a time</text>
+  <line x1="305.3" y1="86" x2="635.5" y2="86" stroke="#55565c" stroke-width="2" stroke-dasharray="3 4"/>
+  <line x1="635.5" y1="77" x2="635.5" y2="95" stroke="#55565c" stroke-width="2"/>
+  <text x="309.3" y="72" font-family="ui-monospace, monospace" font-size="10.5" fill="currentColor" opacity="0.6">p50 1,590 ms</text>
+  <text x="629.5" y="72" text-anchor="end" font-family="ui-monospace, monospace" font-size="10.5" fill="#b3502c">p95 4,179 ms</text>
+  <text x="0" y="152" font-family="ui-monospace, monospace" font-size="10.5" fill="currentColor" opacity="0.55">SYSTEM ONE</text>
+  <rect x="96" y="166.0" width="43.8" height="24" rx="3" fill="#16161a"/>
+  <line x1="142.8" y1="178" x2="146.3" y2="178" stroke="#16161a" stroke-width="2" stroke-dasharray="3 4"/>
+  <line x1="146.3" y1="169" x2="146.3" y2="187" stroke="#16161a" stroke-width="2"/>
+  <text x="156.3" y="182" font-size="11" fill="currentColor">every answer in one pass</text>
+  <text x="156.3" y="197" font-family="ui-monospace, monospace" font-size="10.5" fill="currentColor" opacity="0.6">p50 339 ms &#183; p95 390 ms</text>
+  <line x1="96" y1="240" x2="664" y2="240" stroke="currentColor" stroke-width="1" opacity="0.2"/>
+  <line x1="96.0" y1="240" x2="96.0" y2="245" stroke="currentColor" stroke-width="1" opacity="0.25"/>
+  <text x="96.0" y="259" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10.5" fill="currentColor" opacity="0.5">0</text>
+  <line x1="225.1" y1="240" x2="225.1" y2="245" stroke="currentColor" stroke-width="1" opacity="0.25"/>
+  <text x="225.1" y="259" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10.5" fill="currentColor" opacity="0.5">1s</text>
+  <line x1="354.2" y1="240" x2="354.2" y2="245" stroke="currentColor" stroke-width="1" opacity="0.25"/>
+  <text x="354.2" y="259" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10.5" fill="currentColor" opacity="0.5">2s</text>
+  <line x1="483.3" y1="240" x2="483.3" y2="245" stroke="currentColor" stroke-width="1" opacity="0.25"/>
+  <text x="483.3" y="259" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10.5" fill="currentColor" opacity="0.5">3s</text>
+  <line x1="612.4" y1="240" x2="612.4" y2="245" stroke="currentColor" stroke-width="1" opacity="0.25"/>
+  <text x="612.4" y="259" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10.5" fill="currentColor" opacity="0.5">4s</text>
+</svg>
+    <figcaption>Both timelines drawn to the same scale from the measured runs. Each block on the top row is a token the model must emit before the next can start, and the dashed run is where that count varies from call to call. The bottom row has nothing to vary.</figcaption>
+  </figure>
+  <p>
+    The judge asks one bounded question with a fixed answer set. There is no planning, no
+    multi-step reasoning and nothing to write, which is the whole System One envelope, so a
+    frontier model's extra capability sits idle. We were paying an autoregressive decoder to emit
+    four characters. Price follows the same fact: output is free on Jev because there is barely
+    any, and a model that never has to generate can be much smaller.
+  </p>
+
+  <figure>
+    <svg viewBox="0 0 700 330" role="img" aria-label="Latency against accuracy for seven judge configurations. Each dot is the median and the whisker runs to p95. Jev sits at the highest accuracy and the lowest latency, with a whisker too short to see.">
+  <line x1="78" y1="239.7" x2="648" y2="239.7" stroke="currentColor" stroke-width="1" opacity="0.06"/>
+  <text x="68" y="243.7" text-anchor="end" font-family="ui-monospace, monospace" font-size="11" fill="currentColor" opacity="0.55">92%</text>
+  <line x1="78" y1="183.0" x2="648" y2="183.0" stroke="currentColor" stroke-width="1" opacity="0.06"/>
+  <text x="68" y="187.0" text-anchor="end" font-family="ui-monospace, monospace" font-size="11" fill="currentColor" opacity="0.55">94%</text>
+  <line x1="78" y1="126.3" x2="648" y2="126.3" stroke="currentColor" stroke-width="1" opacity="0.06"/>
+  <text x="68" y="130.3" text-anchor="end" font-family="ui-monospace, monospace" font-size="11" fill="currentColor" opacity="0.55">96%</text>
+  <line x1="78" y1="69.7" x2="648" y2="69.7" stroke="currentColor" stroke-width="1" opacity="0.06"/>
+  <text x="68" y="73.7" text-anchor="end" font-family="ui-monospace, monospace" font-size="11" fill="currentColor" opacity="0.55">98%</text>
+  <text x="78.0" y="290" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="currentColor" opacity="0.55">0</text>
+  <text x="204.7" y="290" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="currentColor" opacity="0.55">1s</text>
+  <text x="331.3" y="290" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="currentColor" opacity="0.55">2s</text>
+  <text x="458.0" y="290" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="currentColor" opacity="0.55">3s</text>
+  <text x="584.7" y="290" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="currentColor" opacity="0.55">4s</text>
+  <line x1="120.9" y1="52.7" x2="127.4" y2="52.7" stroke="#16161a" stroke-width="2.5" opacity="0.8"/>
+  <line x1="127.4" y1="48.7" x2="127.4" y2="56.7" stroke="#16161a" stroke-width="2.5" opacity="0.8"/>
+  <circle cx="120.9" cy="52.7" r="7" fill="#16161a" stroke="#f3f0e9" stroke-width="2"><title>jev: p50 339 ms, p95 390 ms, 98.6% accuracy</title></circle>
+  <text x="138.4" y="56.7" text-anchor="start" font-size="11.5" fill="currentColor" font-weight="600">jev</text>
+  <line x1="279.4" y1="81.0" x2="607.3" y2="81.0" stroke="#55565c" stroke-width="2.5" opacity="0.8"/>
+  <line x1="607.3" y1="77.0" x2="607.3" y2="85.0" stroke="#55565c" stroke-width="2.5" opacity="0.8"/>
+  <circle cx="279.4" cy="81.0" r="5.5" fill="#55565c" stroke="#f3f0e9" stroke-width="2"><title>sonnet-5 thinking: p50 1590 ms, p95 4179 ms, 97.6% accuracy</title></circle>
+  <text x="268.4" y="85.0" text-anchor="end" font-size="11.5" fill="currentColor">sonnet-5 thinking</text>
+  <line x1="434.7" y1="92.3" x2="618.7" y2="92.3" stroke="#55565c" stroke-width="2.5" opacity="0.8"/>
+  <line x1="618.7" y1="88.3" x2="618.7" y2="96.3" stroke="#55565c" stroke-width="2.5" opacity="0.8"/>
+  <circle cx="434.7" cy="92.3" r="5.5" fill="#55565c" stroke="#f3f0e9" stroke-width="2"><title>opus-5 default: p50 2816 ms, p95 4269 ms, 97.2% accuracy</title></circle>
+  <text x="423.7" y="110.3" text-anchor="end" font-size="11.5" fill="currentColor">opus-5 default</text>
+  <line x1="235.3" y1="174.5" x2="323.0" y2="174.5" stroke="#55565c" stroke-width="2.5" opacity="0.8"/>
+  <line x1="323.0" y1="170.5" x2="323.0" y2="178.5" stroke="#55565c" stroke-width="2.5" opacity="0.8"/>
+  <circle cx="235.3" cy="174.5" r="5.5" fill="#55565c" stroke="#f3f0e9" stroke-width="2"><title>sonnet-5 matched: p50 1242 ms, p95 1934 ms, 94.3% accuracy</title></circle>
+  <text x="224.3" y="178.5" text-anchor="end" font-size="11.5" fill="currentColor">sonnet-5 matched</text>
+  <line x1="348.6" y1="185.8" x2="481.4" y2="185.8" stroke="#55565c" stroke-width="2.5" opacity="0.8"/>
+  <line x1="481.4" y1="181.8" x2="481.4" y2="189.8" stroke="#55565c" stroke-width="2.5" opacity="0.8"/>
+  <circle cx="348.6" cy="185.8" r="5.5" fill="#55565c" stroke="#f3f0e9" stroke-width="2"><title>opus-5 low: p50 2136 ms, p95 3185 ms, 93.9% accuracy</title></circle>
+  <text x="492.4" y="189.8" text-anchor="start" font-size="11.5" fill="currentColor">opus-5 low</text>
+  <line x1="175.7" y1="239.7" x2="371.1" y2="239.7" stroke="#55565c" stroke-width="2.5" opacity="0.8"/>
+  <line x1="371.1" y1="235.7" x2="371.1" y2="243.7" stroke="#55565c" stroke-width="2.5" opacity="0.8"/>
+  <circle cx="175.7" cy="239.7" r="5.5" fill="#55565c" stroke="#f3f0e9" stroke-width="2"><title>haiku-4.5: p50 771 ms, p95 2314 ms, 92.0% accuracy</title></circle>
+  <text x="164.7" y="243.7" text-anchor="end" font-size="11.5" fill="currentColor">haiku-4.5</text>
+  <line x1="332.0" y1="239.7" x2="414.7" y2="239.7" stroke="#55565c" stroke-width="2.5" opacity="0.8"/>
+  <line x1="414.7" y1="235.7" x2="414.7" y2="243.7" stroke="#55565c" stroke-width="2.5" opacity="0.8"/>
+  <circle cx="332.0" cy="239.7" r="5.5" fill="#55565c" stroke="#f3f0e9" stroke-width="2"><title>opus-5 no thinking: p50 2005 ms, p95 2658 ms, 92.0% accuracy</title></circle>
+  <text x="425.7" y="243.7" text-anchor="start" font-size="11.5" fill="currentColor">opus-5 no thinking</text>
+  <text x="363" y="316" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="currentColor" opacity="0.5">latency, dot at p50, whisker to p95</text>
+</svg>
+    <figcaption>Latency against accuracy. The dot is the median and the whisker runs to p95, so whisker length is the tail. Jev's is 51 ms.</figcaption>
+  </figure>
+
+  <h2>What this does not show</h2>
+  <p>
+    The 212 defects were injected rather than observed, because our pilot's own outcome labels
+    would not support the claim: the outcome fired on 39 of 49 turns and the ones where it did not
+    are no worse than the ones where it did. So we constructed truth instead of borrowing it. This
+    measures whether a judge catches known breakage, on one workload from one agent, with no
+    threshold tuning anywhere. Run it on your own traffic before believing it about yours.
+  </p>
+  </div>
+
+  <div class="more">
+    <p class="updated">More from valuemaxx</p>
+    <a href="/guides/cheaper-model-cost-per-resolution">Is a cheaper model cheaper per resolved task?</a>
+    <a href="/guides/link-ai-retries-to-outcomes">How to link AI retries to business outcomes</a>
+    <a href="/guides/cost-per-successful-ai-workflow">How to measure AI cost per successful workflow</a>
+    <a href="/">What valuemaxx does</a>
+  </div>
+</main>
+</body>
+</html>

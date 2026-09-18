@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to measure AI cost per successful workflow — valuemaxx</title>
+<meta name="description" content="Include failed attempts, retries and delayed outcomes when measuring what an AI workflow costs to complete successfully.">
+<link rel="canonical" href="https://valuemaxx.dev/guides/cost-per-successful-ai-workflow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&amp;family=Newsreader:ital,opsz,wght@0,6..72,300..600;1,6..72,300..500&amp;display=swap">
+<link rel="stylesheet" href="/_page.css">
+</head>
+<body>
+<main class="doc">
+<a class="doc-back" href="/">← valuemaxx</a>
+<article>
+<h1>How to measure AI cost per successful workflow</h1>
+
+<p>To measure AI cost per successful workflow, add up the AI costs for a defined
+group of work items, including failed attempts and retries, then divide by the
+number of those items that met your success criteria. Keep the group, cost
+boundary and outcome window the same when comparing two versions.</p>
+
+<p>A lower model bill doesn&#x27;t necessarily mean a cheaper result. If the cheaper
+model needs more retries, or completes fewer tasks, the cost of getting useful
+work done can rise.</p>
+
+<h2>Start with the work item</h2>
+
+<p>Pick the thing your customer wants finished: a support ticket resolved, an
+invoice correctly entered, or a document processed and accepted. A model call
+is one step toward that result. It isn&#x27;t the result itself.</p>
+
+<p>Give each work item a stable ID. Attach every attempt to it, including calls
+made by fallback models and retries. Keep individual call IDs too, so repeated
+delivery of a usage event doesn&#x27;t become repeated spend in your ledger.</p>
+
+<p>Define success before running the comparison. For a support workflow, you might
+require resolution within three days of entry, with no reopen in the seven days
+after resolution. That allows ten days from entry for every ticket&#x27;s result to
+mature. That&#x27;s an example definition, not a universal rule. Use a definition
+that reflects what your customer considers done.</p>
+
+<h2>Count the cost of failures too</h2>
+
+<p>For a group whose outcome window has closed:</p>
+
+<p><strong>AI cost per successful item = total AI cost across all items in the group ÷
+number of successful items in the group.</strong></p>
+
+<p>Don&#x27;t discard the costs of unsuccessful items. Those attempts were part of
+what it took to produce the successful outcomes.</p>
+
+<p>Here&#x27;s an illustrative calculation. These are made-up numbers, not a benchmark
+or customer result. Assume two comparable groups of 1,000 tickets, the same
+success definition and a completed observation window.</p>
+
+<div class="table-scroll" tabindex="0" role="region" aria-label="Hypothetical workflow cost comparison">
+<table>
+<caption>Illustrative calculation: two groups of 1,000 tickets</caption>
+<thead><tr><th scope="col">Measurement</th><th scope="col">Version A</th><th scope="col">Version B</th></tr></thead>
+<tbody>
+
+<tr><th scope="row">Total model cost, including retries and failures</th><td>$100</td><td>$80</td></tr>
+
+<tr><th scope="row">Tickets meeting the success definition</th><td>800</td><td>500</td></tr>
+
+<tr><th scope="row">Model cost per attempted ticket</th><td>$0.10</td><td>$0.08</td></tr>
+
+<tr><th scope="row">Model cost per successful ticket</th><td>$0.125</td><td>$0.16</td></tr>
+
+</tbody>
+</table>
+</div>
+
+<p>Version B has the lower total model bill and the higher cost per successful
+ticket. This arithmetic shows why the denominator matters. It doesn&#x27;t establish
+that any particular model behaves this way.</p>
+
+<p>If no items succeed, report “no successful outcomes” alongside the spend. Don&#x27;t
+report a zero cost per success or silently drop that group.</p>
+
+<h2>Be explicit about what cost includes</h2>
+
+<p>If you&#x27;re measuring model cost, include all model calls attached to the work
+items. Keep the provider&#x27;s recorded charges or your usage-based estimate, and
+label which you&#x27;re using. Reconcile estimates against billed usage when you can.</p>
+
+<p>Model cost alone isn&#x27;t total delivery cost. Tools, compute and human review can
+change the comparison. Track them separately and, when available, report a
+second metric that includes them. If human review is missing, say it&#x27;s missing;
+don&#x27;t assume it was free.</p>
+
+<h2>Match the outcome to the original work</h2>
+
+<p>The cost may arrive immediately while success arrives days later. Group work
+items by when they entered the workflow, then join later outcome events back
+to their IDs. Wait until the declared observation window closes before treating
+an unresolved item as a failure under that definition.</p>
+
+<p>Otherwise, dividing today&#x27;s spend by today&#x27;s resolutions can mix work started
+on different days. A busy intake day followed by a quiet resolution day could
+look like an improvement even when the workflow hasn&#x27;t changed.</p>
+
+<p>Keep pending, successful and unsuccessful items separate. Report how many have
+complete cost records and complete outcome records. An unknown outcome isn&#x27;t
+automatically a failure, and missing usage isn&#x27;t zero spend.</p>
+
+<h2>Compare like with like</h2>
+
+<p>Keep task difficulty, customer mix, success criteria and observation windows
+comparable. If you&#x27;re testing a model change, hold the prompt, tools and retry
+policy fixed where possible. Record anything else that changes.</p>
+
+<p>Look at success rate and latency alongside cost per success. A cheaper result
+that takes too long may still be unusable. A small sample is a reason to keep
+collecting evidence, not a reason to declare a winner early.</p>
+
+<p>Start with one workflow and one completed group of work items. If you can&#x27;t
+connect its costs to its outcomes yet, that join is the first thing to build.</p>
+
+<p>valuemaxx is built around connecting AI spend to business outcomes. You can
+<a href="https://valuemaxx.dev/">explore valuemaxx</a> to see whether it fits your workflow.</p>
+</article>
+</main>
+<script type="module" src="/acquisition.js"></script>
+<script type="module" src="/analytics.js" data-posthog-key="phc_kYYXSELfPc5uyFrZMsZtZHa3pQXYuzUCaX4jomR7pryB"></script>
+</body>
+</html>

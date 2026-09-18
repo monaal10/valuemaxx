@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to link AI retries to business outcomes — valuemaxx</title>
+<meta name="description" content="Keep retries, duplicate telemetry and business outcomes distinct. A practical guide with a runnable Python ledger example.">
+<link rel="canonical" href="https://valuemaxx.dev/guides/link-ai-retries-to-outcomes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&amp;family=Newsreader:ital,opsz,wght@0,6..72,300..600;1,6..72,300..500&amp;display=swap">
+<link rel="stylesheet" href="/_page.css">
+</head>
+<body>
+<main class="doc">
+<a class="doc-back" href="/">← valuemaxx</a>
+<article>
+<h1>How to link AI retries to business outcomes</h1>
+
+<p>A retry and a duplicate usage event need opposite treatment. A retry consumes
+more work and may add cost. A duplicated event reports the same work twice.
+Counting both as retries inflates spend; dropping both hides it.</p>
+
+<p>Start with three identifiers:</p>
+
+<div class="table-scroll" tabindex="0"><table class="prose-table"><caption>Identifiers to preserve through a workflow</caption><thead><tr><th scope="col">Identifier</th><th scope="col">What it identifies</th><th scope="col">When it changes</th></tr></thead><tbody><tr><th scope="row">Work item ID</th><td>The ticket, invoice or other customer task</td><td>When a different task enters the system</td></tr><tr><th scope="row">Attempt ID</th><td>One execution attempt within that task</td><td>Each retry or fallback execution</td></tr><tr><th scope="row">Cost event ID</th><td>One charge record from that attempt</td><td>Each distinct charge record; preserved when delivery is retried</td></tr></tbody></table></div>
+
+<p>One attempt can contain several model calls. In that case, keep a call ID as
+well, and use a distinct cost event ID for each charge. A retry of the telemetry
+upload preserves its event ID. A retry of the model call gets a new call ID and
+new charge event, even when the prompt is unchanged.</p>
+
+<h2>Keep the identity across queues</h2>
+
+<p>Create the work item ID where your application first accepts the task. Pass it
+through queued jobs and worker handoffs. A queue delivery ID is not necessarily
+the business task ID: redelivery must not create a second ticket in the outcome
+count.</p>
+
+<p>When a worker starts a new execution, create an attempt ID. Attach the work item
+and attempt IDs to the cost records produced by that execution. If the mapping
+is missing, keep the charge in an unassigned bucket. Do not guess which ticket
+it belongs to just because the timestamps are close.</p>
+
+<h2>Deduplicate records, not work</h2>
+
+<p>Consider this deliberately small, hypothetical ledger:</p>
+
+<div class="table-scroll" tabindex="0"><table><caption>Hypothetical charge ledger</caption><thead><tr><th scope="col">Cost event</th><th scope="col">Work item</th><th scope="col">Attempt</th><th scope="col">Charge</th></tr></thead><tbody><tr><th scope="row">e1</th><td>ticket-1</td><td>a1</td><td>$0.03</td></tr><tr><th scope="row">e1</th><td>ticket-1</td><td>a1</td><td>$0.03</td></tr><tr><th scope="row">e2</th><td>ticket-1</td><td>a2</td><td>$0.02</td></tr><tr><th scope="row">e3</th><td>ticket-2</td><td>a3</td><td>$0.05</td></tr></tbody></table></div>
+
+<p>The second e1 is repeated delivery and counts once. The e2 charge is a different
+attempt and stays. Total recorded cost is $0.10, not $0.13 or $0.08.</p>
+
+<p>If ticket-1 succeeds and ticket-2 fails after the declared outcome window,
+cost per successful ticket is $0.10. The failed ticket&#x27;s cost stays in the
+numerator. These numbers are an illustration, not a valuemaxx benchmark or a
+customer result.</p>
+
+<p>If two records share an event ID but disagree on amount or task, stop that
+rollup for reconciliation. Choosing whichever arrived last makes the total
+depend on delivery order. For legitimate billing corrections, use an explicit
+revision or adjustment convention rather than silently overwriting history.</p>
+
+<h2>Record outcomes separately</h2>
+
+<p>A model returning a response does not establish that a ticket was resolved.
+Take the outcome from the business system that owns the task. Keep the outcome
+rule and its version alongside the observation window.</p>
+
+<p>For example, a support team could require resolution within three days and no
+reopen for seven days afterward. That requires up to ten days before the cohort
+can be compared fairly. The appropriate window depends on the workflow; ten
+days is not a default recommendation for every product.</p>
+
+<p>A missing outcome is unknown. If collection failed, do not record failure for
+every missing task. Show the cohort size, observed successes, observed failures
+and unknown outcomes separately. Delay the final comparison when coverage is
+incomplete.</p>
+
+<h2>Try the local example</h2>
+
+<p>The accompanying Python example uses only the standard library. It deduplicates
+identical charge events, rejects conflicting duplicates, and withholds cost per
+success while an outcome is unknown or there are no successes.</p>
+
+<p><a href="/examples/workflow_cost_ledger.py" download>Download the Python example</a>. Save it, then run <code>python3 workflow_cost_ledger.py</code>.</p>
+
+<p>It assumes that the supplied charge stream is complete, amounts have already
+been normalized to USD, and True/False outcomes have matured. Those assumptions
+must be verified in a real integration. It is not a billing reconciler or a
+valuemaxx SDK example. Zero recorded charges do not prove zero actual spend.</p>
+
+<p>Run it with Python 3.10 or newer. The hypothetical input above returns $0.10 total
+cost and $0.10 per successful item. Change ticket-2&#x27;s outcome to None and the
+final ratio becomes unavailable instead of treating the missing outcome as a
+failure.</p>
+
+<h2>Before comparing versions</h2>
+
+<p>Use the same cost boundary, work-item cohort definition and outcome rule for
+both versions. Keep estimated prices separate from billed charges, and report
+unassigned costs and collection gaps. A cheaper model call is only one part of
+a cheaper completed workflow.</p>
+
+<p>For the measurement formula and comparison example, read
+<a href="/guides/cost-per-successful-ai-workflow">How to measure AI cost per successful workflow</a>.</p>
+</article>
+</main>
+<script type="module" src="/acquisition.js"></script>
+<script type="module" src="/analytics.js" data-posthog-key="phc_kYYXSELfPc5uyFrZMsZtZHa3pQXYuzUCaX4jomR7pryB"></script>
+</body>
+</html>

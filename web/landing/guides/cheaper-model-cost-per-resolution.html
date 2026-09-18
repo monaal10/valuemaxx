@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Is a cheaper model cheaper per resolved task? — valuemaxx</title>
+<meta name="description" content="Compare complete model costs, retries, fallbacks and resolved tasks using a worked hypothetical example and a controlled trial.">
+<link rel="canonical" href="https://valuemaxx.dev/guides/cheaper-model-cost-per-resolution">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&amp;family=Newsreader:ital,opsz,wght@0,6..72,300..600;1,6..72,300..500&amp;display=swap">
+<link rel="stylesheet" href="/_page.css">
+</head>
+<body>
+<main class="doc">
+<a class="doc-back" href="/">← valuemaxx</a>
+<article>
+<h1>Is a cheaper model cheaper per resolved task?</h1>
+
+<p>Compare the total model cost of two matched groups of tasks, including retries,
+fallbacks and unsuccessful work, divided by the resolved tasks in each group.
+Check resolution rate and completion time alongside that ratio. A lower price
+per call doesn&#x27;t settle the decision.</p>
+
+<p>The unit you&#x27;re buying is a finished customer task. A model can produce a
+cheaper first attempt while sending more tasks through a fallback, or leaving
+more work unresolved. Those paths belong in the comparison.</p>
+
+<h2>Define “resolved” before changing the model</h2>
+
+<p>Choose a business outcome you can observe independently of the model&#x27;s answer.
+For a support workflow, a hypothetical rule is resolution within three days of
+arrival, with no reopen in the following seven days. Allow every task ten days
+from arrival before comparing the groups. Use the same rule and window for both.</p>
+
+<p>Keep tasks whose window is still open separate from mature results. After the
+window closes, an observed task that missed the rule is unsuccessful. A task
+whose outcome couldn&#x27;t be collected is unknown; elapsed time doesn&#x27;t repair
+missing telemetry.</p>
+
+<h2>Include the whole model path</h2>
+
+<p>Here&#x27;s a hypothetical comparison, not a benchmark or customer result. Both
+groups contain 1,000 tasks with comparable difficulty and complete records.
+All outcome windows have closed. Costs cover model calls only, including calls
+on unsuccessful tasks; labor, tools and infrastructure are excluded.</p>
+
+<div class="table-scroll" tabindex="0" role="region" aria-label="Hypothetical model comparison"><table><caption>Hypothetical model costs and mature resolutions</caption>
+<tr><th scope="col">Measurement</th><th scope="col">Current model path</th><th scope="col">Cheaper first model</th></tr>
+<tr><th scope="row">First-attempt model cost</th><td>$80</td><td>$40</td></tr>
+<tr><th scope="row">Additional retry and fallback model cost</th><td>$20</td><td>$50</td></tr>
+<tr><th scope="row">Total model cost</th><td>$100</td><td>$90</td></tr>
+<tr><th scope="row">Resolved tasks</th><td>800</td><td>600</td></tr>
+<tr><th scope="row">Observed unsuccessful tasks</th><td>200</td><td>400</td></tr>
+<tr><th scope="row">Resolution rate</th><td>80%</td><td>60%</td></tr>
+<tr><th scope="row">Model cost per resolved task</th><td>$0.125</td><td>$0.150</td></tr>
+</table></div>
+
+<p>The cheaper first model reduces total model spend by $10, but produces 200
+fewer resolutions. Its model cost per resolution is 20% higher: $90 ÷ 600,
+compared with $100 ÷ 800. The extra $50 includes every retry and fallback
+charge; it doesn&#x27;t count the initial $40 again.</p>
+
+<p>This example demonstrates the arithmetic. It doesn&#x27;t predict any particular
+model&#x27;s performance. If a group has no resolutions, report the spend and “no
+resolved tasks”; a zero denominator isn&#x27;t a zero cost per resolution.</p>
+
+<h2>Keep the comparison fair</h2>
+
+<p>Randomly assign eligible incoming tasks to the two paths when practical, keeping
+that assignment through retries and fallbacks. Balance important categories,
+such as language, task type and difficulty. A cheaper path receiving mostly
+easy tasks won&#x27;t tell you how it handles your normal workload.</p>
+
+<p>Hold prompts, tools, retrieval, retry limits and outcome scoring fixed while
+testing the first model. If several components must change together, label it
+a comparison of two workflow configurations. You can&#x27;t attribute the result
+solely to the model.</p>
+
+<p>Decide the trial size, review date and acceptable resolution-rate, latency and
+safety limits in advance. Start with bounded traffic. Stop for a breached
+guardrail; don&#x27;t promote a path just because an early cost ratio looks good.
+Review uncertainty and results within the important task categories before
+expanding it.</p>
+
+<h2>Show what&#x27;s missing</h2>
+
+<p>Report cost-record coverage and outcome coverage for each group. Don&#x27;t silently
+drop tasks with missing usage or outcomes: that can make either path look
+better. Keep charges with unknown task IDs visible as unassigned spend. Hold
+the final cost comparison until those gaps are reconciled.</p>
+
+<p>Label billed charges separately from price-based estimates. If human handling
+changes, the model-only ratio can&#x27;t tell you total delivery cost. Measure labor
+separately before making that claim; missing labor data doesn&#x27;t mean free labor.</p>
+
+<p>Start with one workflow and one controlled comparison. The
+<a href="/guides/cost-per-successful-ai-workflow">cost-per-successful-workflow guide</a>
+explains the denominator. The
+<a href="/guides/link-ai-retries-to-outcomes">retry-to-outcome implementation guide</a>
+shows how to keep attempts and charges attached to the original task.</p>
+</article>
+</main>
+<script type="module" src="/acquisition.js"></script>
+<script type="module" src="/analytics.js" data-posthog-key="phc_kYYXSELfPc5uyFrZMsZtZHa3pQXYuzUCaX4jomR7pryB"></script>
+</body>
+</html>
