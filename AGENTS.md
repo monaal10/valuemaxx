@@ -234,6 +234,38 @@ caps a judge-labelled recommendation at `directional`. A better judge is still a
 not a human label, and nothing may launder it upward. Guardrail:
 `system_one_judge_is_judge_only`.
 
+### OpenRouter cost, and the second carve-out to observe-only (ratchet, 2026-09-18)
+
+A customer pointed production traffic at `gw.valuemaxx.dev/openrouter`. Every call
+succeeded, OpenRouter billed them, outcomes bound at `exact` tier instantly, and the
+console showed NO COST YET for all of it. Two paths can price an OpenRouter attempt
+and both were shut. OpenRouter returns `usage.cost` only when the request carries
+`usage: {include: true}`, which the caller had not set, so `read_inline_cost` had
+nothing to read; and the default pricebook had zero OpenRouter cards, so
+`resolve_card` returned `None` and `price_or_abort` correctly refused to invent a
+number. The `$0` was honest and useless: the diagnosis (`no_price_card`) was computed,
+stored in `provenance_warnings`, and exposed on no surface at all.
+
+Fix, in two halves. The gateway now adds `usage: {include: true}` to OpenRouter bodies,
+which makes the provider's own billed figure available and lands the cost as
+`provider_reconciled` — the strongest provenance in the system. That is a deliberate
+second exception to invariant 2, and it is defensible only because the field changes
+nothing the model sees: not the prompt, the model, the tools or the sampling. A caller
+who set `usage` themselves keeps theirs, and an unparseable body is forwarded
+byte-for-byte, because invariant 1 outranks this and no cost number is worth a broken
+request. Second, `packages/capture/openrouter_pricing.py` carries generated list-price
+cards for ~440 models (regenerate with `scripts/fetch_openrouter_pricing.py`) as the
+fallback for streaming responses and callers who opt out. Those are list prices, so
+the estimate→measured ratchet applies unchanged: the server binds the book with
+`default_provenance=ESTIMATED` and a card-computed cost is never `measured`.
+
+**Lesson: a proxy whose purpose is capturing cost must make the provider report cost.
+Silently recording nothing is worse than failing loudly, because the customer cannot
+tell an integration bug from a product that does not work.** Guardrail:
+`request_mutation_is_bounded` pins every key the proxy may write into a caller's body —
+the three experiment levers in each provider spelling, plus `usage`. A third exception
+now requires editing that list, which is where the argument gets made.
+
 ### Test layout rule (multi-package collision avoidance — ratchet, 2026-06-27)
 
 Because every package has a `tests/` directory, test modules MUST NOT be cross-imported by a global name:

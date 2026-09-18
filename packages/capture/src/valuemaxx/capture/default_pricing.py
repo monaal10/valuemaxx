@@ -26,6 +26,11 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from functools import lru_cache
 
+from valuemaxx.capture.openrouter_pricing import (
+    OPENROUTER_RATES,
+    OPENROUTER_RULE_VERSION,
+    OPENROUTER_SNAPSHOT_DATE,
+)
 from valuemaxx.core.enums import TokenClass
 from valuemaxx.core.pricing import PriceBook, PriceCard
 
@@ -259,7 +264,22 @@ def default_pricebook() -> PriceBook:
         )
         for model, rates in _DEEPSEEK_CARDS
     )
-    return PriceBook(cards=base_cards + deepseek_cards)
+    # OpenRouter fronts hundreds of models, so its cards are generated from its own
+    # models API rather than curated by hand (scripts/fetch_openrouter_pricing.py).
+    # They are LIST prices: the server binds this book with ESTIMATED provenance, and
+    # OpenRouter's authoritative usage.cost still wins wherever the caller enables it.
+    openrouter_snapshot = datetime.fromisoformat(OPENROUTER_SNAPSHOT_DATE).replace(tzinfo=UTC)
+    openrouter_cards = tuple(
+        PriceCard(
+            provider="openrouter",
+            model=model,
+            usd_per_mtok=rates,
+            effective_from=openrouter_snapshot,
+            rule_version=OPENROUTER_RULE_VERSION,
+        )
+        for model, rates in OPENROUTER_RATES.items()
+    )
+    return PriceBook(cards=base_cards + deepseek_cards + openrouter_cards)
 
 
 def resolve_card(book: PriceBook, *, provider: str, model: str, at: datetime) -> PriceCard | None:

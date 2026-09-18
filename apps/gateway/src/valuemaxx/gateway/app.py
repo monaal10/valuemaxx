@@ -7,11 +7,17 @@ when they do the lower number wins:
    passthrough with capture disabled. Losing a span is acceptable; losing a
    customer's request is not. This is why nearly every capture step is wrapped.
 2. **Never change the request, except where the caller asked us to.** ``x-vmx-*``
-   headers are stripped and everything else is forwarded verbatim. The one exception
-   is an EXPERIMENT ARM: a request addressed to ``/x/<token>/<variant>/...`` opted
-   into being served a candidate configuration, and only the three levers in
-   :mod:`valuemaxx.gateway.config` may change. Every other request, and every invalid
-   or disabled state, is forwarded byte-for-byte. Observe-only is the default.
+   headers are stripped and everything else is forwarded verbatim. There are exactly
+   two exceptions, and both are narrow. The first is an EXPERIMENT ARM: a request
+   addressed to ``/x/<token>/<variant>/...`` opted into being served a candidate
+   configuration, and only the three levers in :mod:`valuemaxx.gateway.config` may
+   change. The second is BILLING METADATA: an OpenRouter body gains
+   ``usage: {include: true}`` so the provider reports what it charged, because
+   without it a caller's spend is invisible and this proxy has no reason to exist.
+   That field changes nothing the model sees -- not the prompt, the model, the tools
+   or the sampling -- so the completion returned is the one the caller asked for. A
+   caller who set ``usage`` themselves keeps theirs. Every other request, and every
+   invalid or disabled state, is forwarded byte-for-byte. Observe-only is the default.
 3. **Never delay the response.** Bytes are yielded to the client as they arrive and
    the accumulator is fed on the SAME pass, so capture costs no buffering and no
    extra latency. Reporting happens after the response is complete, as a background

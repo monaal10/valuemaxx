@@ -16,9 +16,13 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import TYPE_CHECKING
 
 from valuemaxx.capture.default_pricing import default_pricebook, resolve_card
 from valuemaxx.core.enums import TokenClass
+
+if TYPE_CHECKING:
+    from valuemaxx.core.pricing import PriceBook
 
 _AT = datetime(2026, 6, 27, tzinfo=UTC)
 
@@ -164,3 +168,54 @@ def test_resolve_card_prefers_exact_over_family_prefix() -> None:
     assert lite.model == "gemini-2.5-flash-lite"
     # lite is cheaper than full flash — proves we didn't collapse lite onto flash.
     assert lite.usd_per_mtok[TokenClass.OUTPUT] < flash.usd_per_mtok[TokenClass.OUTPUT]
+
+
+class TestOpenRouterCards:
+    """OpenRouter is routed by the gateway but had no cards, so it priced at nothing.
+
+    A customer pointed real traffic at gw.valuemaxx.dev/openrouter, every call
+    succeeded, OpenRouter billed them, and the console showed NO COST YET. There were
+    two ways to get a cost and both were shut: the caller had not enabled OpenRouter's
+    usage accounting so there was no authoritative ``usage.cost`` to read, and
+    ``resolve_card`` found nothing to fall back to.
+    """
+
+    @staticmethod
+    def _book() -> PriceBook:
+        return default_pricebook()
+
+    def test_openrouter_models_are_priceable(self) -> None:
+        card = resolve_card(
+            self._book(),
+            provider="openrouter",
+            model="anthropic/claude-sonnet-4",
+            at=datetime.now(UTC),
+        )
+        assert card is not None
+        assert card.usd_per_mtok[TokenClass.INPUT_UNCACHED] > 0
+        assert card.usd_per_mtok[TokenClass.OUTPUT] > 0
+
+    def test_a_card_priced_span_is_estimated_never_measured(self) -> None:
+        """List prices are not what anyone was billed.
+
+        This is the estimate->measured ratchet applied to a second provider: the cards
+        are a dated snapshot of OpenRouter's public list, so a cost computed from them
+        is an estimate. Only OpenRouter's own usage.cost earns provider_reconciled.
+        """
+        card = resolve_card(
+            self._book(), provider="openrouter", model="openai/gpt-4.1", at=datetime.now(UTC)
+        )
+        assert card is not None
+        assert card.rule_version.startswith("openrouter-list-")
+
+    def test_an_unknown_openrouter_model_stays_unpriced(self) -> None:
+        """Absent is honest. A guessed rate for a model we do not know is not."""
+        assert (
+            resolve_card(
+                self._book(),
+                provider="openrouter",
+                model="nobody/invented-this-model",
+                at=datetime.now(UTC),
+            )
+            is None
+        )

@@ -75,6 +75,40 @@ class PreparedRequest(NamedTuple):
     applied: bool
 
 
+def _with_usage_accounting(body: bytes) -> bytes:
+    """Ask OpenRouter to report what it charged.
+
+    OpenRouter returns ``usage.cost`` only when the request opts in, and that figure is
+    the one authoritative cost any provider gives us: it becomes
+    ``provider_reconciled`` rather than a list-price estimate off a card. Without it a
+    caller's spend reads as nothing at all, which is what sent a real customer to
+    support.
+
+    This is the narrow carve-out to invariant 2. It adds one field that the provider
+    reads as "tell me the price" and changes nothing about the completion: not the
+    model, not the messages, not the tools, not the sampling. A caller who set ``usage``
+    themselves keeps theirs, and a body we cannot parse is returned untouched, because
+    invariant 1 outranks this and no cost number is worth a broken request.
+    """
+    if not body:
+        return body
+    try:
+        parsed = json.loads(body)
+    except (ValueError, TypeError):
+        return body
+    if not isinstance(parsed, dict):
+        return body
+    typed = cast("dict[str, object]", parsed)
+    if "usage" in typed:
+        return body
+    patched: dict[str, object] = dict(typed)
+    patched["usage"] = {"include": True}
+    try:
+        return json.dumps(patched).encode()
+    except (TypeError, ValueError):
+        return body
+
+
 def prepare_request_body(
     *,
     provider: str,
@@ -103,6 +137,13 @@ def prepare_request_body(
     unchanged = PreparedRequest(body=body, variant=None, applied=False)
     if bypass or not body:
         return unchanged
+
+    # Before any arm logic: OpenRouter will not tell us what it charged unless asked.
+    # This runs for every OpenRouter request, arm or not, because every request's cost
+    # is worth having.
+    if provider == "openrouter":
+        body = _with_usage_accounting(body)
+        unchanged = PreparedRequest(body=body, variant=None, applied=False)
 
     arm = _matching_arm(
         provider=provider, body=body, job_token=job_token, variant=variant, policy_raw=policy_raw
