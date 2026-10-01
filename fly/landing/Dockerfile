@@ -17,7 +17,8 @@ FROM caddy:2-alpine
 COPY web/landing/index.html web/landing/privacy.html web/landing/security.html \
      web/landing/terms.html /srv/
 COPY web/landing/styles.css web/landing/_page.css /srv/
-COPY web/landing/landing.js web/landing/graph.js web/landing/acquisition.js /srv/
+COPY web/landing/landing.js web/landing/graph.js web/landing/acquisition.js \
+     web/landing/analytics.js /srv/
 # The writing. A directory, because posts are added over time and the alternative is
 # editing this file for every one. These pages are already live: they were deployed
 # from a separate worktree and never copied back, so an image built from this repo

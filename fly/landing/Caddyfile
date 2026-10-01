@@ -15,6 +15,29 @@
 	# Terms link is not merely a broken link.
 	try_files {path} {path}.html {path}.md
 
+	# PostHog, same-origin. analytics.js points PostHog at /ingest, so the CSP below
+	# stays 'self' and names no third-party origin. The bundle and the per-project
+	# config come from PostHog's asset host, events go to its API host. Host must name
+	# PostHog, or its edge rejects the request as addressed to us. US region: the
+	# project key answers 401 on EU.
+	handle_path /ingest/static/* {
+		rewrite * /static{path}
+		reverse_proxy https://us-assets.i.posthog.com:443 {
+			header_up Host us-assets.i.posthog.com
+		}
+	}
+	handle_path /ingest/array/* {
+		rewrite * /array{path}
+		reverse_proxy https://us-assets.i.posthog.com:443 {
+			header_up Host us-assets.i.posthog.com
+		}
+	}
+	handle_path /ingest/* {
+		reverse_proxy https://us.i.posthog.com:443 {
+			header_up Host us.i.posthog.com
+		}
+	}
+
 	file_server {
 		precompressed br zstd gzip
 	}
