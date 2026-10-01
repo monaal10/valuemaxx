@@ -5,6 +5,8 @@
  * and every capability call would 401 — so they go to onboarding regardless of
  * which URL they asked for. */
 
+import { deliverBrowserAcquisition } from "./lib/acquisition";
+import { capability } from "./lib/api";
 import { useCallback, useEffect, useState } from "react";
 import {
   type Organization,
@@ -65,6 +67,7 @@ export function App(): React.ReactElement {
           resolved = await getSession();
         }
       }
+      if (resolved?.activeOrganizationId) deliverBrowserAcquisition(resolved.activeOrganizationId, body => capability("record_acquisition", body));
       setSession(resolved);
       setStatus(resolved ? "signed-in" : "anonymous");
       return resolved;

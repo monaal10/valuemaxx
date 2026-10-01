@@ -6,7 +6,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:acquisition": "tsc src/lib/acquisition.ts --target es2022 --module es2022 --moduleResolution bundler --strict --outDir .test-build && node --test tests/*.test.mjs"
   },
   "dependencies": {
     "react": "^19.2.0",

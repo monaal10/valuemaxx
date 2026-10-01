@@ -17,6 +17,7 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 from anyio.to_thread import run_sync
+from valuemaxx.auth.acquisition import build_record_acquisition
 from valuemaxx.auth.capabilities import (
     build_issue_ingest_key,
     build_list_provider_keys,
@@ -30,6 +31,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from valuemaxx.capabilities import Registry
+    from valuemaxx.core.acquisition import AcquisitionRecord
     from valuemaxx.core.ids import TenantId
     from valuemaxx.domain.ingest_key import IngestKeyRecord
     from valuemaxx.domain.provider_key import ProviderCredential
@@ -50,6 +52,11 @@ class CredentialRuntime:
     #
     # Each hops through the store bridge's portal, because these repositories are
     # async and bound to the portal's loop, while a capability handler is sync.
+
+    def write_acquisition(self, record: AcquisitionRecord) -> None:
+        """Persist campaign provenance through the store's owning event loop."""
+        bridge = self._require()
+        bridge.portal.call(bridge.acquisition.append, record)
 
     def write_ingest_key(self, record: IngestKeyRecord) -> None:
         bridge = self._require()
@@ -122,6 +129,7 @@ def register_credential_capabilities(
             gateway_url=gateway_url,
         )
     )
+    registry.register(build_record_acquisition(write=runtime.write_acquisition, now=_utc_now))
     if not secrets_key:
         return
     box = SecretBox(secrets_key)

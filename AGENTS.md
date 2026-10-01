@@ -340,3 +340,24 @@ When implementing this project, **parallelize aggressively**: most packages and 
 - **Follow the existing patterns** in the package you're editing — match its idiom, naming, and structure.
 - **When a task is ambiguous, ask** rather than guess. A wrong-but-plausible implementation is worse than a question.
 - **Never weaken a test, a type, or an honesty invariant to make something pass.** If it doesn't pass honestly, it isn't done.
+
+### Acquisition labels are optional provenance, never company counts (2026-09-09)
+
+Campaign context contains only allowlisted source and bounded campaign identifiers,
+never a URL, email, referrer, auth verifier or cookie. Capture happens before OAuth;
+24-hour first-party sessionStorage may survive the redirect but storage failures
+must not block authentication. Bind a pending context only after creating a new
+organization, and deliver only when that exact organization is active. A returning
+user or changed active workspace must not inherit pending campaign credit.
+The registry-projected `record_acquisition` capability derives tenant identity from
+the authenticated principal and appends once with a server timestamp. Retries
+never overwrite the first receipt. Missing context remains unknown; a campaign
+receipt proves neither a distinct company nor causation. Tests: acquisition wiring,
+Postgres roundtrip, console acquisition behavioral tests and tooling contract.
+
+Review ratchet: attribution requests carry an expected organization as a consistency
+check against the authenticated principal. Never let stale browser state select or
+silently accept a different active tenant after a cross-tab session switch. Server
+validation rejects mismatch before persistence. Landing campaign labels must also
+survive same-origin navigation to guide CTA pages, with the same bounded retention;
+only testing a direct homepage-to-signup link misses that ordinary path.

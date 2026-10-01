@@ -65,6 +65,7 @@ from valuemaxx.store.repositories import (
     PgReviewQueue,
     PgRunRepository,
 )
+from valuemaxx.store.repositories.acquisition import PgAcquisitionRepository
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -118,6 +119,7 @@ class StoreBridge:
         self._runs = PgRunRepository(sessions)
         self._aliases = PgEntityAliasRepository(sessions)
         self._ingest_keys = PgIngestKeyRepository(sessions)
+        self._acquisition = PgAcquisitionRepository(sessions)
         self._connections = PgConnectionRepository(sessions)
         self._provider_keys = PgProviderKeyRepository(sessions)
         self._review_queue = PgReviewQueue(sessions)
@@ -170,6 +172,11 @@ class StoreBridge:
         """Inbound third-party connections. Async: the webhook door calls it from
         the request loop, where it resolves a token hash to a tenant."""
         return self._connections
+
+    @property
+    def acquisition(self) -> PgAcquisitionRepository:
+        """Raw async campaign repository; access through the owning portal."""
+        return self._acquisition
 
     @property
     def ingest_keys(self) -> PgIngestKeyRepository:

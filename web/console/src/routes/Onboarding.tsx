@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { capability, capturedAttempts } from "../lib/api";
 import { agentPrompt, capturePrompt, pythonSnippet, typescriptSnippet } from "../lib/integration";
+import { bindBrowserAcquisition, deliverBrowserAcquisition } from "../lib/acquisition";
 import { createOrganization, setActiveOrganization } from "../lib/auth";
 
 interface IssuedKey {
@@ -45,7 +46,9 @@ export function Onboarding({
     setError(null);
     try {
       const org = await createOrganization(orgName.trim());
+      bindBrowserAcquisition(org.id);
       await setActiveOrganization(org.id);
+      deliverBrowserAcquisition(org.id, body => capability("record_acquisition", body));
       setStep(1);
     } catch {
       setError("Could not create that workspace. Try a different name.");

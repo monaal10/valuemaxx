@@ -56,3 +56,6 @@ scratch/
 # Wrangler's local state — miniflare caches and sqlite WAL files, written by
 # `wrangler dev`, machine-local and never part of a build.
 **/.wrangler/
+
+# Compiled standalone acquisition tests
+web/console/.test-build/

@@ -639,3 +639,14 @@ __all__ = [
     "review_queue",
     "run",
 ]
+
+# Campaign provenance is first receipt per tenant, never a canonical-company claim.
+acquisition = Table(
+    "valuemaxx_acquisition",
+    metadata,
+    _tenant_id_column(),
+    Column("source", String(32), nullable=False),
+    Column("campaign", String(64), nullable=True),
+    Column("received_at", DateTime(timezone=True), nullable=False),
+)
+Index("ix_valuemaxx_acquisition_tenant", acquisition.c.tenant_id)

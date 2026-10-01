@@ -3,6 +3,10 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import "./styles.css";
 
+import { captureBrowserAcquisition } from "./lib/acquisition";
+
+captureBrowserAcquisition();
+
 const root = document.getElementById("root");
 if (!root) throw new Error("#root is missing from index.html");
 
