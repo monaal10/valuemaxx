@@ -24,6 +24,14 @@ COPY . .
 RUN uv run python scripts/bundle_for_release.py \
     && uv build --wheel --package valuemaxx -o /dist
 
+# The locked versions, as pip constraints for the runtime stage. Without them pip takes
+# the newest release inside each pyproject range, so a dependency release changes
+# production with no change here: SQLAlchemy 2.1 switched its default Postgres driver
+# and every deploy died in its migration step. Constraints pin versions without adding
+# packages, so the [server] extra still decides what gets installed.
+RUN uv export --frozen --package valuemaxx --extra server --no-hashes \
+        --no-emit-workspace --no-header --no-annotate -o /dist/constraints.txt
+
 # ---- stage 2: slim runtime with only the backend deps installed ----------------------
 FROM python:3.12-slim-bookworm AS runtime
 
@@ -33,8 +41,9 @@ WORKDIR /home/valuemaxx
 
 # Install the bundled wheel with the [server] extra (fastapi/uvicorn/sqlalchemy/asyncpg/
 # aiosqlite/… — NOT typer; this is the headless backend, not the CLI).
-COPY --from=build /dist/*.whl /tmp/
-RUN pip install --no-cache-dir "$(ls /tmp/valuemaxx-*.whl)[server]" && rm -rf /tmp/*.whl
+COPY --from=build /dist/*.whl /dist/constraints.txt /tmp/
+RUN pip install --no-cache-dir -c /tmp/constraints.txt "$(ls /tmp/valuemaxx-*.whl)[server]" \
+    && rm -rf /tmp/*.whl /tmp/constraints.txt
 
 USER valuemaxx
 

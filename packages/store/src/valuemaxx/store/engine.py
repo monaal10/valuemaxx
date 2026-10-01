@@ -53,10 +53,12 @@ def normalize_database_url(url: str) -> tuple[str, dict[str, object]]:
     requested = [str(query.pop(name)) for name in _LIBPQ_SSL_PARAMS if name in query]
     parsed = parsed.set(query=query)
 
-    if parsed.get_driver_name() in {"", "psycopg2"} and "+" not in url.split("://", 1)[0]:
-        # A pasted URL names no driver and SQLAlchemy would default to psycopg2 — a
-        # sync driver inside an async engine, which fails at import rather than at
-        # connect, so the error points nowhere useful.
+    if "+" not in url.split("://", 1)[0]:
+        # A pasted URL names no driver, so SQLAlchemy would pick its own default:
+        # psycopg2 before 2.1, psycopg from 2.1. Neither is installed, and the
+        # failure lands at import rather than at connect, so the error points nowhere
+        # useful. Decide from the URL itself, never from whatever SQLAlchemy defaults
+        # to - asking it is how a dependency release broke every deploy.
         parsed = parsed.set(drivername="postgresql+asyncpg")
 
     connect_args: dict[str, object] = {}

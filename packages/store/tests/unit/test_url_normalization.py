@@ -17,7 +17,13 @@ and a support ticket.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+from sqlalchemy.engine import URL
 from valuemaxx.store.engine import normalize_database_url
+
+if TYPE_CHECKING:
+    import pytest
 
 
 def test_the_libpq_ssl_parameters_are_removed() -> None:
@@ -34,6 +40,25 @@ def test_the_libpq_ssl_parameters_are_removed() -> None:
 def test_the_async_driver_is_selected_when_none_was_given() -> None:
     """A pasted URL names no driver, and SQLAlchemy would default to psycopg2 —
     a sync driver inside an async engine, which fails at import."""
+    normalized, _ = normalize_database_url("postgresql://u:p@h/db")
+
+    assert normalized.startswith("postgresql+asyncpg://")
+
+
+def test_the_async_driver_is_selected_whatever_sqlalchemy_defaults_to(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """FOUND IN PRODUCTION: SQLAlchemy 2.1 changed the default Postgres driver from
+    psycopg2 to psycopg. The check only knew psycopg2, so a bare URL kept a driver
+    nobody installs and every deploy died in its migration step on
+    ``No module named 'psycopg'``. Whether a driver was named is a fact about the
+    URL, not about SQLAlchemy's default, so the default must not decide it."""
+
+    def sqlalchemy_2_1_default(_self: URL) -> str:
+        return "psycopg"
+
+    monkeypatch.setattr(URL, "get_driver_name", sqlalchemy_2_1_default)
+
     normalized, _ = normalize_database_url("postgresql://u:p@h/db")
 
     assert normalized.startswith("postgresql+asyncpg://")

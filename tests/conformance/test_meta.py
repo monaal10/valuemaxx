@@ -33,7 +33,9 @@ def test_rules_were_discovered() -> None:
     # whose subject no longer exists guards nothing, and leaving it red forever hides
     # the rules that are genuinely failing. system_one_judge_is_judge_only arrived with
     # the Jev judge: a model that cannot emit text must never reach a generation seam.
-    assert len(_RULES) == 44, f"expected 44 rules, found {len(_RULES)}: {_IDS}"
+    # image_installs_locked_versions arrived when an unpinned SQLAlchemy release broke
+    # every app deploy: an image must build against the lockfile the tests ran against.
+    assert len(_RULES) == 45, f"expected 45 rules, found {len(_RULES)}: {_IDS}"
 
 
 @pytest.mark.conformance
@@ -133,6 +135,7 @@ def test_full_rule_list_present() -> None:
         "dev_credential_never_deployed",
         "system_one_judge_is_judge_only",
         "request_mutation_is_bounded",
+        "image_installs_locked_versions",
         # behavioral
         "no_secret_logging",
         "sdk_fails_open",

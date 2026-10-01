@@ -266,6 +266,22 @@ tell an integration bug from a product that does not work.** Guardrail:
 the three experiment levers in each provider spelling, plus `usage`. A third exception
 now requires editing that list, which is where the argument gets made.
 
+### An image builds against the lockfile the tests ran against (ratchet, 2026-10-01)
+
+Every app deploy from Sep 18 failed in its migration step on
+`ModuleNotFoundError: No module named 'psycopg'`, and nothing in this repository had
+changed to cause it. The app image ran `pip install valuemaxx-*.whl[server]` with no
+constraints, so pip took the newest release in each pyproject range. SQLAlchemy 2.1
+changed its default Postgres driver from psycopg2 to psycopg, and
+`normalize_database_url` only rewrote a bare `postgresql://` URL to asyncpg when the
+default was psycopg2. The tests passed against the locked 2.0, so nothing caught it.
+
+Two fixes, one per layer. The normalizer now decides from the URL itself: no `+driver`
+in the scheme means asyncpg, whatever SQLAlchemy would default to. The image exports
+`uv.lock` as pip constraints in its build stage and installs with `-c`, so production
+gets the versions the tests ran against. Guardrail: `image_installs_locked_versions`
+flags any Dockerfile that pip-installs a wheel without a constraints file.
+
 ### Test layout rule (multi-package collision avoidance — ratchet, 2026-06-27)
 
 Because every package has a `tests/` directory, test modules MUST NOT be cross-imported by a global name:
