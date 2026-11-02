@@ -3,7 +3,7 @@ name = "valuemaxx-domain"
 version = "0.0.0"
 description = "AI Margin Intelligence — the backend's own model. Never published."
 requires-python = ">=3.11"
-license = "LicenseRef-Proprietary"
+license = "Apache-2.0"
 classifiers = ["Private :: Do Not Upload"]
 dependencies = [
     "pydantic>=2.7",

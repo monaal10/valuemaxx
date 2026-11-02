@@ -29,7 +29,7 @@ This is the capture step, and it needs nothing from this package:
 
 ```ts
 const client = new OpenAI({
-  baseURL: "https://gw.valuemaxx.dev/openai/v1",
+  baseURL: "http://localhost:8787/openai/v1",
 });
 ```
 
@@ -44,7 +44,7 @@ import { init, run, recordOutcomeNow } from "valuemaxx";
 const vmx = init({
   tenantId: process.env.VALUEMAXX_TENANT_ID!,
   ingestKey: process.env.VALUEMAXX_INGEST_KEY!,
-  endpoint: "https://gw.valuemaxx.dev",
+  endpoint: "http://localhost:8787",
   // T1 — lift the ambient run id onto `x-vmx-run-id` for calls to the gateway.
   runIdHeaderTargets: [{ owner: httpClient, method: "request" }],
 });

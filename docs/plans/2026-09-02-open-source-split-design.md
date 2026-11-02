@@ -1,5 +1,11 @@
 # Open-source split: the gateway goes public, the backend does not
 
+> **Superseded on 2026-11-02.** The whole repository is now public under Apache-2.0,
+> so there is no open subset to split out. `scripts/assemble_public_repo.py`, its
+> test and the release job that pushed to `monaal10/valuemaxx-gateway` were removed,
+> and that mirror was archived. This document is kept as the record of the earlier
+> open-core decision.
+
 Status: design, not yet executed. Written 2026-09-02.
 Motivation: `docs/gtm/2026-09-02-gtm-plan.md` §5, "Open source and agent-native distribution".
 

@@ -4,7 +4,7 @@ version = "0.0.0"
 description = "AI Margin Intelligence — cost-per-outcome with confidence, for teams that build AI agents"
 classifiers = ["Private :: Do Not Upload"]
 requires-python = ">=3.11"
-license = "LicenseRef-Proprietary"
+license = "Apache-2.0"
 readme = "README.md"
 
 # This is a uv workspace root. Individual packages live under packages/, apps/, sdks/python.

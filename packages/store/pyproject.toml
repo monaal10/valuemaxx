@@ -4,7 +4,7 @@ version = "0.0.0"
 classifiers = ["Private :: Do Not Upload"]
 description = "AI Margin Intelligence — the persistence layer: concrete async SQLAlchemy repositories + the migration owner."
 requires-python = ">=3.11"
-license = "LicenseRef-Proprietary"
+license = "Apache-2.0"
 dependencies = [
     "valuemaxx-core",
     "valuemaxx-domain",

@@ -42,8 +42,8 @@ Every number valuemaxx produces carries its trustworthiness — cost provenance 
 
 ## Self-hosting
 
-The SDK ships telemetry over OTLP/HTTP to valuemaxx. It holds nothing itself and needs no database. Sign in at [app.valuemaxx.dev](https://app.valuemaxx.dev) to get an ingest key.
+The SDK ships telemetry over OTLP/HTTP to valuemaxx. It holds nothing itself and needs no database. Point it at a valuemaxx backend you run yourself; the [repository README](../../README.md#getting-started) shows how.
 
 ## License
 
-Proprietary. See [`LICENSE`](../../LICENSE).
+Apache-2.0. See [`LICENSE`](../../LICENSE).

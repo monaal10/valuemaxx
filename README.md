@@ -31,7 +31,7 @@ Everything reduces to two things, and both are expressible in curl.
 **2. Outcomes are one event.** At the moment a business fact becomes true, *some* code of yours is executing with the relevant business id in a variable — the one invariant every architecture shares. Deliver the tuple there:
 
 ```
-POST https://gw.valuemaxx.dev/v1/outcome
+POST http://localhost:8787/v1/outcome
 { "name": "order_fulfilled", "run_id": order_id, "identifier": evt_id, "value": 129.00 }
 ```
 
@@ -41,18 +41,24 @@ Everything else — the `x-vmx-outcome` header, inbound webhooks, settle rules, 
 
 About five minutes: three lines for capture, roughly fifteen for a delayed outcome.
 
-### 0. Create a workspace
+### 0. Run the backend and the gateway
 
-Sign up at **[app.valuemaxx.dev](https://app.valuemaxx.dev)** with Google, GitHub or email. Onboarding issues your ingest key and waits until it has seen a real captured call, so you find out immediately if something is not wired up rather than a week later from an empty dashboard.
+valuemaxx is self-hosted: a backend that stores and reports, and a gateway that sits in front of your LLM provider. From a clone of this repo, in two terminals:
 
-The key is shown once. We store only a hash and cannot recover it — losing it means issuing a new one.
+```bash
+uv sync
+VALUEMAXX_GATEWAY_URL=http://localhost:8787 uv run valuemaxx up      # backend on :8000
+VALUEMAXX_GATEWAY_BACKEND=http://localhost:8000 uv run python -m valuemaxx.gateway   # gateway on :8787
+```
+
+The backend uses an embedded SQLite file by default. For Postgres, pass `--db postgresql+asyncpg://...` or set `VALUEMAXX_DATABASE_URL`. With no keys configured on a local database it accepts the dev key `dev` and says so on startup. Set `VALUEMAXX_INGEST_KEYS` (a JSON object mapping each key to a tenant UUID) before you expose either service beyond your own machine. The Dockerfiles under `fly/` and [`docs/deploy.md`](./docs/deploy.md) cover running both on a server.
 
 ### 1. Swap the base URL — capture begins
 
 ```python
 client = OpenAI(
-    base_url="https://gw.valuemaxx.dev/openai/v1",
-    default_headers={"x-vmx-key": "vmx_..."},
+    base_url="http://localhost:8787/openai/v1",
+    default_headers={"x-vmx-key": "dev"},  # or one of your VALUEMAXX_INGEST_KEYS
 )
 ```
 
@@ -145,7 +151,7 @@ The console leads with **cost per outcome**, each row carrying how much to trust
 Everything the console does is a capability call, so the same thing works from a script:
 
 ```bash
-curl -X POST https://api.valuemaxx.dev/run_metric \
+curl -X POST http://localhost:8000/run_metric \
   -H "X-API-Key: $KEY" -H "content-type: application/json" \
   -d '{"name":"cost_per_outcome","numerator":"total_cost_usd",
        "denominator":"verified_outcome_count","filters":{},"group_by":["outcome_name"]}'
@@ -198,6 +204,6 @@ The integration reduces to two shape-free questions an agent answers by reading 
 
 | | |
 |---|---|
-| Console | [app.valuemaxx.dev](https://app.valuemaxx.dev) |
+| License | Apache-2.0, see [`LICENSE`](./LICENSE) |
 | Security | See [`SECURITY.md`](./SECURITY.md) — report privately, never a public issue |
 | Changelog | [`CHANGELOG.md`](./CHANGELOG.md) — what changed, and which numbers were wrong before |
