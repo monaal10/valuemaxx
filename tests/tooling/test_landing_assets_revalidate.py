@@ -16,36 +16,51 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-CADDYFILE = Path(__file__).resolve().parents[2] / "fly" / "landing" / "Caddyfile"
-DOCKERFILE = Path(__file__).resolve().parents[2] / "fly" / "landing" / "Dockerfile"
+HEADERS = Path(__file__).resolve().parents[2] / "cloudflare" / "landing" / "_headers"
+BUILD = Path(__file__).resolve().parents[2] / "cloudflare" / "landing" / "build.sh"
 LANDING = Path(__file__).resolve().parents[2] / "web" / "landing"
 
 
+def _rules() -> dict[str, list[str]]:
+    """_headers as {path pattern: [header lines]}."""
+    rules: dict[str, list[str]] = {}
+    current = None
+    for line in HEADERS.read_text(encoding="utf-8").splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if not line[0].isspace():
+            current = line.strip()
+            rules[current] = []
+        elif current is not None:
+            rules[current].append(line.strip())
+    return rules
+
+
 def test_scripts_and_styles_revalidate() -> None:
-    config = CADDYFILE.read_text(encoding="utf-8")
-    assert "@assets path *.js *.css" in config, "no matcher for the page's assets"
-    assert re.search(r"header @assets Cache-Control \"no-cache\"", config), (
-        "js and css must revalidate: unhashed filenames plus a heuristic cache "
-        "let a stale module pair with a fresh one"
-    )
+    rules = _rules()
+    for pattern in ("/*.js", "/*.css"):
+        assert "Cache-Control: no-cache" in rules.get(pattern, []), (
+            f"{pattern} must revalidate: unhashed filenames plus a heuristic cache "
+            "let a stale module pair with a fresh one"
+        )
 
 
 def test_the_document_revalidates_too() -> None:
-    config = CADDYFILE.read_text(encoding="utf-8")
-    assert 'header /index.html Cache-Control "no-cache"' in config
-    assert 'header /  Cache-Control "no-cache"' in config
+    rules = _rules()
+    assert "Cache-Control: no-cache" in rules.get("/", [])
+    assert "Cache-Control: no-cache" in rules.get("/index.html", [])
 
 
-def test_only_the_served_files_are_copied_into_the_image() -> None:
+def test_only_the_served_files_are_copied_into_the_site() -> None:
     """The type-check config and the geometry's test are not part of the site."""
-    dockerfile = DOCKERFILE.read_text(encoding="utf-8")
-    assert "COPY web/landing /srv" not in dockerfile, (
+    build = BUILD.read_text(encoding="utf-8")
+    assert not re.search(r"cp -R web/landing[ /]*\"", build), (
         "copying the directory ships graph.test.js, tsconfig.json and package.json"
     )
     for served in ("index.html", "styles.css", "landing.js", "graph.js"):
-        assert f"web/landing/{served}" in dockerfile, f"{served} is not copied"
+        assert f"web/landing/{served}" in build, f"{served} is not copied"
     for private in ("graph.test.js", "tsconfig.json", "package.json"):
-        assert f"web/landing/{private}" not in dockerfile, f"{private} would be served"
+        assert f"web/landing/{private}" not in build, f"{private} would be served"
 
 
 def test_both_surfaces_declare_a_colour_scheme() -> None:
@@ -72,10 +87,10 @@ def test_both_surfaces_tint_the_phone_toolbar() -> None:
 
 def test_every_module_the_page_loads_is_shipped() -> None:
     """A module imported but not copied is a blank page, and only in production."""
-    dockerfile = DOCKERFILE.read_text(encoding="utf-8")
+    build = BUILD.read_text(encoding="utf-8")
     for source in LANDING.glob("*.js"):
         if source.name.endswith(".test.js"):
             continue
-        assert f"web/landing/{source.name}" in dockerfile, (
-            f"{source.name} is part of the page but never reaches the image"
+        assert f"web/landing/{source.name}" in build, (
+            f"{source.name} is part of the page but never reaches the site"
         )

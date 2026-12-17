@@ -85,14 +85,26 @@ fly secrets set -a valuemaxx-app \
 #    an unlocked alembic upgrade.
 fly deploy -c fly/app/fly.toml
 fly deploy -c fly/gateway/fly.toml
-fly deploy -c fly/landing/fly.toml
 
 # 4. Certificates.
-fly certs add -a valuemaxx-landing valuemaxx.dev
 fly certs add -a valuemaxx-app     app.valuemaxx.dev
 fly certs add -a valuemaxx-app     api.valuemaxx.dev
 fly certs add -a valuemaxx-gw      gw.valuemaxx.dev
 ```
+
+## Landing page (valuemaxx.dev)
+
+Static files on Cloudflare Pages, project `valuemaxx-landing`, free tier. No
+server and no build step: `build.sh` copies the served files into `dist/landing`.
+
+```sh
+cloudflare/landing/build.sh
+npx wrangler@4 pages deploy dist/landing --project-name valuemaxx-landing --branch main
+```
+
+Headers (CSP, cache rules) live in `cloudflare/landing/_headers`, the `/integrations`
+rewrite in `_redirects`. The custom domains `valuemaxx.dev` and `www.valuemaxx.dev`
+are attached to the Pages project.
 
 ## Social sign-in
 
