@@ -1,0 +1,29 @@
+# Cloudflare Pages headers for valuemaxx.dev (was the Caddyfile on Fly).
+
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'
+
+# The page ships unhashed filenames and landing.js imports graph.js by name, so a
+# heuristic cache could pair a stale graph.js with a fresh landing.js and kill
+# every animation. no-cache means revalidate (a 304 via the ETag), not "do not store".
+/*.js
+  Cache-Control: no-cache
+/*.css
+  Cache-Control: no-cache
+/
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+
+# Markdown as text/plain: a browser downloads text/markdown instead of showing it.
+/integrations
+  Content-Type: text/plain; charset=utf-8
+/*.md
+  Content-Type: text/plain; charset=utf-8
+
+# Changes only when the capability registry does; a day of caching is plenty.
+/llms.txt
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: public, max-age=86400

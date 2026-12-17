@@ -27,5 +27,5 @@ def test_only_new_organization_is_bound_before_delivery() -> None:
 
 
 def test_landing_bundle_ships_the_campaign_bridge() -> None:
-    assert "web/landing/acquisition.js" in (ROOT / "fly/landing/Dockerfile").read_text()
+    assert "web/landing/acquisition.js" in (ROOT / "cloudflare/landing/build.sh").read_text()
     assert 'src="/acquisition.js"' in (ROOT / "web/landing/index.html").read_text()
